@@ -1,0 +1,13 @@
+{
+  "mcpServers": {
+    "ba": {
+      "command": "uv",
+      "args": ["run", "--quiet", "--script", "scripts/ba_mcp.py"]
+    },
+    "ok-script": {
+      "type": "http",
+      "url": "http://127.0.0.1:8775/mcp",
+      "headersHelper": "python scripts/mcp_headers.py"
+    }
+  }
+}
