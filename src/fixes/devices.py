@@ -42,14 +42,13 @@ def listening_ports() -> set[int] | None:
         return None
 
 
-def dialling_only_listening(original: Callable, read_ports: Callable[[], set[int] | None]) -> Callable:
+def dialling_only_listening(original: Callable) -> Callable:
     """Wrap `DeviceManager.adb_connect` so an emulator's address is dialled only while its port is listening.
 
     Not dialling still checks adb's own device list, so an emulator adb already holds is found.
 
     Args:
         original: The framework's `adb_connect`.
-        read_ports: Reads the listening ports, as `listening_ports` does.
 
     Returns:
         The wrapped method.
@@ -66,7 +65,7 @@ def dialling_only_listening(original: Callable, read_ports: Callable[[], set[int
             What the framework's `adb_connect` returns.
         """
         if try_connect and str(addr).startswith(LOOPBACK):
-            ports = read_ports()
+            ports = listening_ports()
             port = str(addr)[len(LOOPBACK):]
             if ports is not None and port.isdigit() and int(port) not in ports:
                 try_connect = False
@@ -105,18 +104,29 @@ def running_emulators() -> Iterator[str]:
     yield from emulator_exes(psutil.process_iter(["name"]))
 
 
-def pc_first(self: DeviceManager) -> list[dict]:
-    """Stand in for `DeviceManager.get_devices`, listing the PC game window first.
+def pc_first(original: Callable) -> Callable:
+    """Wrap `DeviceManager.get_devices` so the PC game window is listed first and the framework's order is kept below it.
 
     The dropdown and `set_preferred_device(index=...)` both read this order, so they stay in step.
 
     Args:
-        self: The `DeviceManager`.
+        original: The framework's `get_devices`.
 
     Returns:
-        The known devices, PC window first.
+        The wrapped method.
     """
-    return sorted(self.device_dict.values(), key=lambda device: device.get("device") != "windows")
+    def get_devices(self: DeviceManager) -> list[dict]:
+        """List the known devices, PC window first.
+
+        Args:
+            self: The `DeviceManager`.
+
+        Returns:
+            The framework's list, stably re-sorted.
+        """
+        return sorted(original(self), key=lambda device: device.get("device") != "windows")
+
+    return get_devices
 
 
 def falling_back_to_pc(original: Callable) -> Callable:
@@ -153,9 +163,9 @@ def apply():
     global _patched
     if _patched:
         return
-    DeviceManager.get_devices = pc_first
+    DeviceManager.get_devices = pc_first(DeviceManager.get_devices)
     DeviceManager.set_preferred_device = falling_back_to_pc(DeviceManager.set_preferred_device)
-    DeviceManager.adb_connect = dialling_only_listening(DeviceManager.adb_connect, listening_ports)
+    DeviceManager.adb_connect = dialling_only_listening(DeviceManager.adb_connect)
     EmulatorManager.iter_running_emulator = staticmethod(running_emulators)
     _patched = True
     logger.info("PC window listed first and used when the saved pick is gone, emulators dialled only while listening")

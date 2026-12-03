@@ -10,5 +10,5 @@ from src.config import config
 
 if __name__ == "__main__":
     config["debug"] = True
-    config["mcp"] = {**config["mcp"], "enabled": True}
+    config["mcp"]["enabled"] = True
     ok.OK(config).start()

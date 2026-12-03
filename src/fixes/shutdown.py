@@ -29,9 +29,15 @@ def stop_bundled_adb():
     """
     try:
         bin_dir = Path(_get_bin_dir()).resolve()
-        for proc in psutil.process_iter(["name", "exe"]):
-            exe = proc.info.get("exe")
-            if proc.info.get("name") not in ADB_NAMES or not exe or Path(exe).resolve().parent != bin_dir:
+        for proc in psutil.process_iter(["name"]):
+            if proc.info.get("name") not in ADB_NAMES:
+                continue
+            try:
+                bundled = Path(proc.exe()).resolve().parent == bin_dir
+            except psutil.Error:
+                # Gone, or another user's process - not one this app started.
+                continue
+            if not bundled:
                 continue
             try:
                 proc.kill()

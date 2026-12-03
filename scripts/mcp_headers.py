@@ -20,8 +20,7 @@ def newest_token() -> str | None:
     Returns:
         The bearer token, or None when no live server is recorded.
     """
-    records = sorted(CONNECTIONS.glob("*.json"), key=lambda path: path.stat().st_mtime, reverse=True) if CONNECTIONS.is_dir() else []
-    for path in records:
+    for path in sorted(CONNECTIONS.glob("*.json"), key=lambda path: path.stat().st_mtime, reverse=True):
         try:
             record = json.loads(path.read_text(encoding="utf-8"))
         except (OSError, ValueError):

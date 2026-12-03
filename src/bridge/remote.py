@@ -153,10 +153,10 @@ def _task(name: str) -> BaseTask:
     Raises:
         KeyError: No task has that name.
     """
-    for task in _executor().get_all_tasks():
-        if type(task).__name__ == name:
-            return task
-    raise KeyError(f"no task named {name!r}")
+    task = _executor().get_task_by_class_name(name)
+    if task is None:
+        raise KeyError(f"no task named {name!r}")
+    return task
 
 
 def _hands() -> BaseTask:
@@ -175,7 +175,7 @@ def _hands() -> BaseTask:
 
 
 def on_bot_thread(action: Callable[[BaseTask], Any]) -> Any:
-    """Run an action as an executor job and wait for it.
+    """Connect the device if needed, then run an action as an executor job and wait for it.
 
     Args:
         action: Takes the task from `_hands` and acts through it.
@@ -187,7 +187,17 @@ def on_bot_thread(action: Callable[[BaseTask], Any]) -> Any:
         TimeoutError: The job did not finish in `ACTION_TIMEOUT` seconds, usually because a one-time task holds the executor.
     """
     task = _hands()
-    job = _executor().submit(lambda: action(task), name="bridge")
+
+    def run() -> Any:
+        """Connect if needed, then act.
+
+        Returns:
+            What `action` returned.
+        """
+        _ensure_device()
+        return action(task)
+
+    job = _executor().submit(run, name="bridge")
     try:
         return job.future.result(ACTION_TIMEOUT)
     except TimeoutError:
@@ -245,20 +255,8 @@ def screenshot() -> dict:
     Raises:
         RuntimeError: Nothing has been captured yet.
     """
-    def grab(task: BaseTask) -> Any:
-        """Connect if needed and read one frame.
-
-        Args:
-            task: The task from `_hands`.
-
-        Returns:
-            The frame as a BGR array.
-        """
-        _ensure_device()
-        return task.next_frame()
-
     try:
-        frame = on_bot_thread(grab)
+        frame = on_bot_thread(lambda task: task.next_frame())
     except TimeoutError:
         frame = _executor().nullable_frame()
     if frame is None:
@@ -291,7 +289,6 @@ def texts(x: float = 0.0, y: float = 0.0, to_x: float = 1.0, to_y: float = 1.0, 
         Returns:
             The boxes, as `texts` describes.
         """
-        _ensure_device()
         task.next_frame()
         boxes = task.ocr(x, y, to_x, to_y, match=pattern)
         width, height = task.width, task.height
@@ -312,12 +309,11 @@ def _send(label: str, act: Callable[[BaseTask], Any]) -> str:
         `label`, so the tool call shows what was sent.
     """
     def sending(task: BaseTask):
-        """Connect if needed, log, and send the input.
+        """Log and send the input.
 
         Args:
             task: The task from `_hands`.
         """
-        _ensure_device()
         logger.info(f"remote {label}")
         act(task)
 
@@ -458,7 +454,9 @@ def show_connection():
         def update():
             """Show or clear the badge by how recently the bridge pinged."""
             connected = _last_contact is not None and time.monotonic() - _last_contact < STALE
-            self.title_bar.set_title(f"{title}  MCP connected" if connected else title)
+            wanted = f"{title}  MCP connected" if connected else title
+            if self.title_bar.title_label.text() != wanted:
+                self.title_bar.set_title(wanted)
 
         # Parented to the window, so it stops when the window goes.
         timer = QTimer(self)

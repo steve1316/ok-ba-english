@@ -85,7 +85,7 @@ def fingerprint(image: Image.Image) -> np.ndarray:
     Returns:
         The downscaled greyscale image as floats.
     """
-    return np.asarray(image.convert("L").resize(THUMBNAIL), dtype=float)
+    return np.asarray(image.resize(THUMBNAIL).convert("L"), dtype=float)
 
 
 def looks_the_same(previous: np.ndarray | None, current: np.ndarray, ratio: float) -> bool:

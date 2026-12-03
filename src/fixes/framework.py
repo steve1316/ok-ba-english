@@ -1,9 +1,10 @@
 """Resolve the ok-script UI classes the patches reach for.
 
-Every module under `src/fixes/` reaches into ok-script internals, and a class can move or disappear between
-releases. Looking them up through here keeps a missing class a skipped patch rather than a crash on startup.
+Patches reach into ok-script internals, and a class can move or disappear between releases. Looking them up
+through here keeps a missing class a skipped patch rather than a crash on startup.
 """
 
+import importlib
 from typing import Any
 
 from ok import Logger
@@ -25,7 +26,7 @@ def import_ui(module: str, name: str) -> Any:
         The attribute, or None when ok-script no longer provides it.
     """
     try:
-        return getattr(__import__(f"{UI_PACKAGE}.{module}", fromlist=[name]), name)
+        return getattr(importlib.import_module(f"{UI_PACKAGE}.{module}"), name)
     except (ImportError, AttributeError):
         logger.warning(f"could not import {module}.{name}, skipping the patch that needs it")
         return None
