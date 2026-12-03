@@ -1,0 +1,28 @@
+# Python
+__pycache__/
+**/__pycache__/
+*.pyc
+*.egg-info/
+venv/
+.venv/
+build/
+dist/
+
+# Runtime state written by the app
+configs/
+logs/
+screenshots/
+click_screenshots/
+captures/
+data/
+thread_dumps.txt
+error.log
+
+# Packaging (added later)
+pyappify/
+pyappify_dist/
+*.exe
+*.spec
+
+# Local Claude Code settings
+.claude/settings.local.json
