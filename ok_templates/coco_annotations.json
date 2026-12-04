@@ -1,0 +1,56 @@
+{
+  "images": [
+    {
+      "id": 1,
+      "file_name": "notice.png",
+      "width": 2137,
+      "height": 1202
+    },
+    {
+      "id": 2,
+      "file_name": "lobby.png",
+      "width": 2137,
+      "height": 1202
+    }
+  ],
+  "annotations": [
+    {
+      "id": 1,
+      "image_id": 1,
+      "category_id": 1,
+      "bbox": [
+        1856.0,
+        177.0,
+        34.0,
+        26.0
+      ],
+      "area": 884.0,
+      "iscrowd": 0
+    },
+    {
+      "id": 2,
+      "image_id": 2,
+      "category_id": 2,
+      "bbox": [
+        1900.0,
+        40.0,
+        56.0,
+        42.0
+      ],
+      "area": 2352.0,
+      "iscrowd": 0
+    }
+  ],
+  "categories": [
+    {
+      "id": 1,
+      "name": "notice_close",
+      "supercategory": ""
+    },
+    {
+      "id": 2,
+      "name": "lobby_mail",
+      "supercategory": ""
+    }
+  ]
+}
