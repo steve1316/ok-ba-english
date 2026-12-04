@@ -56,8 +56,8 @@ ROW_DOWN = 0.055
 DIALOG_BOX = (0.2, 0.15, 0.8, 0.88)
 # Words that mean the dialog is not a plain free invite. Pyroxene or Purchase would spend currency.
 REFUSE = ("pyroxene", "purchase", "already")
-# A row's "No. 2" tag, on a student who is in that Cafe now.
-TAG = re.compile(r"^No\.? ?\d$")
+# A row's "No. 2" tag, on a student who is in that Cafe now. The digit may read as a piece of its own.
+TAG = re.compile(r"^No\.? ?\d?$")
 # The invite flow's dialogs, closed with Esc on the way out.
 LIST_DIALOGS = {SORT, INVITE, MOMOTALK}
 # The "Cafe Earnings N %" button, bottom right, and the box its fill reads in. One panel claims both Cafes.
