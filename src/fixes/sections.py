@@ -32,7 +32,7 @@ SECTIONS_ATTR = "_ba_sections"
 # A header's chevron while its section is open and while it is folded.
 OPEN_ICON, FOLDED_ICON = "chevron-down", "chevron-right"
 # Set once the patches are in, so a second `apply` changes nothing.
-_applied = False
+_patched = False
 
 
 @dataclass
@@ -76,7 +76,7 @@ def _build_header(title: str) -> tuple[QWidget, Button, Label]:
     return header, button, count
 
 
-def _label(card: QWidget, section: Section):
+def _update_count(card: QWidget, section: Section):
     """Update a header's count of rows that differ from the task's defaults.
 
     Args:
@@ -106,7 +106,7 @@ def on_change(card: QWidget, *_):
         card: The settings card whose row just changed.
     """
     for section in getattr(card, SECTIONS_ATTR, ()):
-        _label(card, section)
+        _update_count(card, section)
     row_hints.refresh(card)
     card._adjust_config_content_size()
 
@@ -146,7 +146,7 @@ def place_sections(card: QWidget):
             index += 1
         _show_state(section)
         # Reset Config lands here without a value_changed, so the counts are rebuilt with the layout.
-        _label(card, section)
+        _update_count(card, section)
     row_hints.refresh(card)
 
 
@@ -159,16 +159,16 @@ def add_sections(card: QWidget):
     task_sections = getattr(card.task, "config_sections", None)
     if not task_sections:
         return
-    grouped = [key for _, keys in task_sections for key in keys if key in card.config_widget_by_key]
+    present = [(title, [key for key in keys if key in card.config_widget_by_key]) for title, keys in task_sections]
+    grouped = [key for _, keys in present for key in keys]
     # ok-script's own re-layout follows `config_keys`, so the ungrouped rows lead it and the grouped rows trail it.
     card.config_keys[:] = [*(key for key in card.config_keys if key not in grouped), *grouped]
     sections = []
-    for title, keys in task_sections:
-        present = [key for key in keys if key in card.config_widget_by_key]
-        if not present:
+    for title, keys in present:
+        if not keys:
             continue
         header, button, count = _build_header(title)
-        section = Section(title, header, button, count, [card.config_widget_by_key[key] for key in present])
+        section = Section(title, header, button, count, [card.config_widget_by_key[key] for key in keys])
         button.clicked.connect(partial(toggle, card, section))
         sections.append(section)
     row_hints.decorate(card, card.config_keys)
@@ -181,8 +181,8 @@ def add_sections(card: QWidget):
 
 def apply():
     """Hook the task settings cards so a task with `config_sections` is drawn with them."""
-    global _applied
-    if _applied:
+    global _patched
+    if _patched:
         return
     form = import_ui("tasks.config_form", "ConfigForm")
     mixin = import_ui("tasks.config_form", "ConfigContentMixin")
@@ -224,5 +224,5 @@ def apply():
 
     form.add_buttons = patched_add_buttons
     setattr(mixin, APPLY_VISIBILITY, patched_apply_visibility)
-    _applied = True
+    _patched = True
     logger.info("settings grouped into sections")

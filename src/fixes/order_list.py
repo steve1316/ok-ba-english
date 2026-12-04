@@ -14,7 +14,7 @@ from src.fixes.framework import import_ui
 
 logger = Logger.get_logger(__name__)
 
-# What is patched here, as `(module under ok.ui.qt, class, attribute)`.
+# What is patched or relied on here, as `(module under ok.ui.qt, class, attribute)`. The dialog's `move_up` is what reorders.
 TARGETS = [("tasks.config_form", "ConfigForm", "_create_config_widget"), ("tasks.config_editors", "ListEditor", "open_dialog"),
            ("tasks.ModifyListDialog", "ModifyListDialog", "move_up")]
 # The `config_type` flag that opts a list row in.

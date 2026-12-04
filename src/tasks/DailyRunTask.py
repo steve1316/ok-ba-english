@@ -78,8 +78,7 @@ class DailyRunTask(BaseBATask):
         self.name = "Daily Run"
         self.description = "Run the enabled daily workflows in order"
         self.group_name = DAILY_GROUP
-        self.icon = two_tone("calendar")
-        self.group_icon = two_tone("calendar")
+        self.icon = self.group_icon = two_tone("calendar")
         self.instructions = INSTRUCTIONS
         self.parts = list(PARTS)
         names = [part.name for part in self.parts]

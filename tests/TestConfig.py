@@ -83,7 +83,6 @@ class TestConfig(unittest.TestCase):
                 remote._ensure_device()
         start.assert_not_called()
 
-
     def test_ui_patches_find_their_ok_script_targets(self):
         """Each settings UI patch still finds what it patches in the installed ok-script, since a moved name silently turns it off."""
         for module in (sections, forms, order_list, start_lock, task_tabs, info_table):

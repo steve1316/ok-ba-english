@@ -40,6 +40,9 @@ class TwoToneEngine(QIconEngine):
         """
         super().__init__()
         self.markup = markup
+        # The ink and key colours `renderer` was built for, so the SVG is only re-parsed when the theme changes.
+        self.colours: tuple[str, str] | None = None
+        self.renderer: QSvgRenderer | None = None
 
     def paint(self, painter: QPainter, rect: QRect, mode: QIcon.Mode, state: QIcon.State):
         """Draw the icon.
@@ -50,8 +53,12 @@ class TwoToneEngine(QIconEngine):
             mode: Ignored, as no caller draws these disabled.
             state: Ignored for the same reason.
         """
-        themed = self.markup.replace(INK_PLACEHOLDER, theme.color("text").name()).replace(KEY_PLACEHOLDER, BLUE[theme.is_dark()])
-        QSvgRenderer(QByteArray(themed.encode("ascii"))).render(painter, QRectF(rect))
+        colours = (theme.color("text").name(), BLUE[theme.is_dark()])
+        if colours != self.colours:
+            themed = self.markup.replace(INK_PLACEHOLDER, colours[0]).replace(KEY_PLACEHOLDER, colours[1])
+            self.renderer = QSvgRenderer(QByteArray(themed.encode("ascii")))
+            self.colours = colours
+        self.renderer.render(painter, QRectF(rect))
 
     def scaledPixmap(self, size: QSize, mode: QIcon.Mode, state: QIcon.State, scale: float) -> QPixmap:
         """Draw the icon into a pixmap, which is how the task rows use it.

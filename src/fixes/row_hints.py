@@ -270,9 +270,9 @@ def decorate(card: QWidget, keys: list[str]):
         line = _title_line(row)
         pill = Pill(og.app.tr(CHANGED), "success", row)
         pill.hide()
-        for widget in (InfoMark(info[key], row) if info.get(key) else None, pill):
-            if widget is not None:
-                line.insertWidget(line.count() - 1, widget, 0, Qt.AlignmentFlag.AlignVCenter)
+        if info.get(key):
+            line.insertWidget(line.count() - 1, InfoMark(info[key], row), 0, Qt.AlignmentFlag.AlignVCenter)
+        line.insertWidget(line.count() - 1, pill, 0, Qt.AlignmentFlag.AlignVCenter)
         setattr(row, PILL_ATTR, pill)
 
 
