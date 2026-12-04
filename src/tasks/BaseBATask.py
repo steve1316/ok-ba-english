@@ -169,7 +169,8 @@ class BaseBATask(BaseTask):
     def current_page(self, names: Iterable[str] | None = None) -> str | None:
         """Name the page or popup on the current frame.
 
-        Popups are checked first, since one leaves the page under it visible.
+        Popups are checked first, since one leaves the page under it visible. A title matches a single OCR piece or all of a box's pieces
+        joined, since OCR splits some titles into words.
 
         Args:
             names: Page and popup names to check, from `PAGES` and `POPUPS`. None checks every one.
@@ -184,7 +185,9 @@ class BaseBATask(BaseTask):
             if probe.feature:
                 if self.find_probe(probe):
                     return probe.name
-            elif any(probe.title.search(text) for text in self.read_texts(probe.box)):
+                continue
+            pieces = self.read_texts(probe.box)
+            if any(probe.title.search(text) for text in [*pieces, " ".join(pieces)]):
                 return probe.name
         return None
 
