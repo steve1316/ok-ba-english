@@ -110,13 +110,13 @@ class BATestCase(TaskTestCase):
         ok_test.ok.device_manager.capture_method.do_get_frame = lambda: queue.pop(0) if len(queue) > 1 else queue[0]
         self.task.next_frame()
 
-    def show_timed(self, *frames: tuple[str, float]):
+    def show_timed(self, *frames: tuple[str | np.ndarray, float]):
         """Play frames on a clock instead of one per capture, for code that times how long a screen holds. The last one repeats.
 
         Args:
-            *frames: `(stem, seconds)` pairs, each shown for its seconds from the first capture on.
+            *frames: `(stem or frame, seconds)` pairs, each shown for its seconds from the first capture on.
         """
-        loaded = [(load_frame(name), seconds) for name, seconds in frames]
+        loaded = [(load_frame(frame) if isinstance(frame, str) else frame, seconds) for frame, seconds in frames]
         start = None
 
         def serve() -> np.ndarray:
