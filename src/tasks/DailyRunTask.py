@@ -1,13 +1,15 @@
-"""Run the day's workflows in one fixed order.
+"""Run the day's workflows, Start Game first and the rest as the player listed them in the Run order.
 
-Every enabled part runs on every run, and each one checks the game for work before doing any, so a second run the same day is
-quick. A part that fails is logged and the rest still run, unless it stopped on a dangerous popup.
+A part runs once per time its entry is listed, and each one checks the game for work before doing any, so a repeat is quick. A part
+that fails is logged and the rest still run, unless it stopped on a dangerous popup.
 """
 
+from itertools import groupby
 from typing import Any
 
 from ok import TaskDisabledException
 
+from src.fixes.task_icons import two_tone
 from src.tasks.BaseBATask import BaseBATask
 from src.tasks.BaseBATask import DangerousPopup
 from src.tasks.cafe import CafeEarningsPart
@@ -16,21 +18,64 @@ from src.tasks.cafe import CafeInvitePart
 from src.tasks.claims import MailPart
 from src.tasks.claims import TasksPart
 from src.tasks.lesson import LessonsPart
+from src.tasks.parts import DAILY_GROUP
 from src.tasks.parts import Part
 from src.tasks.parts import Result
 from src.tasks.shop import FreePackPart
-from src.tasks.StartGameTask import StartGamePart
+from src.tasks.start_game import StartGamePart
 
-# The day's workflows, in the order they run. Start Game goes first and Tasks last, so what the other parts finish counts toward it.
-# The Cafe goes before Mail, since earned AP past its limit is sent to the mailbox.
+# The day's workflows, in their default order. Start Game always goes first and is not in the Run order. By default Tasks goes last,
+# so what the other parts finish counts toward it, and the Cafe goes before Mail, since earned AP past its limit is sent to the mailbox.
 PARTS: list[Part] = [StartGamePart(), CafeEarningsPart(), CafeInvitePart(), CafeHeadpatPart(), LessonsPart(), MailPart(), FreePackPart(), TasksPart()]
+# The config key holding the entries that run after the first part, in order, repeats allowed.
+RUN_ORDER = "Run order"
+# The Run order row's description, the text on its info icon, the help at the top of its Edit List dialog, one line per action, and the
+# dialog's options title, options caption and list title.
+RUN_ORDER_DESCRIPTION = "The parts that run after Start Game, in order. A part can be listed more than once."
+RUN_ORDER_INFO = ("By default Mail follows the Cafe to catch AP over the limit, and Tasks runs last so everything else counts toward it. "
+                  "Listing a part twice runs it again at that point, such as Mail at the end as well.")
+RUN_ORDER_HELP = ("Click a part to add it to the end. The same part can be added more than once.\n"
+                  "Drag a part, or use Move Up and Move Down, to change when it runs.\n"
+                  "Remove takes the selected part out.")
+RUN_ORDER_HEADINGS = ("Parts", "Click a part to add it to the end.", "Run order: top runs first")
+# The text behind Daily Run's Instructions button, one paragraph per setup rule.
+INSTRUCTIONS = ("Start Blue Archive yourself first. Daily Run takes over from the title screen or the Lobby.\n\n"
+                "Steam: keep the game window uncovered while it runs.\n\n"
+                "Emulator: set MuMu to 1920x1080 at 240 DPI. The run stops before any part otherwise.\n\n"
+                "Parts run in the Run order. A part that fails is logged and the rest still run.")
+
+
+def entries(parts: list[Part]) -> list[str]:
+    """List the Run order entries for every part but the first, in default order, each once.
+
+    Args:
+        parts: The task's parts in default order, the first of which always runs first.
+
+    Returns:
+        Each part's `run_entry`.
+    """
+    return list(dict.fromkeys(part.run_entry for part in parts[1:]))
+
+
+def run_order(saved: list | None, parts: list[Part]) -> list[str]:
+    """Clean a saved Run order down to the entries `parts` still has, keeping repeats and the player's order.
+
+    Args:
+        saved: The `RUN_ORDER` config value, or None when the config predates it.
+        parts: The task's parts in default order, the first of which always runs first.
+
+    Returns:
+        The entries in the order they run, or every entry in default order when nothing was saved.
+    """
+    known = entries(parts)
+    return known if saved is None else [name for name in saved if name in known]
 
 
 class DailyRunTask(BaseBATask):
     """The one-time task that runs every enabled part of `PARTS` in order."""
 
     def __init__(self, *args: Any, **kwargs: Any):
-        """Name the task for the GUI and give each part an on/off switch.
+        """Name the task for the GUI, offer its parts in the Run order and give each part of a shared entry an on/off switch.
 
         Args:
             *args: Passed through to `BaseTask` by the framework.
@@ -38,19 +83,38 @@ class DailyRunTask(BaseBATask):
         """
         super().__init__(*args, **kwargs)
         self.name = "Daily Run"
-        self.description = "Run the enabled daily workflows in order"
+        self.description = "Run the daily workflows in the Run order"
+        self.group_name = DAILY_GROUP
+        self.icon = self.group_icon = two_tone("calendar")
+        self.instructions = INSTRUCTIONS
         self.parts = list(PARTS)
-        self.default_config = {part.name: True for part in self.parts}
-        # How each part ended on the last run, by part name.
-        self.results: dict[str, Result] = {}
+        names = entries(self.parts)
+        switched = [part for part in self.parts if part.entry]
+        self.default_config = {RUN_ORDER: names, **{part.name: True for part in switched}}
+        self.config_description = {RUN_ORDER: RUN_ORDER_DESCRIPTION, **{part.name: part.description for part in switched}}
+        self.config_type = {RUN_ORDER: {"options_available": names, "allow_duplication": True, "list_help": RUN_ORDER_HELP,
+                                       "list_headings": RUN_ORDER_HEADINGS}}
+        # Header title -> the switches under it, for `src.fixes.sections`. The Run order row is in none, so it stays above them.
+        self.config_sections = [(entry, [part.name for part in group]) for entry, group in groupby(switched, key=lambda part: part.entry)]
+        # Config key -> the fine print on its info icon, for `src.fixes.row_hints`.
+        self.config_info = {RUN_ORDER: RUN_ORDER_INFO, **{part.name: part.info for part in switched}}
+        # How each part ended on the last run, in run order, as (part name, result). A part listed twice appears twice.
+        self.results: list[tuple[str, Result]] = []
+
+    def load_config(self):
+        """Load the saved config, then clean its run order so the settings row shows the order a run will use."""
+        super().load_config()
+        self.config[RUN_ORDER] = run_order(self.config.get(RUN_ORDER), self.parts)
 
     def run(self):
-        """Check the emulator display, run each enabled part, then log one summary line."""
+        """Check the emulator display, run the first part and then each listed entry's switched-on parts, then log one summary line."""
         self.check_display()
-        self.results = {}
+        self.results = []
+        self.info_clear()
         self.lobby_seen = False
-        for part in self.parts:
-            if not self.config.get(part.name, True):
+        queue = [part for name in run_order(self.config.get(RUN_ORDER), self.parts) for part in self.parts[1:] if part.run_entry == name]
+        for part in [self.parts[0], *queue]:
+            if part.entry and not self.config.get(part.name, True):
                 continue
             try:
                 if not part.can_start_here(self):
@@ -61,6 +125,7 @@ class DailyRunTask(BaseBATask):
             except Exception as error:
                 self.log_error(f"{part.name} failed", error)
                 result = Result.FAILED
-            self.results[part.name] = result
-        summary = ", ".join(f"{name} {result.value}" for name, result in self.results.items())
+            self.results.append((part.name, result))
+            self.info_set(part.name, result.value)
+        summary = ", ".join(f"{name} {result.value}" for name, result in self.results)
         self.log_info(f"Daily Run: {summary or 'nothing to do'}")

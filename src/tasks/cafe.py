@@ -301,6 +301,9 @@ class CafeEarningsPart(CafePart):
     """Claim the Credits and AP both Cafes have earned, from the one panel."""
 
     name = "Cafe Earnings"
+    description = "Claims the AP and Credits both Cafes have earned."
+    info = "Left unclaimed when AP is already at its limit, since the game refuses the claim."
+    entry = "Cafe"
 
     def run(self, task) -> Result:
         """Open the Earnings panel unless it reads empty, claim if Claim is lit, and close the panel.
@@ -343,6 +346,9 @@ class CafeInvitePart(CafePart):
     """Invite the lowest-ranked free student in each Cafe whose Invitation is ready."""
 
     name = "Cafe Invite"
+    description = "Invites the lowest-ranked free student to each Cafe."
+    info = "Only a plain invite is confirmed, never one that costs Pyroxene."
+    entry = "Cafe"
 
     def run(self, task) -> Result:
         """Invite in the Cafe that opens, then move to the other one and invite there.
@@ -426,6 +432,9 @@ class CafeHeadpatPart(CafePart):
     """Pat every student in both Cafes who shows a headpat mark, one tap each."""
 
     name = "Cafe Headpat"
+    description = "Pats every student in both Cafes once."
+    info = "Pans the camera to each corner too, so students out of view are found."
+    entry = "Cafe"
 
     def run(self, task) -> Result:
         """Pat in the Cafe that opens, then move to the other one and pat there.

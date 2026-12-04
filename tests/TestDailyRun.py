@@ -1,32 +1,41 @@
-"""Checks the Daily Run runner: enabled parts run in order, one failure does not end the run, and a dangerous popup does.
+"""Checks the Daily Run runner: listed parts run in order, one failure does not end the run, and a dangerous popup does.
 
-The parts are fakes, so these tests pin the runner alone.
+The parts are fakes, so these tests pin the runner alone. The single-part tasks are checked here too, against the real `PARTS`.
 """
 
 import unittest
 from unittest import mock
 
 from tests.ba_case import BATestCase
+from src.config import config
 from src.tasks.BaseBATask import DangerousPopup
+from src.tasks.DailyRunTask import PARTS
+from src.tasks.DailyRunTask import RUN_ORDER
 from src.tasks.DailyRunTask import DailyRunTask
+from src.tasks.DailyRunTask import run_order
 from src.tasks.parts import Part
 from src.tasks.parts import Result
+from src.tasks.single_parts import RunMail
+from src.tasks.single_parts import SinglePartTask
+from src.tasks.start_game import StartGamePart
 
 
 class FakePart(Part):
     """A part that records each run and then returns `result`, or raises it when it is an exception."""
 
-    def __init__(self, name: str, result: Result | Exception, ran: list):
+    def __init__(self, name: str, result: Result | Exception, ran: list, entry: str = ""):
         """Set up the fake.
 
         Args:
-            name: Part name, also its on/off config key.
+            name: Part name, also its on/off config key when `entry` is set.
             result: What `run` returns, or the exception it raises.
             ran: Shared list each run appends `name` to.
+            entry: The Run order entry it shares with other parts, or empty to be its own.
         """
         self.name = name
         self.result = result
         self.ran = ran
+        self.entry = entry
 
     def run(self, task) -> Result:
         """Record the run and return the set result.
@@ -48,29 +57,58 @@ class TestDailyRun(BATestCase):
 
     def setUp(self):
         self.ran = []
-        self.task.parts = [FakePart("A", Result.DONE, self.ran), FakePart("B", RuntimeError("B broke"), self.ran), FakePart("C", Result.SKIPPED, self.ran)]
-        for part in self.task.parts:
-            self.task.config[part.name] = True
+        # S stands in for Start Game, which always leads and is never in the run order. C1 and C2 share the entry C, as the Cafe's parts do.
+        self.task.parts = [FakePart(name, result, self.ran, entry) for name, result, entry in
+                           [("S", Result.SKIPPED, ""), ("A", Result.DONE, ""), ("B", RuntimeError("B broke"), ""), ("C1", Result.SKIPPED, "C"),
+                            ("C2", Result.DONE, "C")]]
+        # The task and its config outlive each test, so a saved order or switch would leak into the next one.
+        self.task.config.update({RUN_ORDER: ["A", "B", "C"], "C1": True, "C2": True})
         patcher = mock.patch.object(self.task, "go_lobby")
         patcher.start()
         self.addCleanup(patcher.stop)
 
     def test_runs_parts_in_order_and_continues_after_failure(self):
         self.task.run()
-        self.assertEqual(self.ran, ["A", "B", "C"])
-        self.assertEqual(self.task.results, {"A": Result.DONE, "B": Result.FAILED, "C": Result.SKIPPED})
+        self.assertEqual(self.ran, ["S", "A", "B", "C1", "C2"])
+        self.assertEqual(self.task.results, [("S", Result.SKIPPED), ("A", Result.DONE), ("B", Result.FAILED), ("C1", Result.SKIPPED), ("C2", Result.DONE)])
 
-    def test_disabled_part_is_not_run(self):
-        self.task.config["C"] = False
+    def test_only_listed_entries_and_switched_on_parts_run(self):
+        self.task.config.update({RUN_ORDER: ["C", "A"], "C1": False})
         self.task.run()
-        self.assertEqual(self.ran, ["A", "B"])
+        self.assertEqual(self.ran, ["S", "C2", "A"])
 
     def test_dangerous_popup_ends_the_run(self):
         # Carrying on would hand the next part a screen with a purchase prompt on it.
-        self.task.parts[1].result = DangerousPopup("stopped on purchase")
+        self.task.parts[2].result = DangerousPopup("stopped on purchase")
         with self.assertRaises(DangerousPopup):
             self.task.run()
-        self.assertEqual(self.ran, ["A", "B"])
+        self.assertEqual(self.ran, ["S", "A", "B"])
+
+    def test_run_order_normalizes_the_saved_list(self):
+        # A part that shares an entry is listed by the entry, so its own name from an older saved order must not run it twice.
+        for name, saved, expected in [
+            ("missing key", None, ["A", "B", "C"]),
+            ("repeats kept", ["C", "A", "C"], ["C", "A", "C"]),
+            ("unknown, first part and names inside an entry dropped", ["S", "X", "C1", "B"], ["B"]),
+            ("emptied", [], []),
+        ]:
+            with self.subTest(name):
+                self.assertEqual(run_order(saved, self.task.parts), expected)
+
+    def test_an_entry_runs_its_parts_together_each_time_it_is_listed(self):
+        self.task.config[RUN_ORDER] = ["C", "A", "C"]
+        self.task.run()
+        self.assertEqual(self.ran, ["S", "C1", "C2", "A", "C1", "C2"])
+        # Each result lands on the Info tab as the part ends.
+        self.assertEqual(self.task.info_get("C2"), "DONE")
+
+    def test_run_order_offers_the_cafe_once_and_allows_repeats(self):
+        # Against the real `PARTS`: the Cafe's three parts are one pickable entry with their own switches, and no other part has a switch.
+        run_order_type = self.task.config_type[RUN_ORDER]
+        self.assertEqual(run_order_type["options_available"], ["Cafe", "Lessons", "Mail", "Free Daily Pack", "Tasks"])
+        self.assertTrue(run_order_type["allow_duplication"])
+        self.assertEqual(set(self.task.default_config), {RUN_ORDER, "Cafe Earnings", "Cafe Invite", "Cafe Headpat"})
+        self.assertEqual(self.task.config_sections, [("Cafe", ["Cafe Earnings", "Cafe Invite", "Cafe Headpat"])])
 
     def test_wrong_android_display_stops_the_run_before_any_part(self):
         # MuMu reports its size portrait, and an override line beats the physical one.
@@ -88,6 +126,32 @@ class TestDailyRun(BATestCase):
                     else:
                         self.assertRaisesRegex(RuntimeError, "1920x1080 at 240 DPI", self.task.run)
                 self.assertEqual(bool(self.ran), runs)
+
+    def test_every_part_but_the_first_has_a_settingless_single_task(self):
+        # Against the real `PARTS`, so a workflow PR that adds a part without its task, or a task that inherits dead switches, fails here.
+        classes = SinglePartTask.__subclasses__()
+        self.assertEqual(sorted(cls.part.name for cls in classes), sorted(part.name for part in PARTS[1:]))
+        registered = {name for _, name in config["onetime_tasks"]}
+        for cls in classes:
+            with self.subTest(cls.__name__):
+                self.assertIn(cls.__name__, registered)
+                self.assertEqual(cls(self.task.executor, None).default_config, {})
+
+    def test_single_part_task_starts_the_game_first_and_lets_a_failure_raise(self):
+        # Daily Run absorbs a part's exception. A single-part task must not, so the executor shows the error with its screenshot.
+        task = RunMail(self.task.executor, None)
+        calls = []
+        for patcher in [mock.patch.object(task, "check_display"), mock.patch.object(task, "go_lobby"),
+                        mock.patch.object(RunMail.part, "can_start_here", return_value=False),
+                        mock.patch.object(StartGamePart, "run", lambda part, task: calls.append(part.name) or Result.SKIPPED)]:
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        with mock.patch.object(RunMail.part, "run", lambda task: calls.append("Mail") or Result.DONE):
+            task.run()
+        self.assertEqual(calls, ["Start Game", "Mail"])
+        self.assertEqual(task.info_get("Mail"), "DONE")
+        with mock.patch.object(RunMail.part, "run", side_effect=RuntimeError("Mail broke")), self.assertRaises(RuntimeError):
+            task.run()
 
 
 if __name__ == "__main__":
