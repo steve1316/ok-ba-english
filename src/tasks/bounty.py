@@ -1,6 +1,6 @@
 """The Bounty part: sweep every Bounty ticket on the latest 3-starred stage at the location the player picked.
 
-Campaign opens Bounty's Location Select, and `TicketSweepPart` does the rest. Only the tile, the page, the locations and the setting are Bounty's own.
+Campaign opens Bounty's Location Select, and `TicketSweepPart` does the rest. Only the tile, the page and the locations are Bounty's own.
 """
 
 from src.tasks.pages import BOUNTY_SELECT

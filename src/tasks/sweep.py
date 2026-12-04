@@ -207,7 +207,7 @@ def sweep(task: Any, ticket: str) -> int:
 
 
 class TicketSweepPart(Part):
-    """Sweep the day's tickets on the latest 3-starred stage of a place the player picked, from a Campaign tile. Subclasses set the five values below."""
+    """Sweep the day's tickets on the latest 3-starred stage of the place a setting names. Subclasses set the five values below."""
 
     # The part's tile on Campaign.
     tile: tuple[float, float] = (0.0, 0.0)
