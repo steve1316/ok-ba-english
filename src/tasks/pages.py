@@ -50,6 +50,12 @@ RANK_UP = "rank_up"
 SHOP = "shop"
 SHOP_BUY = "shop_buy"
 SHOP_REFRESH = "shop_refresh"
+CAMPAIGN = "campaign"
+BOUNTY_SELECT = "bounty_select"
+STAGE_LIST = "stage_list"
+MISSION_INFO = "mission_info"
+SWEEP_NOTICE = "sweep_notice"
+SWEEP_DONE = "sweep_done"
 # The Cafe's "Move to Cafe No. N" button, top left. It names the other Cafe, so it tells the two apart.
 MOVE_BOX = (0.04, 0.11, 0.18, 0.17)
 
@@ -68,6 +74,10 @@ PAGES = {probe.name: probe for probe in [
     Probe(LESSON, title=re.compile(r"^Lesson$")),
     Probe(LOCATION, title=re.compile(r"^Select Location$")),
     Probe(SHOP, title=re.compile(r"^Shop$")),
+    Probe(CAMPAIGN, title=re.compile(r"^Campaign$")),
+    # Bounty's two screens both title the header "Bounty", so each is known by its own heading. Not Lessons' "Select Location".
+    Probe(BOUNTY_SELECT, title=re.compile(r"^Location Select$"), box=(0.50, 0.11, 0.70, 0.19)),
+    Probe(STAGE_LIST, title=re.compile(r"^Stage List$"), box=(0.66, 0.12, 0.80, 0.19)),
 ]}
 # Where to click on the lobby to open each page, in frame fractions.
 ENTRY = {
@@ -77,6 +87,7 @@ ENTRY = {
     CASH_SHOP: (0.106, 0.324),
     LESSON: (0.165, 0.92),
     SHOP: (0.600, 0.92),
+    CAMPAIGN: (0.94, 0.92),
 }
 # The red dot the lobby shows on a page's icon while that page has something to claim, by page name.
 BADGES = {
@@ -109,6 +120,11 @@ DIALOGS = {probe.name: probe for probe in [
     Probe(SHOP_REFRESH, title=re.compile(r"Refresh purchase"), box=(0.3, 0.31, 0.7, 0.37)),
     # OCR splits this title unevenly, such as "Purchase P", "Product".
     Probe(PURCHASE, title=re.compile(r"^Purchase"), box=(0.38, 0.08, 0.62, 0.15)),
+    # A sweep's dialogs, the same for Bounty, Scrimmage and Commissions, each over the one after it. Above the invite dialogs, whose
+    # Confirm probe their buttons match. The Notice is titled like the login web view, so it is known by its body.
+    Probe(SWEEP_NOTICE, title=re.compile(r"to Sweep"), box=(0.30, 0.41, 0.70, 0.51)),
+    Probe(SWEEP_DONE, title=re.compile(r"^Sweep Complete$"), box=(0.40, 0.11, 0.60, 0.17)),
+    Probe(MISSION_INFO, title=re.compile(r"^Mission Info$"), box=(0.42, 0.16, 0.58, 0.23)),
     # A lesson's dialogs, each over the one after it. The report is above the invite dialogs, whose Confirm probe its button matches.
     Probe(LESSON_REPORT, title=re.compile(r"^Lesson Report$"), box=(0.4, 0.16, 0.6, 0.22)),
     Probe(LOCATION_INFO, title=re.compile(r"^Location Info$"), box=(0.4, 0.13, 0.6, 0.19)),

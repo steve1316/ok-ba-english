@@ -60,6 +60,19 @@ def load_frame(name: str, size: tuple[int, int] | None = None) -> np.ndarray:
     return cv2.resize(frame, size, interpolation=cv2.INTER_AREA) if size else frame
 
 
+def frames(folder: str, *names: str) -> list[str]:
+    """Name frames in one `captures/` folder by their stems.
+
+    Args:
+        folder: The folder under `captures/`, such as the test module's `FRAMES`.
+        names: Stems in that folder, such as "05_max".
+
+    Returns:
+        The `captures/` paths `load_frame` takes.
+    """
+    return [f"{folder}/{name}" for name in names]
+
+
 def blank(name: str, box: tuple[float, float, float, float]) -> np.ndarray:
     """Load a frame and paint one box a flat colour, so OCR reads nothing there.
 
