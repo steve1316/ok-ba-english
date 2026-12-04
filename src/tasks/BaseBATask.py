@@ -12,7 +12,6 @@ from typing import Any
 import cv2
 import numpy as np
 from ok import BaseTask
-from ok import Box
 
 from src.tasks.pages import BADGES
 from src.tasks.pages import DANGEROUS
@@ -113,19 +112,26 @@ class BaseBATask(BaseTask):
             self.texts_seen[box] = [text.name for text in self.ocr(*box, frame_processor=upscale)]
         return self.texts_seen[box]
 
-    def find_probe(self, probe: Probe) -> Box | None:
-        """Find a template probe's icon on the current frame, as the Steam client or the Android client draws it.
+    def find_probe(self, probe: Probe) -> tuple[float, float] | None:
+        """Find where a probe matches on the current frame: its icon as either client draws it, or its title text.
+
+        A title is read without the upscale `read_texts` gives a frame under `OCR_HEIGHT`, since ok-script does not scale the boxes back.
 
         Args:
-            probe: A `Probe` with a `feature`, from `pages.py`.
+            probe: A `Probe` from `pages.py`.
 
         Returns:
-            Where the icon matched, or None when neither template is on the frame.
+            The centre of the match in frame fractions, or None when the probe does not match.
         """
-        for feature in filter(None, (probe.feature, probe.android_feature)):
-            if box := self.find_one(feature):
-                return box
-        return None
+        if probe.feature:
+            matches = (self.find_one(feature) for feature in filter(None, (probe.feature, probe.android_feature)))
+        else:
+            matches = self.ocr(*probe.box, match=probe.title)
+        box = next(filter(None, matches), None)
+        if box is None:
+            return None
+        x, y = box.center()
+        return x / self.width, y / self.height
 
     def hsv_patch(self, x: float, y: float, half: int) -> np.ndarray:
         """Crop the square around a point of the current frame and convert it to HSV.
@@ -236,11 +242,7 @@ class BaseBATask(BaseTask):
             seen = self.current_page(POPUPS)
         action = POPUP_ACTIONS.get(seen)
         if action == ICON:
-            box = self.find_probe((POPUPS | LOGIN)[seen])
-            if box is None:
-                return None
-            x, y = box.center()
-            action = (x / self.width, y / self.height)
+            action = self.find_probe((POPUPS | LOGIN)[seen])
         if action is None:
             return None
         if isinstance(action, str):
