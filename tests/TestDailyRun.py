@@ -122,9 +122,6 @@ class TestDailyRun(BATestCase):
                 self.assertEqual(bool(self.ran), runs)
 
 
-if __name__ == "__main__":
-    unittest.main()
-
     def test_every_part_but_the_first_has_a_settingless_single_task(self):
         # Against the real `PARTS`, so a workflow PR that adds a part without its task, or a task that inherits dead switches, fails here.
         classes = SinglePartTask.__subclasses__()
@@ -140,6 +137,7 @@ if __name__ == "__main__":
         task = RunMail(self.task.executor, None)
         calls = []
         for patcher in [mock.patch.object(task, "check_display"), mock.patch.object(task, "go_lobby"),
+                        mock.patch.object(RunMail.part, "can_start_here", return_value=False),
                         mock.patch.object(StartGamePart, "run", lambda part, task: calls.append(part.name) or Result.SKIPPED)]:
             patcher.start()
             self.addCleanup(patcher.stop)
@@ -149,3 +147,7 @@ if __name__ == "__main__":
         self.assertEqual(task.info_get("Mail"), "DONE")
         with mock.patch.object(RunMail.part, "run", side_effect=RuntimeError("Mail broke")), self.assertRaises(RuntimeError):
             task.run()
+
+
+if __name__ == "__main__":
+    unittest.main()
