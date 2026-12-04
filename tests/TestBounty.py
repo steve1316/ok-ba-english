@@ -64,7 +64,7 @@ class TestBounty(BATestCase):
             with self.subTest(location=location):
                 sent = self.record_inputs()
                 self.show_per_input(sent, *frames(FRAMES, "01_campaign", "02_location_select", stage_list, "04_mission_info"))
-                with self.patched(location), mock.patch("src.tasks.bounty.sweep", return_value=15) as swept:
+                with self.patched(location), mock.patch("src.tasks.sweep.sweep", return_value=15) as swept:
                     self.assertEqual(BountyPart().run(self.task), Result.DONE)
                 swept.assert_called_once_with(self.task, "Bounty Ticket")
                 self.assert_clicks(sent, [BOUNTY_TILE, LOCATIONS[location], (0.873, 0.88)])

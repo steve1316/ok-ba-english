@@ -10,10 +10,13 @@ from typing import Any
 
 from src.tasks.BaseBATask import RETRY_AFTER
 from src.tasks.BaseBATask import number
+from src.tasks.pages import CAMPAIGN
 from src.tasks.pages import MISSION_INFO
 from src.tasks.pages import STAGE_LIST
 from src.tasks.pages import SWEEP_DONE
 from src.tasks.pages import SWEEP_NOTICE
+from src.tasks.parts import Part
+from src.tasks.parts import Result
 
 # "Tickets Owned N/6", top left of Bounty's Location Select and Scrimmage's Academy Select. N can pass the daily cap.
 TICKETS_BOX = (0.04, 0.12, 0.24, 0.17)
@@ -201,3 +204,50 @@ def sweep(task: Any, ticket: str) -> int:
     task.click_through(SUMMARY_CONFIRM, SWEEP_DONE, {MISSION_INFO})
     close_info(task)
     return count
+
+
+class TicketSweepPart(Part):
+    """Sweep the day's tickets on the latest 3-starred stage of a place the player picked, from a Campaign tile. Subclasses set the five values below."""
+
+    # The part's tile on Campaign.
+    tile: tuple[float, float] = (0.0, 0.0)
+    # The page the tile opens, which shows the tickets owned and lists the places.
+    select_page = ""
+    # Each place's row on that page, keyed by the name the setting offers.
+    places: dict[str, tuple[float, float]] = {}
+    # What a sweep spends, as its Notice names it.
+    ticket = ""
+    # The key of the setting that names the place.
+    setting = ""
+
+    def run(self, task) -> Result:
+        """Open the picked place and sweep its latest 3-starred stage with every ticket. The part ends on the Stage List.
+
+        Args:
+            task: The running `DailyRunTask`.
+
+        Returns:
+            DONE when anything was swept. SKIPPED when there were no tickets, or Max left nothing to sweep.
+
+        Raises:
+            RuntimeError: The setting names an unknown place, the tickets did not read, no stage is 3-starred, or `sweep` refused the stage.
+        """
+        name = task.part_config()[self.setting]
+        if name not in self.places:
+            raise RuntimeError(f"unknown {self.setting} {name!r}")
+        task.go(CAMPAIGN)
+        task.click_through(self.tile, CAMPAIGN, {self.select_page})
+        owned = tickets_owned(task)
+        if owned is None:
+            raise RuntimeError(f"could not read {self.ticket}s")
+        if owned == 0:
+            task.log_info(f"{self.name}: no tickets")
+            return Result.SKIPPED
+        task.click_through(self.places[name], self.select_page, {STAGE_LIST})
+        latest = latest_enter(task)
+        if latest is None:
+            raise RuntimeError("no 3-starred stage")
+        task.click_through(latest, STAGE_LIST, {MISSION_INFO})
+        count = sweep(task, self.ticket)
+        task.log_info(f"{self.name}: swept {count} at {name}")
+        return Result.DONE if count else Result.SKIPPED
