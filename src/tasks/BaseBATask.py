@@ -447,20 +447,30 @@ class BaseBATask(BaseTask):
         points = [(round((start[0] + (end[0] - start[0]) * step / DRAG_STEPS) * self.width),
                    round((start[1] + (end[1] - start[1]) * step / DRAG_STEPS) * self.height)) for step in range(DRAG_STEPS + 1)]
 
+        stopped = []
+
         def drag() -> bool:
-            """Press at the first point, move through the rest one frame apart, and release at the last.
+            """Press at the first point, move through the rest one frame apart, and release at the last, even when a Stop cuts it short.
 
             Returns:
                 True once the button is released.
             """
             hands.do_mouse_down(*points[0])
-            for point in points[1:]:
-                self.next_frame()
-                hands.post(win32con.WM_MOUSEMOVE, win32con.MK_LBUTTON, hands.make_mouse_position(*point))
-            hands.do_mouse_up(*points[-1])
-            return True
+            try:
+                for point in points[1:]:
+                    self.next_frame()
+                    hands.post(win32con.WM_MOUSEMOVE, win32con.MK_LBUTTON, hands.make_mouse_position(*point))
+            except Exception as error:
+                # `operate` would swallow this, so it is carried out and raised again below.
+                stopped.append(error)
+            finally:
+                hands.do_mouse_up(*points[-1])
+            return not stopped
 
-        if not hands.operate(drag):
+        done = hands.operate(drag)
+        if stopped:
+            raise stopped[0]
+        if not done:
             raise RuntimeError("the list drag did not reach the game - see the app log")
 
     def go_lobby(self):

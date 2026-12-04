@@ -6,6 +6,8 @@ The fade test plays frames on a clock, since telling a dropped click from a slow
 import unittest
 from unittest import mock
 
+from ok import TaskDisabledException
+
 from tests.ba_case import ANDROID_FRAMES
 from tests.ba_case import ANDROID_NOTICE_X
 from tests.ba_case import BATestCase
@@ -94,6 +96,22 @@ class TestNavigation(BATestCase):
         # SetCursorPos fails over another full-screen game, and the drag would land in that game instead.
         with mock.patch.object(self.task, "is_adb", return_value=False), mock.patch("src.tasks.BaseBATask.foreign_full_screen", return_value=True), self.assertRaises(RuntimeError):
             self.task.scroll_list((0.72, 0.80), (0.72, 0.45))
+
+    def test_a_stop_mid_drag_releases_the_button_and_still_stops(self):
+        # The Steam drag holds the player's real left button. `operate` logs and swallows what its function raises, as ok-script's does.
+        def swallow(fun):
+            try:
+                return fun()
+            except Exception:
+                return None
+
+        hands = mock.MagicMock()
+        hands.operate.side_effect = swallow
+        with mock.patch.object(self.task, "is_adb", return_value=False), mock.patch("src.tasks.BaseBATask.foreign_full_screen", return_value=False), \
+                mock.patch.object(type(self.task.executor), "interaction", new_callable=mock.PropertyMock, return_value=hands), \
+                mock.patch.object(self.task, "next_frame", side_effect=TaskDisabledException()), self.assertRaises(TaskDisabledException):
+            self.task.scroll_list((0.72, 0.80), (0.72, 0.45))
+        hands.do_mouse_up.assert_called_once()
 
 
 if __name__ == "__main__":
