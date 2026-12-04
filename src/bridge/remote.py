@@ -245,11 +245,13 @@ def connect() -> dict:
     """Connect the selected device on the bot's thread, then report status.
 
     Connecting captures a check frame, and ok-script's BitBlt capture then works only on the thread that took it.
+    When already connected it skips the job, which a running task would block.
 
     Returns:
         The same map as `status`.
     """
-    on_bot_thread(lambda task: None)
+    if not _executor().connected():
+        on_bot_thread(lambda task: None)
     return status()
 
 
