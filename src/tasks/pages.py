@@ -104,7 +104,7 @@ LOADING = {probe.name: probe for probe in [
 # Dialogs a part waits for on purpose. Waits never clear one, and `go_lobby` reads the page under it, so the part that opens one closes it.
 # Listed topmost first. `dialog_over` takes a dialog to cover only those listed after it, so reordering changes what a wait accepts.
 DIALOGS = {probe.name: probe for probe in [
-    # The Shop's purchase dialog, titled "Notice", and refresh dialog, titled "Guide", share their titles with other popups, so each is known by its body.
+    # The Shop's purchase ("Notice") and refresh ("Guide") dialogs share their titles with other popups, so each is known by its body.
     Probe(SHOP_BUY, title=re.compile(r"purchase the selected"), box=(0.25, 0.19, 0.75, 0.27)),
     Probe(SHOP_REFRESH, title=re.compile(r"Refresh purchase"), box=(0.3, 0.31, 0.7, 0.37)),
     # OCR splits this title unevenly, such as "Purchase P", "Product".
