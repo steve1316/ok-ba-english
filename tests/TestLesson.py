@@ -161,6 +161,10 @@ class TestLesson(BATestCase):
             with self.subTest(frame=frame):
                 self.show(LESSON + frame)
                 self.assertEqual(tickets_left(self.task), tickets)
+        # An unread count must not pass for no tickets left, which would end the part as if there were nothing to do.
+        self.show("lobby")
+        with self.assertRaisesRegex(RuntimeError, "ticket count"):
+            tickets_left(self.task)
         # Shiratori's rank bar is maxed, so a "MAX" label sits just under its name.
         for frame, name in [("02_schale_office", "Schale Office"), ("10_residence_hall", "Schale Residence Hall"),
                             ("13_shiratori_tickets_spent", "D.U. Shiratori City")]:

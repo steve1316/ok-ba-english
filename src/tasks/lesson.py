@@ -1,4 +1,4 @@
-"""The Lessons part: spend the day's Lesson tickets on rooms whose students are still ranked under 20.
+"""The Lessons part: spend the day's Lesson tickets, rooms whose students are still ranked under 20 first.
 
 Adapted from BAAH's `InTimeTable` (MIT), which taps the rooms the user listed. Here each room's heart ranks are read from the All Locations
 panel and a ticket goes to the room that raises the most ranks under 20. The bar loosens each lap round the locations, so no ticket is left.
@@ -129,10 +129,15 @@ def tickets_left(task) -> int:
         task: The running `BaseBATask`, with the panel open.
 
     Returns:
-        N, or 0 when the count cannot be read, so an unread count never spends a ticket.
+        N.
+
+    Raises:
+        RuntimeError: The count could not be read, so the part fails instead of passing for one with no tickets left.
     """
     found = TICKETS.search(" ".join(task.read_texts(TICKETS_BOX)))
-    return int(found.group(1)) if found else 0
+    if not found:
+        raise RuntimeError("could not read the Lesson ticket count")
+    return int(found.group(1))
 
 
 def location_name(task) -> str:
