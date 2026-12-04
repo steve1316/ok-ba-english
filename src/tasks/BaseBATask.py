@@ -25,6 +25,7 @@ from src.tasks.pages import PAGES
 from src.tasks.pages import POPUPS
 from src.tasks.pages import Probe
 from src.tasks.pages import REWARD
+from src.tasks.pages import TITLE
 
 # Frame height that probe OCR reads at. Smaller frames are upscaled to it, since 720p titles misread ("Maillbox"). 2x splits long titles.
 OCR_HEIGHT = 1080
@@ -48,6 +49,8 @@ POPUP_ACTIONS = {
     # Cancel. Confirm, beside it at (0.598, 0.699), quits the game.
     "quit": (0.401, 0.700),
     "menu": "esc",
+    # "CLICK TO START", or "TOUCH TO START" on Android.
+    TITLE: (0.5, 0.868),
     # The Notice web view's X.
     "notice": ICON,
     # The restore button. A tap can be dropped, which the wait's retry covers.

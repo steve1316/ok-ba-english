@@ -29,6 +29,7 @@ class Probe(NamedTuple):
 LOBBY = "lobby"
 REWARD = "reward"
 FULL = "inventory_full"
+TITLE = "title"
 
 PAGES = {probe.name: probe for probe in [
     Probe(LOBBY, feature="lobby_mail"),
@@ -54,6 +55,8 @@ HOME = (0.966, 0.033)
 DANGEROUS: dict[str, Probe] = {}
 # Shown once per game boot. Waits look for them only until a run first reaches the lobby, in case the player left one open.
 LOGIN = {probe.name: probe for probe in [
+    # The title screen's Menu button. "CLICK TO START" blinks, so it cannot name the screen on every frame.
+    Probe(TITLE, title=re.compile(r"^Menu$"), box=(0.0, 0.85, 0.09, 0.92)),
     Probe("notice", feature="notice_close", android_feature="notice_close_android"),
 ]}
 # Screens the game is busy on. Checked before `PAGES`, since "Now Loading" also shows over a lobby that is not ready yet.
