@@ -1,0 +1,86 @@
+"""One task per Daily Run part, so a part can be run on its own while it is built or tested.
+
+Each task starts the game first, then runs its one part. Unlike Daily Run, it lets an exception reach the executor, which shows it
+with its screenshot. The class names are fixed, since the MCP bridge and each task's config file are keyed by them.
+"""
+
+from typing import Any
+
+from src.tasks.BaseBATask import BaseBATask
+from src.tasks.DailyRunTask import PARTS
+from src.tasks.parts import SINGLE_GROUP
+from src.tasks.parts import Part
+
+# Each part by its name, for the tasks below to pick theirs.
+PARTS_BY_NAME = {part.name: part for part in PARTS}
+
+
+class SinglePartTask(BaseBATask):
+    """A one-time task that starts the game, then runs `part` alone. It has no settings of its own."""
+
+    # The part this task runs, set by each subclass.
+    part: Part
+
+    def __init__(self, *args: Any, **kwargs: Any):
+        """Name the task after its part and put it on the single parts tab.
+
+        Args:
+            *args: Passed through to `BaseTask` by the framework.
+            **kwargs: Passed through to `BaseTask` by the framework.
+        """
+        super().__init__(*args, **kwargs)
+        self.name = self.part.name
+        self.description = self.part.description
+        self.default_config = {}
+        self.group_name = SINGLE_GROUP
+
+    def run(self):
+        """Check the emulator display, start the game, then run the part and show how it ended on the Info tab."""
+        self.check_display()
+        self.lobby_seen = False
+        PARTS[0].run(self)
+        if not self.part.can_start_here(self):
+            self.go_lobby()
+        self.info_set(self.part.name, self.part.run(self).value)
+
+
+class RunCafeEarnings(SinglePartTask):
+    """Run Cafe Earnings alone."""
+
+    part = PARTS_BY_NAME["Cafe Earnings"]
+
+
+class RunCafeInvite(SinglePartTask):
+    """Run Cafe Invite alone."""
+
+    part = PARTS_BY_NAME["Cafe Invite"]
+
+
+class RunCafeHeadpat(SinglePartTask):
+    """Run Cafe Headpat alone."""
+
+    part = PARTS_BY_NAME["Cafe Headpat"]
+
+
+class RunLessons(SinglePartTask):
+    """Run Lessons alone."""
+
+    part = PARTS_BY_NAME["Lessons"]
+
+
+class RunMail(SinglePartTask):
+    """Run Mail alone."""
+
+    part = PARTS_BY_NAME["Mail"]
+
+
+class RunFreeDailyPack(SinglePartTask):
+    """Run Free Daily Pack alone."""
+
+    part = PARTS_BY_NAME["Free Daily Pack"]
+
+
+class RunTasks(SinglePartTask):
+    """Run Tasks alone."""
+
+    part = PARTS_BY_NAME["Tasks"]

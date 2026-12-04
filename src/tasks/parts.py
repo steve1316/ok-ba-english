@@ -7,6 +7,10 @@ from enum import Enum
 
 from src.tasks.BaseBATask import BaseBATask
 
+# The task tabs: Daily Run on one, the tasks that run a single part on the other.
+DAILY_GROUP = "Daily"
+SINGLE_GROUP = "Single Parts"
+
 
 class Result(Enum):
     """How a part ended."""

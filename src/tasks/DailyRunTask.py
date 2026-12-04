@@ -16,6 +16,7 @@ from src.tasks.cafe import CafeInvitePart
 from src.tasks.claims import MailPart
 from src.tasks.claims import TasksPart
 from src.tasks.lesson import LessonsPart
+from src.tasks.parts import DAILY_GROUP
 from src.tasks.parts import Part
 from src.tasks.parts import Result
 from src.tasks.shop import FreePackPart
@@ -70,6 +71,7 @@ class DailyRunTask(BaseBATask):
         super().__init__(*args, **kwargs)
         self.name = "Daily Run"
         self.description = "Run the enabled daily workflows in order"
+        self.group_name = DAILY_GROUP
         self.parts = list(PARTS)
         names = [part.name for part in self.parts]
         self.default_config = {RUN_ORDER: names[1:], **{name: True for name in names}}

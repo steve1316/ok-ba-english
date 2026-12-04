@@ -79,6 +79,13 @@ config = {
     },
     'onetime_tasks': [
         ['src.tasks.DailyRunTask', 'DailyRunTask'],
+        ['src.tasks.single_parts', 'RunCafeEarnings'],
+        ['src.tasks.single_parts', 'RunCafeInvite'],
+        ['src.tasks.single_parts', 'RunCafeHeadpat'],
+        ['src.tasks.single_parts', 'RunLessons'],
+        ['src.tasks.single_parts', 'RunMail'],
+        ['src.tasks.single_parts', 'RunFreeDailyPack'],
+        ['src.tasks.single_parts', 'RunTasks'],
     ],
     'trigger_tasks': [],
 }
