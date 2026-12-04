@@ -1,4 +1,4 @@
-"""Checks the Daily Run runner: enabled parts run in order, and one failure does not end the run.
+"""Checks the Daily Run runner: enabled parts run in order, one failure does not end the run, and a dangerous popup does.
 
 The parts are fakes, so these tests pin the runner alone.
 """
@@ -7,20 +7,21 @@ import unittest
 from unittest import mock
 
 from tests.ba_case import BATestCase
+from src.tasks.BaseBATask import DangerousPopup
 from src.tasks.DailyRunTask import DailyRunTask
 from src.tasks.parts import Part
 from src.tasks.parts import Result
 
 
 class FakePart(Part):
-    """A part that records each run and then returns `result`, or raises when `result` is None."""
+    """A part that records each run and then returns `result`, or raises it when it is an exception."""
 
-    def __init__(self, name: str, result: Result | None, ran: list):
+    def __init__(self, name: str, result: Result | Exception, ran: list):
         """Set up the fake.
 
         Args:
             name: Part name, also its on/off config key.
-            result: What `run` returns. None makes it raise.
+            result: What `run` returns, or the exception it raises.
             ran: Shared list each run appends `name` to.
         """
         self.name = name
@@ -37,8 +38,8 @@ class FakePart(Part):
             `result`.
         """
         self.ran.append(self.name)
-        if self.result is None:
-            raise RuntimeError(f"{self.name} broke")
+        if isinstance(self.result, Exception):
+            raise self.result
         return self.result
 
 
@@ -47,7 +48,7 @@ class TestDailyRun(BATestCase):
 
     def setUp(self):
         self.ran = []
-        self.task.parts = [FakePart("A", Result.DONE, self.ran), FakePart("B", None, self.ran), FakePart("C", Result.SKIPPED, self.ran)]
+        self.task.parts = [FakePart("A", Result.DONE, self.ran), FakePart("B", RuntimeError("B broke"), self.ran), FakePart("C", Result.SKIPPED, self.ran)]
         for part in self.task.parts:
             self.task.config[part.name] = True
         patcher = mock.patch.object(self.task, "go_lobby")
@@ -62,6 +63,13 @@ class TestDailyRun(BATestCase):
     def test_disabled_part_is_not_run(self):
         self.task.config["C"] = False
         self.task.run()
+        self.assertEqual(self.ran, ["A", "B"])
+
+    def test_dangerous_popup_ends_the_run(self):
+        # Carrying on would hand the next part a screen with a purchase prompt on it.
+        self.task.parts[1].result = DangerousPopup("stopped on purchase")
+        with self.assertRaises(DangerousPopup):
+            self.task.run()
         self.assertEqual(self.ran, ["A", "B"])
 
 

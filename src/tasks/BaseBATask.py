@@ -38,6 +38,10 @@ POPUP_ACTIONS = {
 }
 
 
+class DangerousPopup(RuntimeError):
+    """A popup from `DANGEROUS` is up, such as a purchase prompt. Nothing was clicked, and the whole run has to stop."""
+
+
 class BaseBATask(BaseTask):
     """Base class the Blue Archive tasks share: knowing which screen is up, and getting to another one."""
 
@@ -137,7 +141,7 @@ class BaseBATask(BaseTask):
 
         Raises:
             TimeoutError: None of `names` showed within `timeout`.
-            RuntimeError: A popup from `DANGEROUS` showed. Nothing is clicked.
+            DangerousPopup: A popup from `DANGEROUS` showed. Nothing is clicked.
         """
         targets = set(names)
         deadline = time.time() + timeout
@@ -151,7 +155,7 @@ class BaseBATask(BaseTask):
             if last != shown:
                 shown, shown_at = last, time.time()
             if last in DANGEROUS:
-                raise RuntimeError(f"stopped on {last}")
+                raise DangerousPopup(f"stopped on {last}")
             if last in targets:
                 if time.time() - shown_at >= SETTLE:
                     self.lobby_seen = self.lobby_seen or last == LOBBY
@@ -198,7 +202,7 @@ class BaseBATask(BaseTask):
 
         Raises:
             TimeoutError: The lobby did not show within the default wait.
-            RuntimeError: A popup from `DANGEROUS` is up. Nothing is clicked.
+            DangerousPopup: A popup from `DANGEROUS` is up. Nothing is clicked.
         """
         page = self.current_page([*DANGEROUS, *self.popups(), *PAGES])
         if page == LOBBY:
