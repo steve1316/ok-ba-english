@@ -3,6 +3,7 @@
 Screen reads use fractions of a 16:9 frame, so one code path serves the Steam client and the emulator.
 """
 
+import os
 import re
 import time
 from collections.abc import Callable
@@ -11,6 +12,10 @@ from typing import Any
 
 import cv2
 import numpy as np
+import win32api
+import win32con
+import win32gui
+import win32process
 from ok import BaseTask
 
 from src.tasks.pages import BADGES
@@ -70,6 +75,12 @@ POPUP_ACTIONS = {
 # The one emulator display the templates and click points are measured on. `wm size` may report it either way round.
 ANDROID_SIZE = (1920, 1080)
 ANDROID_DPI = 240
+# Seconds an emulator list swipe takes. A slow swipe scrolls the Shop grid ~1:1, and a quick one flings it past where it was aimed.
+SWIPE_TIME = 1.5
+# Cursor moves a Steam list drag is split into, one per frame. The game ignores a drag that jumps straight to its end.
+DRAG_STEPS = 20
+# Window classes of the desktop itself, which fills the monitor whenever nothing else has focus.
+DESKTOP_CLASSES = {"Progman", "WorkerW"}
 
 
 class DangerousPopup(RuntimeError):
@@ -86,6 +97,26 @@ def upscaler(scale: float) -> Callable[[np.ndarray], np.ndarray]:
         The processor, for ok-script's `ocr`.
     """
     return lambda image: cv2.resize(image, None, fx=scale, fy=scale, interpolation=cv2.INTER_CUBIC)
+
+
+def foreign_full_screen(game_hwnd: int) -> bool:
+    """Tell whether another program's full-screen window is in front, where moving the cursor fails or lands in that program.
+
+    Args:
+        game_hwnd: The game window's handle, from the task's `hwnd` window.
+
+    Returns:
+        True when the foreground window is not the game, not this app and not the desktop, and covers its whole monitor.
+    """
+    front = win32gui.GetForegroundWindow()
+    if not front or front == game_hwnd or win32gui.GetClassName(front) in DESKTOP_CLASSES:
+        return False
+    owner = win32process.GetWindowThreadProcessId(front)[1]
+    if owner in (os.getpid(), win32process.GetWindowThreadProcessId(game_hwnd)[1]):
+        return False
+    left, top, right, bottom = win32gui.GetWindowRect(front)
+    m_left, m_top, m_right, m_bottom = win32api.GetMonitorInfo(win32api.MonitorFromWindow(front))["Monitor"]
+    return left <= m_left and top <= m_top and right >= m_right and bottom >= m_bottom
 
 
 class BaseBATask(BaseTask):
@@ -377,6 +408,41 @@ class BaseBATask(BaseTask):
                 held_since = time.time()
 
         return self.wait_any(targets, timeout, on_miss=retry_if_dropped)
+
+    def scroll_list(self, start: tuple[float, float], end: tuple[float, float]):
+        """Scroll a list by dragging across it: a slow swipe on the emulator, a real-cursor drag on Steam, which ignores posted drags.
+
+        Args:
+            start: Where the drag begins, in frame fractions.
+            end: Where it ends, in frame fractions.
+
+        Raises:
+            RuntimeError: Another program's full-screen window is in front, or the drag did not reach the game.
+        """
+        if self.is_adb():
+            self.swipe_relative(*start, *end, duration=SWIPE_TIME, settle_time=0)
+            return
+        hands = self.executor.interaction
+        if foreign_full_screen(self.hwnd.hwnd):
+            raise RuntimeError("another program's full-screen window is in front, so the list cannot be scrolled")
+        points = [(round((start[0] + (end[0] - start[0]) * step / DRAG_STEPS) * self.width),
+                   round((start[1] + (end[1] - start[1]) * step / DRAG_STEPS) * self.height)) for step in range(DRAG_STEPS + 1)]
+
+        def drag() -> bool:
+            """Press at the first point, move through the rest one frame apart, and release at the last.
+
+            Returns:
+                True once the button is released.
+            """
+            hands.do_mouse_down(*points[0])
+            for point in points[1:]:
+                self.next_frame()
+                hands.post(win32con.WM_MOUSEMOVE, win32con.MK_LBUTTON, hands.make_mouse_position(*point))
+            hands.do_mouse_up(*points[-1])
+            return True
+
+        if not hands.operate(drag):
+            raise RuntimeError("the list drag did not reach the game - see the app log")
 
     def go_lobby(self):
         """Return to the lobby: Home from a sub-page, Esc from a screen no probe knows.

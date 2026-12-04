@@ -11,6 +11,7 @@ from tests.ba_case import ANDROID_NOTICE_X
 from tests.ba_case import BATestCase
 from tests.ba_case import NOTICE_X
 from src.tasks.BaseBATask import SETTLE
+from src.tasks.BaseBATask import SWIPE_TIME
 from src.tasks.BaseBATask import BaseBATask
 from src.tasks.pages import ENTRY
 from src.tasks.pages import HOME
@@ -82,6 +83,17 @@ class TestNavigation(BATestCase):
         with mock.patch("src.tasks.BaseBATask.SETTLE", SETTLE):
             self.task.go("tasks")
         self.assertEqual(sent, [HOME, ENTRY["tasks"]])
+
+    def test_scroll_list_swipes_slowly_on_android(self):
+        # A quick swipe flings the grid past where it was aimed, so the swipe has to keep its slow duration.
+        with mock.patch.object(self.task, "is_adb", return_value=True), mock.patch.object(self.task, "swipe_relative") as swipe:
+            self.task.scroll_list((0.72, 0.80), (0.72, 0.45))
+        swipe.assert_called_once_with(0.72, 0.80, 0.72, 0.45, duration=SWIPE_TIME, settle_time=0)
+
+    def test_scroll_list_refuses_another_full_screen_window(self):
+        # SetCursorPos fails over another full-screen game, and the drag would land in that game instead.
+        with mock.patch.object(self.task, "is_adb", return_value=False),                 mock.patch("src.tasks.BaseBATask.foreign_full_screen", return_value=True), self.assertRaises(RuntimeError):
+            self.task.scroll_list((0.72, 0.80), (0.72, 0.45))
 
 
 if __name__ == "__main__":
