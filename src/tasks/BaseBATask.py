@@ -16,12 +16,14 @@ from ok import Box
 
 from src.tasks.pages import DANGEROUS
 from src.tasks.pages import ENTRY
+from src.tasks.pages import FULL
 from src.tasks.pages import HOME
 from src.tasks.pages import LOBBY
 from src.tasks.pages import LOGIN
 from src.tasks.pages import PAGES
 from src.tasks.pages import POPUPS
 from src.tasks.pages import Probe
+from src.tasks.pages import REWARD
 
 # Frame height that probe OCR reads at. Smaller frames are upscaled to it, since 720p titles misread ("Maillbox"). 2x splits long titles.
 OCR_HEIGHT = 1080
@@ -47,6 +49,10 @@ POPUP_ACTIONS = {
     "notice": ICON,
     # The restore button. A tap can be dropped, which the wait's retry covers.
     "lobby_idle": ICON,
+    # "CLICK TO CONTINUE" under the reward list.
+    REWARD: (0.5, 0.878),
+    # Confirm. The notice closes and leaves the claim unclaimed.
+    FULL: (0.5, 0.732),
 }
 # The one emulator display the templates and click points are measured on. `wm size` may report it either way round.
 ANDROID_SIZE = (1920, 1080)
