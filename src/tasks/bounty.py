@@ -15,8 +15,6 @@ LOCATIONS = {
     "Desert Railroad": (0.74, 0.47),
     "Classroom": (0.74, 0.64),
 }
-# What a Bounty sweep spends, as its Notice names it.
-TICKET = "Bounty Ticket"
 
 
 class BountyPart(TicketSweepPart):
@@ -34,5 +32,4 @@ class BountyPart(TicketSweepPart):
     tile = BOUNTY_TILE
     select_page = BOUNTY_SELECT
     places = LOCATIONS
-    ticket = TICKET
-    setting = "Bounty location"
+    ticket = "Bounty Ticket"

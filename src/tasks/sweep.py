@@ -73,6 +73,22 @@ def tickets_owned(task: Any) -> int | None:
     return int(found.group(1)) if found else None
 
 
+def star_lit(task: Any, x: float, y: float, half: float, share: float) -> bool:
+    """Say whether the star at a point reads as earned, from how much of the patch around it is yellow.
+
+    Args:
+        task: The running `BaseBATask`.
+        x: The star's centre as a fraction of frame width, from `STARS` or `ROW_STARS`.
+        y: The star's centre as a fraction of frame height.
+        half: Half the patch's side as a fraction of frame width, `STAR_HALF` or `ROW_STAR_HALF`.
+        share: The yellow share that counts as earned, `STAR_SHARE` or `ROW_STAR_SHARE`.
+
+    Returns:
+        True when at least `share` of the patch is `STAR_YELLOW`.
+    """
+    return task.colour_share(x, y, int(half * task.frame.shape[1]), STAR_YELLOW) >= share
+
+
 def latest_enter(task: Any) -> tuple[float, float] | None:
     """Find the Enter button of the latest 3-starred stage on the Stage List, the lowest row whose own stars are all yellow.
 
@@ -82,10 +98,8 @@ def latest_enter(task: Any) -> tuple[float, float] | None:
     Returns:
         That Enter's centre in frame fractions, or None when no row shows 3 stars.
     """
-    half = int(ROW_STAR_HALF * task.frame.shape[1])
-    centres = [task.box_centre(box) for box in task.read_boxes(ENTER_BOX) if box.name == "Enter"]
-    starred = [(x, y) for x, y in centres if all(task.colour_share(star, y + ROW_STARS_BELOW, half, STAR_YELLOW) >= ROW_STAR_SHARE for star in ROW_STARS)]
-    return max(starred, key=lambda centre: centre[1]) if starred else None
+    centres = sorted((task.box_centre(box) for box in task.read_boxes(ENTER_BOX) if box.name == "Enter"), key=lambda centre: centre[1], reverse=True)
+    return next(((x, y) for x, y in centres if all(star_lit(task, star, y + ROW_STARS_BELOW, ROW_STAR_HALF, ROW_STAR_SHARE) for star in ROW_STARS)), None)
 
 
 def stars_earned(task: Any) -> int:
@@ -97,8 +111,7 @@ def stars_earned(task: Any) -> int:
     Returns:
         How many of `STARS` read yellow, 0-3.
     """
-    half = int(STAR_HALF * task.frame.shape[1])
-    return sum(task.colour_share(x, y, half, STAR_YELLOW) >= STAR_SHARE for x, y in STARS)
+    return sum(star_lit(task, x, y, STAR_HALF, STAR_SHARE) for x, y in STARS)
 
 
 def skip_to_summary(task: Any):
@@ -161,7 +174,7 @@ def notice_matches(text: str, count: int, ticket: str) -> bool:
         True when the ticket and the sweep count both name `count` as a whole number.
     """
     ticket = re.escape(ticket)
-    return bool(re.search(rf"(?<!\d){count} {ticket}\b|{ticket} {count}(?!\d)", text) and re.search(rf"Sweep {count}(?!\d)", text))
+    return bool(re.search(rf"(?<!\d)(?:{count} {ticket}|{ticket} {count}(?!\d))", text) and re.search(rf"Sweep {count}(?!\d)", text))
 
 
 def close_info(task: Any):
@@ -207,18 +220,16 @@ def sweep(task: Any, ticket: str) -> int:
 
 
 class TicketSweepPart(Part):
-    """Sweep the day's tickets on the latest 3-starred stage of the place a setting names. Subclasses set the five values below."""
+    """Sweep the day's tickets on the latest 3-starred stage of the place its first setting names. Subclasses set the four values below."""
 
     # The part's tile on Campaign.
-    tile: tuple[float, float] = (0.0, 0.0)
+    tile: tuple[float, float]
     # The page the tile opens, which shows the tickets owned and lists the places.
-    select_page = ""
+    select_page: str
     # Each place's row on that page, keyed by the name the setting offers.
-    places: dict[str, tuple[float, float]] = {}
+    places: dict[str, tuple[float, float]]
     # What a sweep spends, as its Notice names it.
-    ticket = ""
-    # The key of the setting that names the place.
-    setting = ""
+    ticket: str
 
     def run(self, task) -> Result:
         """Open the picked place and sweep its latest 3-starred stage with every ticket. The part ends on the Stage List.
@@ -232,9 +243,10 @@ class TicketSweepPart(Part):
         Raises:
             RuntimeError: The setting names an unknown place, the tickets did not read, no stage is 3-starred, or `sweep` refused the stage.
         """
-        name = task.part_config()[self.setting]
+        setting = self.settings[0].key
+        name = task.part_config()[setting]
         if name not in self.places:
-            raise RuntimeError(f"unknown {self.setting} {name!r}")
+            raise RuntimeError(f"unknown {setting} {name!r}")
         task.go(CAMPAIGN)
         task.click_through(self.tile, CAMPAIGN, {self.select_page})
         owned = tickets_owned(task)

@@ -79,17 +79,17 @@ def blank(name: str, *boxes: tuple[float, float, float, float], size: tuple[int,
     Args:
         name: A frame stem or `captures/` path, as `load_frame` takes it.
         boxes: `(x, y, to_x, to_y)` boxes in frame fractions, such as `PRICE_BOX`.
-        size: Optional `(width, height)` to resize to after painting, as `load_frame` takes it.
+        size: Optional `(width, height)` to resize to, as `load_frame` takes it.
 
     Returns:
         The frame with each box painted over in its median colour.
     """
-    frame = load_frame(name)
+    frame = load_frame(name, size)
     height, width = frame.shape[:2]
     for box in boxes:
         x, y, to_x, to_y = int(box[0] * width), int(box[1] * height), int(box[2] * width), int(box[3] * height)
         frame[y:to_y, x:to_x] = np.median(frame[y:to_y, x:to_x].reshape(-1, 3), axis=0)
-    return cv2.resize(frame, size, interpolation=cv2.INTER_AREA) if size else frame
+    return frame
 
 
 class BATestCase(TaskTestCase):

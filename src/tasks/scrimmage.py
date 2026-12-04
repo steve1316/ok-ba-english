@@ -15,8 +15,6 @@ ACADEMIES = {
     "Gehenna": (0.74, 0.43),
     "Millennium": (0.74, 0.58),
 }
-# What a Scrimmage sweep spends, as its Notice names it.
-TICKET = "Scrimmage Ticket"
 
 
 class ScrimmagePart(TicketSweepPart):
@@ -33,5 +31,4 @@ class ScrimmagePart(TicketSweepPart):
     tile = SCRIMMAGE_TILE
     select_page = SCRIMMAGE_SELECT
     places = ACADEMIES
-    ticket = TICKET
-    setting = "Scrimmage academy"
+    ticket = "Scrimmage Ticket"

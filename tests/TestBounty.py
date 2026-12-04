@@ -14,11 +14,8 @@ from tests.ba_case import frames
 from tests.ba_case import load_frame
 from src.tasks.DailyRunTask import DailyRunTask
 from src.tasks.bounty import BOUNTY_TILE
-from src.tasks.bounty import LOCATIONS
 from src.tasks.bounty import BountyPart
 from src.tasks.parts import Result
-from src.tasks.scrimmage import ACADEMIES
-from src.tasks.scrimmage import SCRIMMAGE_TILE
 from src.tasks.scrimmage import ScrimmagePart
 from src.tasks.sweep import CLOSE_X
 from src.tasks.sweep import MAX
@@ -32,8 +29,9 @@ from src.tasks.sweep import skip_to_summary
 from src.tasks.sweep import sweep
 from src.tasks.sweep import tickets_owned
 
-# Where the Bounty frames are, under `captures/`.
+# Where the Bounty and Scrimmage frames are, under `captures/`.
 FRAMES = "bounty/android"
+SCRIMMAGE = "scrimmage/android"
 # The three objective stars on Mission Info. Blanked, none of them reads yellow.
 STAR_BOX = (0.115, 0.49, 0.145, 0.62)
 # Where OCR reads "Skip" on the captured Sweep Complete frames.
@@ -63,25 +61,22 @@ class TestBounty(BATestCase):
             self.assertEqual(BountyPart().run(self.task), Result.SKIPPED)
         self.assertEqual(sent, [BOUNTY_TILE])
 
-    def test_the_set_location_is_entered_and_its_latest_stage_swept(self):
-        for location, stage_list in [("Overpass", "03_stage_list"), ("Desert Railroad", "15_desert_list")]:
-            with self.subTest(location=location):
+    def test_the_set_place_is_entered_and_its_latest_stage_swept(self):
+        # Trinity has 4 stages, so its latest is not at the list's bottom edge.
+        bounty = ["01_campaign", "02_location_select"]
+        for part, place, shown, ticket, y in [
+            (BountyPart(), "Overpass", frames(FRAMES, *bounty, "03_stage_list", "04_mission_info"), "Bounty Ticket", 0.88),
+            (BountyPart(), "Desert Railroad", frames(FRAMES, *bounty, "15_desert_list", "04_mission_info"), "Bounty Ticket", 0.88),
+            (ScrimmagePart(), "Trinity", [f"{FRAMES}/01_campaign", *frames(SCRIMMAGE, "00_academy_select", "03_trinity_list", "04_mission_info")], "Scrimmage Ticket", 0.671),
+            (ScrimmagePart(), "Gehenna", [f"{FRAMES}/01_campaign", *frames(SCRIMMAGE, "00_academy_select", "01_gehenna_list", "04_mission_info")], "Scrimmage Ticket", 0.671),
+        ]:
+            with self.subTest(part=part.name, place=place):
                 sent = self.record_inputs()
-                self.show_per_input(sent, *frames(FRAMES, "01_campaign", "02_location_select", stage_list, "04_mission_info"))
-                with self.patched(location), mock.patch("src.tasks.sweep.sweep", return_value=15) as swept:
-                    self.assertEqual(BountyPart().run(self.task), Result.DONE)
-                swept.assert_called_once_with(self.task, "Bounty Ticket")
-                self.assert_clicks(sent, [BOUNTY_TILE, LOCATIONS[location], (0.873, 0.88)])
-
-    def test_the_set_academy_is_entered_and_its_latest_stage_swept(self):
-        for academy, stage_list in [("Trinity", "03_trinity_list"), ("Gehenna", "01_gehenna_list")]:
-            with self.subTest(academy=academy):
-                sent = self.record_inputs()
-                self.show_per_input(sent, *frames(FRAMES, "01_campaign"), *frames("scrimmage/android", "00_academy_select", stage_list, "04_mission_info"))
-                with self.patched(academy, "Scrimmage academy"), mock.patch("src.tasks.sweep.sweep", return_value=15) as swept:
-                    self.assertEqual(ScrimmagePart().run(self.task), Result.DONE)
-                swept.assert_called_once_with(self.task, "Scrimmage Ticket")
-                self.assert_clicks(sent, [SCRIMMAGE_TILE, ACADEMIES[academy], (0.873, 0.671)])
+                self.show_per_input(sent, *shown)
+                with self.patched(place, part.settings[0].key), mock.patch("src.tasks.sweep.sweep", return_value=15) as swept:
+                    self.assertEqual(part.run(self.task), Result.DONE)
+                swept.assert_called_once_with(self.task, ticket)
+                self.assert_clicks(sent, [part.tile, part.places[place], (0.873, y)])
 
     def test_an_unknown_location_fails_without_clicking(self):
         # A setting saved before an option was renamed must not click a missing point.
@@ -92,7 +87,7 @@ class TestBounty(BATestCase):
         self.assertEqual(sent, [])
 
     def test_tickets_owned(self):
-        for frame, owned in [(f"{FRAMES}/02_location_select", 15), (f"{FRAMES}/13_location_zero", 0), ("scrimmage/android/00_academy_select", 15)]:
+        for frame, owned in [(f"{FRAMES}/02_location_select", 15), (f"{FRAMES}/13_location_zero", 0), (f"{SCRIMMAGE}/00_academy_select", 15)]:
             for size in (None, SMALL):
                 with self.subTest(frame=frame, size=size):
                     self.show(load_frame(frame, size))
@@ -101,7 +96,7 @@ class TestBounty(BATestCase):
     def test_latest_enter_is_the_bottom_one(self):
         # Trinity has 4 stages, so its latest is not at the list's bottom edge.
         for frame, y in [(f"{FRAMES}/03_stage_list", 0.88), (f"{FRAMES}/15_desert_list", 0.88), (f"{FRAMES}/16_classroom_list", 0.88),
-                         ("scrimmage/android/03_trinity_list", 0.671)]:
+                         (f"{SCRIMMAGE}/03_trinity_list", 0.671)]:
             for size in (None, SMALL):
                 with self.subTest(frame=frame, size=size):
                     self.show(load_frame(frame, size))
@@ -114,7 +109,7 @@ class TestBounty(BATestCase):
         for case, blanked, want in [("newest", TRINITY_ROW_STARS[3:], 0.533), ("none", TRINITY_ROW_STARS, None)]:
             for size in (None, SMALL):
                 with self.subTest(case=case, size=size):
-                    self.show(blank("scrimmage/android/03_trinity_list", *blanked, size=size))
+                    self.show(blank(f"{SCRIMMAGE}/03_trinity_list", *blanked, size=size))
                     got = latest_enter(self.task)
                     if want is None:
                         self.assertIsNone(got)
@@ -124,7 +119,7 @@ class TestBounty(BATestCase):
     def test_a_scrimmage_sweep_confirms_its_notice(self):
         # Scrimmage's Notice names the count after the ticket: "Use Scrimmage Ticket 15, AP 0 to Sweep 15 time(s)?".
         sent = self.record_inputs()
-        self.show_per_input(sent, *frames("scrimmage/android", "04_mission_info", "05_max", "06_sweep_notice"),
+        self.show_per_input(sent, *frames(SCRIMMAGE, "04_mission_info", "05_max", "06_sweep_notice"),
                             *frames(FRAMES, "07_after_confirm_6", "08_skip_shown", "11_back_to_info", "12_stage_list_after"))
         self.assertEqual(sweep(self.task, "Scrimmage Ticket"), 15)
         self.assert_clicks(sent, [MAX, START_SWEEP, NOTICE_CONFIRM, SKIP, SUMMARY_CONFIRM, CLOSE_X])
