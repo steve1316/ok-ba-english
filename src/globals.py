@@ -11,9 +11,11 @@ from PySide6.QtCore import QObject
 from src.bridge import remote
 from src.fixes import devices
 from src.fixes import forms
+from src.fixes import info_table
 from src.fixes import order_list
 from src.fixes import sections
 from src.fixes import shutdown
+from src.fixes import start_lock
 from src.fixes import task_tabs
 from src.tasks.parts import DAILY_GROUP
 
@@ -33,4 +35,6 @@ class Globals(QObject):
         forms.apply()
         sections.apply()
         order_list.apply()
+        start_lock.apply()
         task_tabs.apply(DAILY_GROUP)
+        info_table.apply()
