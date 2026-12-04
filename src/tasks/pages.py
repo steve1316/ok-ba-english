@@ -74,6 +74,7 @@ LOADING = {probe.name: probe for probe in [
     Probe("unpacking", title=re.compile(r"Unpacking|Resetting"), box=(0.0, 0.93, 0.45, 1.0)),
 ]}
 # Dialogs a part waits for on purpose. Waits never clear one, and `go_lobby` reads the page under it, so the part that opens one closes it.
+# Listed topmost first. `dialog_over` takes a dialog to cover only those listed after it, so reordering changes what a wait accepts.
 DIALOGS = {probe.name: probe for probe in [
     # OCR splits this title unevenly, such as "Purchase P", "Product".
     Probe(PURCHASE, title=re.compile(r"^Purchase"), box=(0.38, 0.08, 0.62, 0.15)),

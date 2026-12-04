@@ -204,6 +204,25 @@ class BaseBATask(BaseTask):
                 return probe.name
         return None
 
+    def dialog_over(self, name: str, wanted: set[str]) -> str | None:
+        """Name a dialog over a page or dialog, since a title reads through a dialog's dim overlay.
+
+        Args:
+            name: What `current_page` named, from `PAGES` or `DIALOGS`. `DIALOGS` lists topmost first, so only those before it can cover it.
+            wanted: Names the caller accepts, which never count as covering, from `wait_any`'s `names`.
+
+        Returns:
+            The dialog on top, or None when nothing covers `name` or it is a popup, which nothing covers.
+        """
+        order = list(DIALOGS)
+        if name in DIALOGS:
+            above = order[:order.index(name)]
+        elif name in PAGES:
+            above = order
+        else:
+            return None
+        return self.current_page(set(above) - wanted)
+
     def dismiss_popup(self, seen: str | None = None) -> str | None:
         """Clear the known popup on the current frame.
 
@@ -256,7 +275,7 @@ class BaseBATask(BaseTask):
             names: Page or popup names from `PAGES` and `POPUPS` that end the wait. Reaching the lobby sets `lobby_seen`.
             timeout: Seconds before giving up, loading screens not counted.
             on_miss: Called on each frame that shows neither a target, a popup nor a loading screen, such as a tap to skip an animation.
-            hold: Seconds a target must keep showing, with no popup over it, before it counts. None holds for `SETTLE`.
+            hold: Seconds a target must keep showing before it counts, and a dialog over it then starts the hold again. None holds for `SETTLE`.
 
         Returns:
             The name that showed.
@@ -281,11 +300,14 @@ class BaseBATask(BaseTask):
                 shown, shown_at = last, now
             if last in DANGEROUS:
                 raise DangerousPopup(f"stopped on {last}")
-            if last in targets:
-                if now - shown_at >= hold:
+            if last in targets and now - shown_at >= hold:
+                # Checked once the hold is up, not on every frame. A covered target starts its hold again once the dialog closes.
+                cover = self.dialog_over(last, targets)
+                if cover is None:
                     self.lobby_seen = self.lobby_seen or last == LOBBY
                     return last
-            else:
+                shown = last = cover
+            if last not in targets:
                 if last in LOADING:
                     deadline += now - checked
                 elif last in popups:
