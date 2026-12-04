@@ -8,7 +8,9 @@ from unittest import mock
 
 from tests.ba_case import BATestCase
 from src.tasks.BaseBATask import DangerousPopup
+from src.tasks.DailyRunTask import RUN_ORDER
 from src.tasks.DailyRunTask import DailyRunTask
+from src.tasks.DailyRunTask import run_order
 from src.tasks.parts import Part
 from src.tasks.parts import Result
 
@@ -48,29 +50,54 @@ class TestDailyRun(BATestCase):
 
     def setUp(self):
         self.ran = []
-        self.task.parts = [FakePart("A", Result.DONE, self.ran), FakePart("B", RuntimeError("B broke"), self.ran), FakePart("C", Result.SKIPPED, self.ran)]
+        # S stands in for Start Game, which always leads and is never in the run order.
+        self.task.parts = [FakePart(name, result, self.ran) for name, result in
+                           [("S", Result.SKIPPED), ("A", Result.DONE), ("B", RuntimeError("B broke")), ("C", Result.SKIPPED)]]
         for part in self.task.parts:
             self.task.config[part.name] = True
+        # The task and its config outlive each test, so a saved order would leak into the next one.
+        self.task.config[RUN_ORDER] = ["A", "B", "C"]
         patcher = mock.patch.object(self.task, "go_lobby")
         patcher.start()
         self.addCleanup(patcher.stop)
 
     def test_runs_parts_in_order_and_continues_after_failure(self):
         self.task.run()
-        self.assertEqual(self.ran, ["A", "B", "C"])
-        self.assertEqual(self.task.results, {"A": Result.DONE, "B": Result.FAILED, "C": Result.SKIPPED})
+        self.assertEqual(self.ran, ["S", "A", "B", "C"])
+        self.assertEqual(self.task.results, {"S": Result.SKIPPED, "A": Result.DONE, "B": Result.FAILED, "C": Result.SKIPPED})
 
     def test_disabled_part_is_not_run(self):
         self.task.config["C"] = False
         self.task.run()
-        self.assertEqual(self.ran, ["A", "B"])
+        self.assertEqual(self.ran, ["S", "A", "B"])
 
     def test_dangerous_popup_ends_the_run(self):
         # Carrying on would hand the next part a screen with a purchase prompt on it.
-        self.task.parts[1].result = DangerousPopup("stopped on purchase")
+        self.task.parts[2].result = DangerousPopup("stopped on purchase")
         with self.assertRaises(DangerousPopup):
             self.task.run()
-        self.assertEqual(self.ran, ["A", "B"])
+        self.assertEqual(self.ran, ["S", "A", "B"])
+
+    def test_run_order_normalizes_the_saved_list(self):
+        # A renamed part must not vanish from runs, and a part a later PR adds must land where `PARTS` puts it, not after Tasks.
+        for name, saved, expected in [
+            ("missing key", None, ["A", "B", "C"]),
+            ("kept", ["C", "A", "B"], ["C", "A", "B"]),
+            ("unknown dropped", ["C", "X", "A", "B"], ["C", "A", "B"]),
+            ("duplicate once", ["C", "C", "A", "B"], ["C", "A", "B"]),
+            ("first part never listed", ["S", "B", "A", "C"], ["B", "A", "C"]),
+            ("missing part at its default spot", ["C", "A"], ["C", "A", "B"]),
+            ("missing first part", ["C", "B"], ["A", "C", "B"]),
+        ]:
+            with self.subTest(name):
+                self.assertEqual(run_order(saved, self.task.parts), expected)
+
+    def test_parts_run_in_the_saved_order_behind_the_first(self):
+        self.task.config[RUN_ORDER] = ["C", "A", "B"]
+        self.task.run()
+        self.assertEqual(self.ran, ["S", "C", "A", "B"])
+        # Each result lands on the Info tab as the part ends.
+        self.assertEqual(self.task.info_get("B"), "FAILED")
 
     def test_wrong_android_display_stops_the_run_before_any_part(self):
         # MuMu reports its size portrait, and an override line beats the physical one.
