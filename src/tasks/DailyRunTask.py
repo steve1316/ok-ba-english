@@ -10,11 +10,13 @@ from ok import TaskDisabledException
 
 from src.tasks.BaseBATask import BaseBATask
 from src.tasks.BaseBATask import DangerousPopup
+from src.tasks.claims import MailPart
+from src.tasks.claims import TasksPart
 from src.tasks.parts import Part
 from src.tasks.parts import Result
 
-# The day's workflows, in the order they run. Filled as each workflow lands.
-PARTS: list[Part] = []
+# The day's workflows, in the order they run. Tasks goes last, so what the other parts finish counts toward it.
+PARTS: list[Part] = [MailPart(), TasksPart()]
 
 
 class DailyRunTask(BaseBATask):

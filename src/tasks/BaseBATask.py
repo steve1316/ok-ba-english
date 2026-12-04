@@ -10,17 +10,20 @@ from collections.abc import Iterable
 from typing import Any
 
 import cv2
+import numpy as np
 from ok import BaseTask
 from ok import Box
 
 from src.tasks.pages import DANGEROUS
 from src.tasks.pages import ENTRY
+from src.tasks.pages import FULL
 from src.tasks.pages import HOME
 from src.tasks.pages import LOBBY
 from src.tasks.pages import LOGIN
 from src.tasks.pages import PAGES
 from src.tasks.pages import POPUPS
 from src.tasks.pages import Probe
+from src.tasks.pages import REWARD
 
 # Frame height that probe OCR reads at. Smaller frames are upscaled to it, since 720p titles misread ("Maillbox"). 2x splits long titles.
 OCR_HEIGHT = 1080
@@ -29,6 +32,12 @@ RETRY_AFTER = 1.5
 # Seconds a page must show before a wait returns it, since the game drops input on a page still animating in. A new lobby
 # dropped clicks 0.4s and 0.66s in and took most from 0.7s on. At 1.0s, 26 of 27 Steam hops and 22 of 22 MuMu hops took the first click.
 SETTLE = 1.0
+# HSV saturation above which a button counts as lit. Claim All reads 208-255 when yellow and 3-11 when grey.
+LIT_SATURATION = 100
+# Half the side of the square a badge check reads, as a fraction of frame width. The dot is ~10 px across at 2137 wide.
+BADGE_RADIUS = 0.012
+# Share of that square that must be badge red. A dot fills ~3.9% of it and an icon with no dot 0%.
+BADGE_SHARE = 0.015
 # Popup action that clicks the popup's own template where it matched, for an icon the Android client draws elsewhere.
 ICON = "icon"
 # What clears each popup: a click point in frame fractions, a key name, or `ICON`.
@@ -40,6 +49,10 @@ POPUP_ACTIONS = {
     "notice": ICON,
     # The restore button. A tap can be dropped, which the wait's retry covers.
     "lobby_idle": ICON,
+    # "CLICK TO CONTINUE" under the reward list.
+    REWARD: (0.5, 0.878),
+    # Confirm. The notice closes and leaves the claim unclaimed.
+    FULL: (0.5, 0.732),
 }
 # The one emulator display the templates and click points are measured on. `wm size` may report it either way round.
 ANDROID_SIZE = (1920, 1080)
@@ -105,6 +118,47 @@ class BaseBATask(BaseTask):
             if box := self.find_one(feature):
                 return box
         return None
+
+    def hsv_patch(self, x: float, y: float, half: int) -> np.ndarray:
+        """Crop the square around a point of the current frame and convert it to HSV.
+
+        Args:
+            x: Square centre as a fraction of frame width, from `button_lit` or `badge_shown`.
+            y: Square centre as a fraction of frame height.
+            half: Half the square's side in pixels, cut short at the frame's edges.
+
+        Returns:
+            The HSV pixels of the square.
+        """
+        height, width = self.frame.shape[:2]
+        cx, cy = int(x * width), int(y * height)
+        return cv2.cvtColor(self.frame[max(cy - half, 0):cy + half + 1, max(cx - half, 0):cx + half + 1], cv2.COLOR_BGR2HSV)
+
+    def button_lit(self, x: float, y: float) -> bool:
+        """Say whether the button at a point is lit (yellow) rather than grey, from its colour saturation.
+
+        Args:
+            x: A claim button's centre as a fraction of frame width.
+            y: The same centre as a fraction of frame height.
+
+        Returns:
+            True when the saturation around the point is above `LIT_SATURATION`.
+        """
+        return float(self.hsv_patch(x, y, 2)[..., 1].mean()) > LIT_SATURATION
+
+    def badge_shown(self, x: float, y: float) -> bool:
+        """Say whether the lobby shows its red badge dot at a point.
+
+        Args:
+            x: Dot centre as a fraction of frame width, from `BADGES`.
+            y: Dot centre as a fraction of frame height, from `BADGES`.
+
+        Returns:
+            True when at least `BADGE_SHARE` of the square around the point is badge red.
+        """
+        patch = self.hsv_patch(x, y, int(BADGE_RADIUS * self.frame.shape[1]))
+        red = cv2.inRange(patch, (0, 150, 150), (8, 255, 255)) | cv2.inRange(patch, (172, 150, 150), (180, 255, 255))
+        return np.count_nonzero(red) >= BADGE_SHARE * red.size
 
     def current_page(self, names: Iterable[str] | None = None) -> str | None:
         """Name the page or popup on the current frame.
@@ -173,7 +227,8 @@ class BaseBATask(BaseTask):
     def wait_any(self, names: Iterable[str], timeout: float = 10, on_miss: Callable[[], None] | None = None) -> str:
         """Wait for one of `names` to show and hold for `SETTLE`, checking every frame, and clear known popups on the way.
 
-        A popup that is still up after its click is left alone for `RETRY_AFTER`, so a fading popup is not clicked again.
+        A popup that is still up after its click is left alone for `RETRY_AFTER`, so a fading popup is not clicked again. A popup named in
+        `names` is returned, not cleared, so the caller's next wait clears it.
 
         Args:
             names: Page or popup names from `PAGES` and `POPUPS` that end the wait. Reaching the lobby sets `lobby_seen`.
@@ -214,17 +269,20 @@ class BaseBATask(BaseTask):
                     raise TimeoutError(f"waited {timeout}s for {sorted(targets)}, last saw {last}")
             self.next_frame()
 
-    def click_through(self, point: tuple[float, float], source: str, target: str, timeout: float = 10):
-        """Click, then wait for `target`, clicking again only if `source` held the whole `RETRY_AFTER` without moving.
+    def click_through(self, point: tuple[float, float], source: str, targets: Iterable[str], timeout: float = 10) -> str:
+        """Click, then wait for one of `targets`, clicking again only if `source` held the whole `RETRY_AFTER` without moving.
 
         Args:
             point: Where to click, in frame fractions.
             source: The page the click leaves, from `PAGES`.
-            target: The page the click should open, from `PAGES` or `POPUPS`.
+            targets: The pages or popups the click can open, from `PAGES` and `POPUPS`.
             timeout: Seconds before giving up.
 
+        Returns:
+            The name that showed.
+
         Raises:
-            TimeoutError: `target` did not show within `timeout`.
+            TimeoutError: None of `targets` showed within `timeout`.
         """
         self.click_relative(*point)
         held_since = time.time()
@@ -240,7 +298,7 @@ class BaseBATask(BaseTask):
                 self.click_relative(*point)
                 held_since = time.time()
 
-        self.wait_any({target}, timeout, on_miss=retry_if_dropped)
+        return self.wait_any(targets, timeout, on_miss=retry_if_dropped)
 
     def go_lobby(self):
         """Return to the lobby: Home from a sub-page, Esc from a screen no probe knows.
@@ -253,7 +311,7 @@ class BaseBATask(BaseTask):
         if page == LOBBY:
             self.lobby_seen = True
         elif page in PAGES:
-            self.click_through(HOME, page, LOBBY)
+            self.click_through(HOME, page, {LOBBY})
         else:
             if page is None:
                 self.send_key("esc")
@@ -272,4 +330,4 @@ class BaseBATask(BaseTask):
         if self.current_page({page}) == page:
             return
         self.go_lobby()
-        self.click_through(ENTRY[page], LOBBY, page, timeout)
+        self.click_through(ENTRY[page], LOBBY, {page}, timeout)

@@ -27,6 +27,8 @@ class Probe(NamedTuple):
 
 
 LOBBY = "lobby"
+REWARD = "reward"
+FULL = "inventory_full"
 
 PAGES = {probe.name: probe for probe in [
     Probe(LOBBY, feature="lobby_mail"),
@@ -39,6 +41,11 @@ ENTRY = {
     "mailbox": (0.902, 0.048),
     "tasks": (0.037, 0.340),
     "attendance": (0.174, 0.200),
+}
+# The red dot the lobby shows on a page's icon while that page has something to claim, by page name.
+BADGES = {
+    "mailbox": (0.932, 0.024),
+    "tasks": (0.058, 0.352),
 }
 # The house icon in every sub-page header. One click goes straight back to the lobby.
 HOME = (0.966, 0.033)
@@ -55,4 +62,8 @@ POPUPS = {probe.name: probe for probe in [
     Probe("menu", title=re.compile(r"^Menu Tab$"), box=(0.42, 0.22, 0.58, 0.28)),
     # The lobby with its UI hidden. Its restore button shows for a few seconds after any input, and Esc there opens Quit?.
     Probe("lobby_idle", feature="lobby_restore"),
+    # Mail, tasks, attendance, shop and login rewards all show this one popup.
+    Probe(REWARD, title=re.compile(r"REWARD|ACQUIRED"), box=(0.25, 0.15, 0.75, 0.30)),
+    # A claim that would push a capped item, such as AP, past its limit. The claim stays where it is.
+    Probe(FULL, title=re.compile(r"Insufficient inventory"), box=(0.3, 0.53, 0.7, 0.63)),
 ]}
