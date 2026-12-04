@@ -1,7 +1,7 @@
-"""The Cafe parts: invite the lowest-ranked free student in each Cafe.
+"""The Cafe parts: claim the Earnings and invite the lowest-ranked student.
 
-Adapted from BAAH's `InviteStudent` (MIT). BAAH invites a fixed row. Here the invite dialog is read before it is confirmed, so
-anything but a plain invite of that student is left unconfirmed.
+Adapted from BAAH's `CollectPower` and `InviteStudent` (MIT). BAAH invites a fixed row. Here the invite dialog is read before it is
+confirmed, so anything but a plain invite of that student is left unconfirmed.
 """
 
 import re
@@ -10,9 +10,13 @@ from src.tasks.BaseBATask import RETRY_AFTER
 from src.tasks.pages import CAFE_1
 from src.tasks.pages import CAFE_2
 from src.tasks.pages import DIALOGS
+from src.tasks.pages import EARNINGS_PANEL
+from src.tasks.pages import FULL
 from src.tasks.pages import INVITE
 from src.tasks.pages import LOBBY
 from src.tasks.pages import MOMOTALK
+from src.tasks.pages import OVERFLOW
+from src.tasks.pages import REWARD
 from src.tasks.pages import SORT
 from src.tasks.parts import Part
 from src.tasks.parts import Result
@@ -53,6 +57,15 @@ REFUSE = ("pyroxene", "purchase", "already")
 TAG = re.compile(r"^No\.? ?\d$")
 # The invite flow's dialogs, closed with Esc on the way out.
 LIST_DIALOGS = {SORT, INVITE, MOMOTALK}
+# The "Cafe Earnings N %" button, bottom right, and the box its fill reads in. One panel claims both Cafes.
+EARNINGS = (0.915, 0.92)
+EARNINGS_BOX = (0.84, 0.88, 0.99, 0.97)
+PERCENT = re.compile(r"(\d+(?:\.\d+)?) ?%")
+# The panel's Claim, yellow while there is something to claim and grey after, and its X.
+CLAIM = (0.5, 0.73)
+PANEL_X = (0.767, 0.205)
+# The mailbox notice's Confirm. The AP is in the mailbox already.
+OVERFLOW_CONFIRM = (0.5, 0.70)
 
 
 def enter_cafe(task) -> str:
@@ -180,6 +193,45 @@ def close_list(task, cafe: str):
             return
         task.send_key("esc")
         task.wait_any({cafe, *LIST_DIALOGS}, hold=RETRY_AFTER)
+
+
+class CafeEarningsPart(CafePart):
+    """Claim the Credits and AP both Cafes have earned, from the one panel."""
+
+    name = "Cafe Earnings"
+
+    def run(self, task) -> Result:
+        """Open the Earnings panel unless it reads empty, claim if Claim is lit, and close the panel.
+
+        Args:
+            task: The running `DailyRunTask`.
+
+        Returns:
+            DONE when the earnings were claimed. SKIPPED when there was nothing to claim.
+
+        Raises:
+            RuntimeError: Claim was still lit after the claim.
+        """
+        cafe = enter_cafe(task)
+        fill = PERCENT.search(" ".join(task.read_texts(EARNINGS_BOX)))
+        if fill and float(fill.group(1)) == 0:
+            return Result.SKIPPED
+        task.click_through(EARNINGS, cafe, {EARNINGS_PANEL})
+        claimed = False
+        if task.button_lit(*CLAIM):
+            # AP already at its limit refuses the claim, and confirming that closes the panel. AP that would pass the limit is
+            # claimed, and a notice after the reward says it went to the mailbox.
+            claimed = task.click_through(CLAIM, EARNINGS_PANEL, {REWARD, FULL}) == REWARD
+            page = task.wait_any({EARNINGS_PANEL, cafe, OVERFLOW}, hold=RETRY_AFTER)
+            if page == OVERFLOW:
+                page = task.click_through(OVERFLOW_CONFIRM, OVERFLOW, {EARNINGS_PANEL, cafe})
+            if page == EARNINGS_PANEL and task.button_lit(*CLAIM):
+                raise RuntimeError(f"{self.name}: Claim is still lit after the claim")
+            if not claimed:
+                task.log_info(f"{self.name}: AP is at its limit, left unclaimed")
+        if task.current_page({EARNINGS_PANEL}):
+            task.click_through(PANEL_X, EARNINGS_PANEL, {cafe})
+        return Result.DONE if claimed else Result.SKIPPED
 
 
 class CafeInvitePart(CafePart):

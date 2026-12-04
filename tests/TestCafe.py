@@ -1,4 +1,5 @@
-"""Checks the Cafe Invite part: it picks the lowest-ranked free student and confirms only a plain invite.
+"""Checks the Cafe parts: Earnings claims once or leaves a refused claim, and Invite picks the lowest-ranked free student and confirms
+only a plain invite.
 
 The Cafe frames were captured live and live in git-ignored `captures/`, so those tests skip elsewhere.
 """
@@ -11,14 +12,22 @@ from src.tasks.BaseBATask import POPUP_ACTIONS
 from src.tasks.BaseBATask import BaseBATask
 from src.tasks.cafe import ARROW_BOX
 from src.tasks.cafe import CAFE_ENTRY
+from src.tasks.cafe import CLAIM
+from src.tasks.cafe import EARNINGS
 from src.tasks.cafe import MOVE
+from src.tasks.cafe import OVERFLOW_CONFIRM
+from src.tasks.cafe import PANEL_X
+from src.tasks.cafe import CafeEarningsPart
 from src.tasks.cafe import CafeInvitePart
 from src.tasks.cafe import arrow_up
 from src.tasks.cafe import free_rows
 from src.tasks.cafe import invite_allowed
 from src.tasks.cafe import sorted_by_rank
+from src.tasks.pages import FULL
 from src.tasks.pages import GUIDE
+from src.tasks.pages import LOBBY
 from src.tasks.pages import MOMOTALK
+from src.tasks.pages import REWARD
 from src.tasks.parts import Result
 
 CAFE = "cafe/"
@@ -35,6 +44,35 @@ class TestCafe(BATestCase):
                   CAFE + "12_cafe2_visitor_guide", CAFE + "13_cafe2_zoomed_out")
         self.assertEqual(CafeInvitePart().run(self.task), Result.SKIPPED)
         self.assertEqual(sent, [CAFE_ENTRY, POPUP_ACTIONS[GUIDE], MOVE, POPUP_ACTIONS[GUIDE]])
+
+    def test_earnings_are_claimed_once_and_the_mailbox_notice_cleared(self):
+        # AP was at its cap, so the claim's overflow notice says it went to the mailbox. Claim is grey afterwards.
+        sent = self.record_inputs()
+        self.show_per_input(sent, CAFE + "02_cafe1_main", CAFE + "03_earnings_panel", CAFE + "04_reward_earnings",
+                            CAFE + "05_notice_overflow_to_mailbox", CAFE + "06_earnings_claimed", CAFE + "02_cafe1_main")
+        self.assertEqual(CafeEarningsPart().run(self.task), Result.DONE)
+        self.assertEqual(sent, [EARNINGS, CLAIM, POPUP_ACTIONS[REWARD], OVERFLOW_CONFIRM, PANEL_X])
+
+    def test_earnings_refused_at_the_ap_limit_are_left_and_skipped(self):
+        # With AP at 999 the game refuses the claim outright, and confirming the notice closes the panel too.
+        sent = self.record_inputs()
+        self.show_timed((CAFE + "02_cafe1_main", 1), (CAFE + "03_earnings_panel", 1), ("core_loop/full/01_inventory_full", 1),
+                        (CAFE + "02_cafe1_main", 1))
+        self.assertEqual(CafeEarningsPart().run(self.task), Result.SKIPPED)
+        self.assertEqual(sent, [EARNINGS, CLAIM, POPUP_ACTIONS[FULL]])
+
+    def test_the_mailbox_notice_is_left_alone_outside_earnings(self):
+        # It is known by "limit" in its body, so only the Earnings part, which expects it, may confirm it.
+        sent = self.record_inputs()
+        self.show(CAFE + "05_notice_overflow_to_mailbox", "lobby")
+        self.task.wait_any({LOBBY})
+        self.assertEqual(sent, [])
+
+    def test_empty_earnings_are_left_without_opening_the_panel(self):
+        sent = self.record_inputs()
+        self.show(CAFE + "07_cafe1_headpat_marks")
+        self.assertEqual(CafeEarningsPart().run(self.task), Result.SKIPPED)
+        self.assertEqual(sent, [])
 
     def test_list_counts_as_sorted_only_on_relationship_rank_lowest_first(self):
         for frame, expected in [

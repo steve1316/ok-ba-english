@@ -39,6 +39,8 @@ GUIDE = "guide"
 MOMOTALK = "momotalk"
 SORT = "sort"
 INVITE = "invite"
+EARNINGS_PANEL = "earnings"
+OVERFLOW = "mail_overflow"
 # The Cafe's "Move to Cafe No. N" button, top left. It names the other Cafe, so it tells the two apart.
 MOVE_BOX = (0.04, 0.11, 0.18, 0.17)
 
@@ -89,10 +91,15 @@ LOADING = {probe.name: probe for probe in [
 DIALOGS = {probe.name: probe for probe in [
     # OCR splits this title unevenly, such as "Purchase P", "Product".
     Probe(PURCHASE, title=re.compile(r"^Purchase"), box=(0.38, 0.08, 0.62, 0.15)),
+    # An Earnings claim past AP's limit, sent to the mailbox instead. Titled "Notice" like the login web view, so it is known by its body
+    # in the quit popup's box. Above the invite dialogs, whose Confirm probe its button matches. Only Earnings waits for it.
+    Probe(OVERFLOW, title=re.compile(r"as you have|limit"), box=(0.4, 0.43, 0.6, 0.5)),
     # The Cafe's invite flow, each over the one after it, so the topmost is named first. The invite confirm is known only by its button.
     Probe(SORT, title=re.compile(r"^Sort$"), box=(0.32, 0.26, 0.42, 0.32)),
     Probe(INVITE, title=re.compile(r"^Confirm"), box=(0.25, 0.6, 0.75, 0.88)),
     Probe(MOMOTALK, title=re.compile(r"^MomoTalk$"), box=(0.32, 0.10, 0.48, 0.17)),
+    # The Cafe Earnings panel. Its title sits in the reward popup's box, so it costs no OCR of its own.
+    Probe(EARNINGS_PANEL, title=re.compile(r"Cafe Earnings"), box=(0.25, 0.15, 0.75, 0.30)),
 ]}
 # Popups that can show at any time, cleared on the way by every wait.
 POPUPS = {probe.name: probe for probe in [
