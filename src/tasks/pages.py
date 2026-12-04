@@ -1,0 +1,54 @@
+"""The screens and popups a task can recognise, and the one cheap check that names each.
+
+A page is known by a template in a fixed spot or by the text in a small OCR box, never by reading the whole screen. Every
+sub-page shares one title box, so a single small OCR names all of them.
+"""
+
+import re
+from typing import NamedTuple
+
+# The sub-page header title, top left. Mailbox, Tasks and Attendance all print their name here.
+TITLE_BOX = (0.0, 0.0, 0.4, 0.07)
+
+
+class Probe(NamedTuple):
+    """How to recognise one page or popup on a frame."""
+
+    # Page or popup name, the key it is filed under.
+    name: str
+    # Template name to find, or None when the probe reads text.
+    feature: str | None = None
+    # Pattern the OCR text must match, or None when the probe finds a template.
+    title: re.Pattern | None = None
+    # OCR box `(x, y, to_x, to_y)` in frame fractions for `title`. Defaults to the shared sub-page title box.
+    box: tuple[float, float, float, float] = TITLE_BOX
+
+
+LOBBY = "lobby"
+
+PAGES = {probe.name: probe for probe in [
+    Probe(LOBBY, feature="lobby_mail"),
+    Probe("mailbox", title=re.compile(r"^Mailbox$")),
+    Probe("tasks", title=re.compile(r"^Tasks$")),
+    Probe("attendance", title=re.compile(r"^Integrated Attendance$")),
+]}
+# Where to click on the lobby to open each page, in frame fractions.
+ENTRY = {
+    "mailbox": (0.902, 0.048),
+    "tasks": (0.037, 0.340),
+    "attendance": (0.174, 0.200),
+}
+# The house icon in every sub-page header. One click goes straight back to the lobby.
+HOME = (0.966, 0.033)
+
+# Popups that must stop the run rather than be tapped through. Purchase, pyroxene-spend and update prompts go here once captured.
+DANGEROUS: dict[str, Probe] = {}
+# Shown once per game boot. Waits look for them only until a run first reaches the lobby, in case the player left one open.
+LOGIN = {probe.name: probe for probe in [
+    Probe("notice", feature="notice_close"),
+]}
+# Popups that can show at any time, cleared on the way by every wait.
+POPUPS = {probe.name: probe for probe in [
+    Probe("quit", title=re.compile(r"^Quit\?$"), box=(0.4, 0.43, 0.6, 0.5)),
+    Probe("menu", title=re.compile(r"^Menu Tab$"), box=(0.42, 0.22, 0.58, 0.28)),
+]}
