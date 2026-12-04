@@ -41,12 +41,13 @@ class StartGamePart(Part):
             task: The running `DailyRunTask` or `StartGameTask`.
 
         Returns:
-            SKIPPED when the game was already on a known page. DONE once it reached the lobby from anything else.
+            SKIPPED when the game was already on a page past the lobby. DONE once the lobby held, from a title screen or a lobby.
 
         Raises:
             TimeoutError: The lobby did not settle within `START_TIMEOUT`.
         """
-        if task.current_page() in PAGES:
+        # A bare lobby can still have the Notice or a reward on the way, so only another page shows the player is past them.
+        if task.current_page() in PAGES.keys() - {LOBBY}:
             return Result.SKIPPED
         task.wait_any({LOBBY}, START_TIMEOUT, hold=LOBBY_HOLD)
         return Result.DONE

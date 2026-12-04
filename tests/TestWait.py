@@ -69,7 +69,8 @@ class TestWait(BATestCase):
 
     def test_start_game_reaches_a_settled_lobby(self):
         sent = self.record_inputs()
-        # The monthly-pass reward and the Android Notice land a moment after the lobby first shows, so the lobby has to hold before it counts.
+        # The monthly-pass reward and the Android Notice land a moment after the lobby first shows, so the lobby has to hold before it counts,
+        # even when the run starts on it.
         for frames, clicks in [
             ([START + "05_title_blink", START + "04_title", START + "06_loading_after_tap", START + "07_loading_faded", START + "08_black_loading",
               RESET + "00_notice", START + "09_lobby", RESET + "01_reward_monthly", RESET + "02_lobby_badges"],
@@ -77,6 +78,7 @@ class TestWait(BATestCase):
             ([ANDROID_START + "04_title", ANDROID_START + "06_loading", ANDROID_START + "07_loading_2", ANDROID_START + "08_loading_fade",
               ANDROID_START + "09_lobby_before_notice", ANDROID_START + "10_login_notice", f"{ANDROID_FRAMES}/lobby"],
              [POPUP_ACTIONS[TITLE], ANDROID_NOTICE_X]),
+            ([ANDROID_START + "09_lobby_before_notice", ANDROID_START + "10_login_notice", f"{ANDROID_FRAMES}/lobby"], [ANDROID_NOTICE_X]),
         ]:
             with self.subTest(frames=frames[0]):
                 sent.clear()
