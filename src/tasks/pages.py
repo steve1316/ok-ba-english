@@ -92,8 +92,9 @@ DIALOGS = {probe.name: probe for probe in [
     # OCR splits this title unevenly, such as "Purchase P", "Product".
     Probe(PURCHASE, title=re.compile(r"^Purchase"), box=(0.38, 0.08, 0.62, 0.15)),
     # An Earnings claim past AP's limit, sent to the mailbox instead. Titled "Notice" like the login web view, so it is known by its body
-    # in the quit popup's box. Above the invite dialogs, whose Confirm probe its button matches. Only Earnings waits for it.
-    Probe(OVERFLOW, title=re.compile(r"as you have|limit"), box=(0.4, 0.43, 0.6, 0.5)),
+    # in the quit popup's box, where OCR reads "as you have" and "ownershin". Above the invite dialogs, whose Confirm probe its button
+    # matches. Only Earnings waits for it.
+    Probe(OVERFLOW, title=re.compile(r"as you have|ownersh"), box=(0.4, 0.43, 0.6, 0.5)),
     # The Cafe's invite flow, each over the one after it, so the topmost is named first. The invite confirm is known only by its button.
     Probe(SORT, title=re.compile(r"^Sort$"), box=(0.32, 0.26, 0.42, 0.32)),
     Probe(INVITE, title=re.compile(r"^Confirm"), box=(0.25, 0.6, 0.75, 0.88)),

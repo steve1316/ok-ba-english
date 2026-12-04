@@ -77,7 +77,7 @@ class TestCafe(BATestCase):
         self.assertEqual(sent, [EARNINGS, CLAIM, POPUP_ACTIONS[FULL]])
 
     def test_the_mailbox_notice_is_left_alone_outside_earnings(self):
-        # It is known by "limit" in its body, so only the Earnings part, which expects it, may confirm it.
+        # It is known by its body, so only the Earnings part, which expects it, may confirm it.
         sent = self.record_inputs()
         self.show(CAFE + "05_notice_overflow_to_mailbox", "lobby")
         self.task.wait_any({LOBBY})
