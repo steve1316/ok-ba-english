@@ -158,10 +158,11 @@ class TestBounty(BATestCase):
         self.assertEqual(sent, [CLOSE_X])
 
     def test_a_notice_that_does_not_match_is_cancelled(self):
-        # A Notice that spends something else, or another count, must not be confirmed. "digits" holds the count inside bigger numbers.
+        # A Notice that spends something else, or another count, must not be confirmed. The "digits" cases hide the count inside a bigger number.
         read = self.task.read_texts
         for case, body in [("ticket", "Use 15 Pyroxene to Sweep 15"), ("count", "Use 5 Bounty Ticket to Sweep 5"),
-                           ("digits", "Use 115 Bounty Ticket to Sweep 150")]:
+                           ("tickets digits", "Use 115 Bounty Ticket to Sweep 15"), ("sweep digits", "Use 15 Bounty Ticket to Sweep 150"),
+                           ("ticket-first digits", "Use Bounty Ticket 150 to Sweep 15")]:
             with self.subTest(case=case):
                 sent = self.record_inputs()
                 self.show_per_input(sent, *frames(FRAMES, "04_mission_info", "05_max", "06_sweep_notice", "05_max", "12_stage_list_after"))
