@@ -9,6 +9,7 @@ from typing import Any
 from src.fixes.task_icons import two_tone
 from src.tasks.BaseBATask import BaseBATask
 from src.tasks.DailyRunTask import PARTS
+from src.tasks.DailyRunTask import DailyRunTask
 from src.tasks.parts import SINGLE_GROUP
 from src.tasks.parts import Part
 
@@ -39,6 +40,14 @@ class SinglePartTask(BaseBATask):
         self.group_name = SINGLE_GROUP
         self.icon = two_tone(self.icon_name)
         self.group_icon = two_tone("parts")
+
+    def part_config(self) -> dict:
+        """Read the part's settings from Daily Run, where the player sets them.
+
+        Returns:
+            Daily Run's config.
+        """
+        return self.get_task_by_class(DailyRunTask).config
 
     def run(self):
         """Check the emulator display, start the game, then run the part and show how it ended on the Info tab."""

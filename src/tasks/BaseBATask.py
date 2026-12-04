@@ -105,6 +105,14 @@ class BaseBATask(BaseTask):
         self.texts_frame = None
         self.texts_seen = {}
 
+    def part_config(self) -> dict:
+        """Give the config a part's own settings are read from.
+
+        Returns:
+            This task's config. A single-part task overrides it to read Daily Run's.
+        """
+        return self.config
+
     def popups(self) -> set[str]:
         """Name the popups a wait should clear: `POPUPS`, plus `LOGIN` until the lobby has been seen.
 

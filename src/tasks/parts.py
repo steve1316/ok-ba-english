@@ -4,12 +4,29 @@ The runner in `DailyRunTask` calls each part in a fixed order and records its `R
 """
 
 from enum import Enum
+from typing import Any
+from typing import NamedTuple
 
 from src.tasks.BaseBATask import BaseBATask
 
 # The task tabs: Daily Run on one, the tasks that run a single part on the other.
 DAILY_GROUP = "Daily"
 SINGLE_GROUP = "Single Parts"
+
+
+class Setting(NamedTuple):
+    """One of a part's own settings, shown on Daily Run in a section named after the part."""
+
+    # The config key, also the row's label.
+    key: str
+    # The value before the player changes it. Its type picks the row's editor.
+    default: Any
+    # One line under the row.
+    description: str
+    # The fine print on the row's info icon.
+    info: str
+    # The row's ok-script `config_type` entry, such as a list's options or a number's range. None leaves the editor to the default.
+    type: dict | None = None
 
 
 class Result(Enum):
@@ -32,6 +49,8 @@ class Part:
     # The Run order entry the part shares with the parts that run alongside it, such as the Cafe's three. Each part in a shared entry gets
     # an on/off switch under a header of that name. Empty makes the part its own entry, run whenever it is listed, with no switch.
     entry = ""
+    # The part's own settings. Parts read them through `task.part_config()`, so a part run alone sees what Daily Run saved.
+    settings: tuple[Setting, ...] = ()
 
     @property
     def run_entry(self) -> str:
