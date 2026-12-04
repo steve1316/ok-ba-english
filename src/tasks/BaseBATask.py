@@ -14,7 +14,9 @@ import numpy as np
 from ok import BaseTask
 from ok import Box
 
+from src.tasks.pages import BADGES
 from src.tasks.pages import DANGEROUS
+from src.tasks.pages import DIALOGS
 from src.tasks.pages import ENTRY
 from src.tasks.pages import FULL
 from src.tasks.pages import HOME
@@ -152,6 +154,17 @@ class BaseBATask(BaseTask):
         """
         return float(self.hsv_patch(x, y, 2)[..., 1].mean()) > LIT_SATURATION
 
+    def nothing_badged(self, page: str) -> bool:
+        """Say whether the lobby is up and shows no badge dot on a page's icon, so the page has nothing to claim.
+
+        Args:
+            page: A page name in `BADGES`, from the part asking.
+
+        Returns:
+            True only on the lobby with no dot. Any other screen says False, since its pixels say nothing about the badge.
+        """
+        return not self.badge_shown(*BADGES[page]) and self.current_page({LOBBY}) == LOBBY
+
     def badge_shown(self, x: float, y: float) -> bool:
         """Say whether the lobby shows its red badge dot at a point.
 
@@ -169,7 +182,8 @@ class BaseBATask(BaseTask):
     def current_page(self, names: Iterable[str] | None = None) -> str | None:
         """Name the page or popup on the current frame.
 
-        Popups are checked first, since one leaves the page under it visible.
+        Popups are checked first, since one leaves the page under it visible. A title matches a single OCR piece or all of a box's pieces
+        joined, since OCR splits some titles into words.
 
         Args:
             names: Page and popup names to check, from `PAGES` and `POPUPS`. None checks every one.
@@ -178,13 +192,15 @@ class BaseBATask(BaseTask):
             The first name whose probe matches, or None when no probe does.
         """
         wanted = None if names is None else set(names)
-        for probe in [*DANGEROUS.values(), *LOGIN.values(), *POPUPS.values(), *LOADING.values(), *PAGES.values()]:
+        for probe in [*DANGEROUS.values(), *LOGIN.values(), *POPUPS.values(), *DIALOGS.values(), *LOADING.values(), *PAGES.values()]:
             if wanted is not None and probe.name not in wanted:
                 continue
             if probe.feature:
                 if self.find_probe(probe):
                     return probe.name
-            elif any(probe.title.search(text) for text in self.read_texts(probe.box)):
+                continue
+            pieces = self.read_texts(probe.box)
+            if any(probe.title.search(text) for text in [*pieces, " ".join(pieces)]):
                 return probe.name
         return None
 

@@ -14,10 +14,11 @@ from src.tasks.claims import MailPart
 from src.tasks.claims import TasksPart
 from src.tasks.parts import Part
 from src.tasks.parts import Result
+from src.tasks.shop import FreePackPart
 from src.tasks.StartGameTask import StartGamePart
 
 # The day's workflows, in the order they run. Start Game goes first and Tasks last, so what the other parts finish counts toward it.
-PARTS: list[Part] = [StartGamePart(), MailPart(), TasksPart()]
+PARTS: list[Part] = [StartGamePart(), MailPart(), FreePackPart(), TasksPart()]
 
 
 class DailyRunTask(BaseBATask):
