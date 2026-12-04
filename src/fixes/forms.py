@@ -4,6 +4,7 @@ ok-script's form top-aligns its layout, which caps each row at its size hint and
 list rows reserve a wide control column that squeezes the label, and its Notification page offers four CN messaging apps.
 """
 
+import importlib
 from typing import Any
 from typing import Callable
 
@@ -11,11 +12,6 @@ from PySide6.QtCore import Qt
 
 from ok import Logger
 from ok import og
-from ok.util.GlobalConfig import NOTIFICATION_OPTION_NAME
-from ok.util.GlobalConfig import QQ_BOT_NOTIFICATION_ENABLED
-from ok.util.GlobalConfig import QQ_NOTIFICATION_ENABLED
-from ok.util.GlobalConfig import WECHAT_NOTIFICATION_ENABLED
-from ok.util.GlobalConfig import WECOM_NOTIFICATION_ENABLED
 
 from src.fixes.framework import import_ui
 
@@ -24,9 +20,12 @@ logger = Logger.get_logger(__name__)
 # What is patched here, as `(module under ok.ui.qt, class, attribute)`.
 TARGETS = [("tasks.config_form", "ConfigForm", "add_buttons"), ("tasks.config_editors", "ListEditor", "__init__"),
            ("tasks.config_editors", "ListEditor", "update_value")]
-# The switches taken off the Settings page, by the section they sit in. A sub-setting only renders through its parent, so it goes too.
+# Where ok-script names its global settings. Read by name, so a rename leaves the notifiers shown rather than stopping startup.
+GLOBAL_CONFIG_MODULE = "ok.util.GlobalConfig"
+# The switches taken off the Settings page, as constant names in `GLOBAL_CONFIG_MODULE`, by section. A sub-setting only renders through
+# its parent, so it goes too.
 HIDDEN_SETTINGS = {
-    NOTIFICATION_OPTION_NAME: (WECOM_NOTIFICATION_ENABLED, QQ_BOT_NOTIFICATION_ENABLED, QQ_NOTIFICATION_ENABLED, WECHAT_NOTIFICATION_ENABLED),
+    "NOTIFICATION_OPTION_NAME": ("WECOM_NOTIFICATION_ENABLED", "QQ_BOT_NOTIFICATION_ENABLED", "QQ_NOTIFICATION_ENABLED", "WECHAT_NOTIFICATION_ENABLED"),
 }
 
 # Set once the patches are in, so a second `apply` changes nothing.
@@ -73,8 +72,12 @@ def value_under_label(original: Callable) -> Callable:
             **kwargs: Passed through to the original.
         """
         original(self, *args, **kwargs)
-        self.control.layout().removeWidget(self.list_label)
-        self._row_layout.itemAt(0).layout().addWidget(self.list_label)
+        try:
+            self.control.layout().removeWidget(self.list_label)
+            self._row_layout.itemAt(0).layout().addWidget(self.list_label)
+        except AttributeError as error:
+            logger.warning(f"list rows have changed shape, leaving the value beside its button: {error}")
+            return
         self.list_label.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop)
         # Green, like the other marks of what the user picked.
         self.list_label.setProperty("tone", "success")
@@ -112,13 +115,18 @@ def hide_settings(global_config: Any):
     Args:
         global_config: The framework's global config, with its sections already registered.
     """
-    for section, keys in HIDDEN_SETTINGS.items():
-        option, saved = global_config.config_options[section], global_config.get_config(section)
-        for key in keys:
-            option.config_type.setdefault(key, {})["hidden"] = True
-            if saved.get(key):
-                saved[key] = False
-                logger.info(f"turned off the hidden setting {key}")
+    try:
+        names = importlib.import_module(GLOBAL_CONFIG_MODULE)
+        for section_name, key_names in HIDDEN_SETTINGS.items():
+            section = getattr(names, section_name)
+            option, saved = global_config.config_options[section], global_config.get_config(section)
+            for key in (getattr(names, key_name) for key_name in key_names):
+                option.config_type.setdefault(key, {})["hidden"] = True
+                if saved.get(key):
+                    saved[key] = False
+                    logger.info(f"turned off the hidden setting {key}")
+    except (ImportError, AttributeError, KeyError) as error:
+        logger.warning(f"global settings have changed shape, leaving the notifiers shown: {error}")
 
 
 def apply():

@@ -18,6 +18,7 @@ from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from ok import BaseTask
+from ok.util import GlobalConfig
 
 from src.bridge import remote
 from src.config import config
@@ -27,6 +28,7 @@ from src.fixes import order_list
 from src.fixes import sections
 from src.fixes import start_lock
 from src.fixes import task_tabs
+from src.fixes.task_icons import two_tone
 from src.fixes.framework import import_ui
 
 
@@ -89,6 +91,30 @@ class TestConfig(unittest.TestCase):
             for ui_module, name, attribute in module.TARGETS:
                 with self.subTest(f"{module.__name__}: {ui_module}.{name}.{attribute}"):
                     self.assertTrue(hasattr(import_ui(ui_module, name), attribute))
+
+
+    def test_ui_patches_skip_rather_than_crash_when_ok_script_changes(self):
+        """A moved setting, a renamed row attribute or a missing icon skips that one tweak, since a raise here stops the app starting."""
+        section = GlobalConfig.NOTIFICATION_OPTION_NAME
+        option = SimpleNamespace(config_type={})
+        saved = {GlobalConfig.QQ_NOTIFICATION_ENABLED: True}
+        forms.hide_settings(SimpleNamespace(config_options={section: option}, get_config=lambda name: saved))
+        self.assertTrue(option.config_type[GlobalConfig.QQ_NOTIFICATION_ENABLED]["hidden"])
+        self.assertFalse(saved[GlobalConfig.QQ_NOTIFICATION_ENABLED])
+        moved_section = SimpleNamespace(config_options={}, get_config=lambda name: {})
+        no_types = SimpleNamespace(config_options={section: SimpleNamespace(config_type=None)}, get_config=lambda name: {})
+        cases = {
+            "settings section gone": lambda: forms.hide_settings(moved_section),
+            "settings section has no types": lambda: forms.hide_settings(no_types),
+            "constant renamed": lambda: [mock.patch.object(forms, "HIDDEN_SETTINGS", {"NO_SUCH_SECTION": ("NO_SUCH_KEY",)}).start(),
+                                         forms.hide_settings(moved_section)],
+            "list row reshaped": lambda: forms.value_under_label(lambda row, *args, **kwargs: None)(SimpleNamespace()),
+        }
+        for name, case in cases.items():
+            with self.subTest(name):
+                case()
+        mock.patch.stopall()
+        self.assertTrue(two_tone("no-such-icon").isNull())
 
 
 if __name__ == "__main__":

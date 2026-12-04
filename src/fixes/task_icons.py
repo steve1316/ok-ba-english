@@ -18,7 +18,11 @@ from PySide6.QtGui import QPainter
 from PySide6.QtGui import QPixmap
 from PySide6.QtSvg import QSvgRenderer
 
-from ok.ui.qt.kit.theme import theme
+from ok import Logger
+
+from src.fixes.framework import import_ui
+
+logger = Logger.get_logger(__name__)
 
 # Absolute, because the app can be started from a shortcut whose working directory is not the install folder.
 ICON_DIR = Path(__file__).resolve().parents[2] / "icons" / "tasks"
@@ -27,6 +31,8 @@ INK_PLACEHOLDER = "#FFFFFF"
 KEY_PLACEHOLDER = "#4FC3FF"
 # Key mark colours, by whether the theme is dark. The darker light-theme shade holds over 4.5:1 on white.
 BLUE = {True: "#4FC3FF", False: "#0A6FB0"}
+# ok-script's theme, or None when it has moved, in which case the tasks go without icons rather than failing to load.
+theme = import_ui("kit.theme", "theme")
 
 
 class TwoToneEngine(QIconEngine):
@@ -110,6 +116,12 @@ def two_tone(name: str) -> QIcon:
         name: The file's name without `.svg`, such as `calendar`.
 
     Returns:
-        An icon that follows the theme.
+        An icon that follows the theme, or a blank one when the file or the theme is missing.
     """
-    return QIcon(TwoToneEngine((ICON_DIR / f"{name}.svg").read_text(encoding="ascii")))
+    if theme is None:
+        return QIcon()
+    try:
+        return QIcon(TwoToneEngine((ICON_DIR / f"{name}.svg").read_text(encoding="ascii")))
+    except OSError as error:
+        logger.warning(f"could not load the task icon {name}: {error}")
+        return QIcon()
