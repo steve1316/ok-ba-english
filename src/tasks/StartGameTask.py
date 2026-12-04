@@ -1,11 +1,55 @@
-"""Bring Blue Archive to the Lobby.
+"""Bring Blue Archive from its title screen to a lobby that has stopped throwing login popups.
 
-A stub until the core-loop branch ports BAAH's `EnterGame` flow. It only confirms a frame can be read.
+Players start the game themselves, since `start_exe` is off, so this only has to tap through the title screen and the login popups.
+A run that finds the game already on a known page skips it. Adapted from BAAH's `EnterGame` (MIT).
 """
 
 from typing import Any
 
 from src.tasks.BaseBATask import BaseBATask
+from src.tasks.pages import LOBBY
+from src.tasks.pages import PAGES
+from src.tasks.parts import Part
+from src.tasks.parts import Result
+
+# Seconds from the title screen to the lobby, loading screens not counted.
+START_TIMEOUT = 120
+# Seconds the lobby must show clear of popups before it counts. The monthly-pass reward lands 3+ s after the Notice closes.
+LOBBY_HOLD = 5
+
+
+class StartGamePart(Part):
+    """Reach the lobby after a game start. First in `PARTS`, so every later part starts in a settled game."""
+
+    name = "Start Game"
+
+    def can_start_here(self, task) -> bool:
+        """Start wherever the game is, since a title or loading screen has no way back to the lobby.
+
+        Args:
+            task: The running `DailyRunTask`.
+
+        Returns:
+            Always True.
+        """
+        return True
+
+    def run(self, task) -> Result:
+        """Wait for a settled lobby, tapping the title screen and clearing login popups on the way.
+
+        Args:
+            task: The running `DailyRunTask` or `StartGameTask`.
+
+        Returns:
+            SKIPPED when the game was already on a known page. DONE once it reached the lobby from anything else.
+
+        Raises:
+            TimeoutError: The lobby did not settle within `START_TIMEOUT`.
+        """
+        if task.current_page() in PAGES:
+            return Result.SKIPPED
+        task.wait_any({LOBBY}, START_TIMEOUT, hold=LOBBY_HOLD)
+        return Result.DONE
 
 
 class StartGameTask(BaseBATask):
@@ -19,10 +63,10 @@ class StartGameTask(BaseBATask):
         """
         super().__init__(*args, **kwargs)
         self.name = "Start Game"
-        self.description = "Launch or attach to Blue Archive and wait for the Lobby"
+        self.description = "Wait for the running game to reach the Lobby"
 
     def run(self):
-        """Check the emulator display, then read one frame and log its size."""
+        """Check the emulator display, then bring the game to the lobby and log how it went."""
         self.check_display()
-        frame = self.next_frame()
-        self.log_info(f"connected, frame is {frame.shape[1]}x{frame.shape[0]}")
+        self.lobby_seen = False
+        self.log_info(f"Start Game: {StartGamePart().run(self).value}")

@@ -230,8 +230,8 @@ class BaseBATask(BaseTask):
         if (width, height) != ANDROID_SIZE or dpi != ANDROID_DPI:
             raise RuntimeError(f"Set the emulator to {ANDROID_SIZE[0]}x{ANDROID_SIZE[1]} at {ANDROID_DPI} DPI. It is at {width}x{height}, {dpi} DPI.")
 
-    def wait_any(self, names: Iterable[str], timeout: float = 10, on_miss: Callable[[], None] | None = None) -> str:
-        """Wait for one of `names` to show and hold for `SETTLE`, checking every frame, and clear known popups on the way.
+    def wait_any(self, names: Iterable[str], timeout: float = 10, on_miss: Callable[[], None] | None = None, hold: float | None = None) -> str:
+        """Wait for one of `names` to show and hold, checking every frame, and clear known popups on the way.
 
         A popup that is still up after its click is left alone for `RETRY_AFTER`, so a fading popup is not clicked again. A popup named in
         `names` is returned, not cleared, so the caller's next wait clears it. Time on a `LOADING` screen does not count toward `timeout`.
@@ -240,6 +240,7 @@ class BaseBATask(BaseTask):
             names: Page or popup names from `PAGES` and `POPUPS` that end the wait. Reaching the lobby sets `lobby_seen`.
             timeout: Seconds before giving up, loading screens not counted.
             on_miss: Called on each frame that shows neither a target, a popup nor a loading screen, such as a tap to skip an animation.
+            hold: Seconds a target must keep showing, with no popup over it, before it counts. None holds for `SETTLE`.
 
         Returns:
             The name that showed.
@@ -249,6 +250,7 @@ class BaseBATask(BaseTask):
             DangerousPopup: A popup from `DANGEROUS` showed. Nothing is clicked.
         """
         targets = set(names)
+        hold = SETTLE if hold is None else hold
         start = checked = time.time()
         deadline = start + timeout
         handled = None
@@ -264,7 +266,7 @@ class BaseBATask(BaseTask):
             if last in DANGEROUS:
                 raise DangerousPopup(f"stopped on {last}")
             if last in targets:
-                if now - shown_at >= SETTLE:
+                if now - shown_at >= hold:
                     self.lobby_seen = self.lobby_seen or last == LOBBY
                     return last
             else:
