@@ -399,17 +399,24 @@ def scroll(count: int) -> str:
 
         Raises:
             NotImplementedError: The interaction is not Genshin, so it has no `operate`.
+            RuntimeError: A wheel post failed. `operate` logs the error and returns None instead of raising it.
         """
         hands = task.executor.interaction
         if not hasattr(hands, "operate"):
             raise NotImplementedError(f"scroll needs the Genshin interaction, not {type(hands).__name__}")
-        def notches():
-            """Post each notch with a gap so the game counts them all."""
+        def notches() -> bool:
+            """Post each notch with a gap so the game counts them all.
+
+            Returns:
+                True once every notch was posted.
+            """
             for _ in range(abs(count)):
                 hands.do_post_scroll(-1, -1, step)
                 task.sleep(WHEEL_GAP)
+            return True
 
-        hands.operate(notches)
+        if not hands.operate(notches):
+            raise RuntimeError("the wheel did not reach the game - see the app log")
         task.sleep(AFTER_INPUT)
 
     return _send(f"scroll {count}", act)
