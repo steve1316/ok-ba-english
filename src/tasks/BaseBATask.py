@@ -3,6 +3,7 @@
 Screen reads use fractions of a 16:9 frame, so one code path serves the Steam client and the emulator.
 """
 
+import os
 import re
 import time
 from collections.abc import Callable
@@ -11,6 +12,10 @@ from typing import Any
 
 import cv2
 import numpy as np
+import win32api
+import win32con
+import win32gui
+import win32process
 from ok import BaseTask
 
 from src.tasks.pages import BADGES
@@ -70,6 +75,12 @@ POPUP_ACTIONS = {
 # The one emulator display the templates and click points are measured on. `wm size` may report it either way round.
 ANDROID_SIZE = (1920, 1080)
 ANDROID_DPI = 240
+# Seconds an emulator list swipe takes. A slow swipe scrolls the Shop grid ~1:1, and a quick one flings it past where it was aimed.
+SWIPE_TIME = 1.5
+# Cursor moves a Steam list drag is split into, one per frame. The game ignores a drag that jumps straight to its end.
+DRAG_STEPS = 20
+# Window classes of the desktop itself, which fills the monitor whenever nothing else has focus.
+DESKTOP_CLASSES = {"Progman", "WorkerW"}
 
 
 class DangerousPopup(RuntimeError):
@@ -86,6 +97,26 @@ def upscaler(scale: float) -> Callable[[np.ndarray], np.ndarray]:
         The processor, for ok-script's `ocr`.
     """
     return lambda image: cv2.resize(image, None, fx=scale, fy=scale, interpolation=cv2.INTER_CUBIC)
+
+
+def foreign_full_screen(game_hwnd: int) -> bool:
+    """Tell whether another program's full-screen window is in front, where moving the cursor fails or lands in that program.
+
+    Args:
+        game_hwnd: The game window's handle, from the task's `hwnd` window.
+
+    Returns:
+        True when the foreground window is not the game, not this app and not the desktop, and covers its whole monitor.
+    """
+    front = win32gui.GetForegroundWindow()
+    if not front or front == game_hwnd or win32gui.GetClassName(front) in DESKTOP_CLASSES:
+        return False
+    owner = win32process.GetWindowThreadProcessId(front)[1]
+    if owner in (os.getpid(), win32process.GetWindowThreadProcessId(game_hwnd)[1]):
+        return False
+    left, top, right, bottom = win32gui.GetWindowRect(front)
+    m_left, m_top, m_right, m_bottom = win32api.GetMonitorInfo(win32api.MonitorFromWindow(front))["Monitor"]
+    return left <= m_left and top <= m_top and right >= m_right and bottom >= m_bottom
 
 
 class BaseBATask(BaseTask):
@@ -105,6 +136,14 @@ class BaseBATask(BaseTask):
         self.texts_frame = None
         self.texts_seen = {}
 
+    def part_config(self) -> dict:
+        """Give the config a part's own settings are read from.
+
+        Returns:
+            This task's config. A single-part task overrides it to read Daily Run's.
+        """
+        return self.config
+
     def popups(self) -> set[str]:
         """Name the popups a wait should clear: `POPUPS`, plus `LOGIN` until the lobby has been seen.
 
@@ -113,8 +152,32 @@ class BaseBATask(BaseTask):
         """
         return set(POPUPS) if self.lobby_seen else set(POPUPS) | set(LOGIN)
 
-    def read_texts(self, box: tuple[float, float, float, float]) -> list[str]:
+    def read_boxes(self, box: tuple[float, float, float, float]) -> list[Any]:
         """OCR one box of the current frame, upscaled first when the frame is under `OCR_HEIGHT`. A box already read on this frame is not read again.
+
+        Args:
+            box: `(x, y, to_x, to_y)` in frame fractions, from a `Probe` or a part's own reading box.
+
+        Returns:
+            ok-script's text boxes, top to bottom, placed in frame pixels.
+        """
+        if self.texts_frame is not self.frame:
+            self.texts_frame, self.texts_seen = self.frame, {}
+        if box not in self.texts_seen:
+            height, width = self.frame.shape[:2]
+            scale = OCR_HEIGHT / height
+            found = self.ocr(*box, frame_processor=upscaler(scale) if scale > 1 else None)
+            if scale > 1:
+                # ok-script places each text by the upscaled crop, so it is scaled back down around the crop's corner.
+                left, top = round(box[0] * width), round(box[1] * height)
+                for text in found:
+                    text.x, text.y = left + round((text.x - left) / scale), top + round((text.y - top) / scale)
+                    text.width, text.height = round(text.width / scale), round(text.height / scale)
+            self.texts_seen[box] = found
+        return self.texts_seen[box]
+
+    def read_texts(self, box: tuple[float, float, float, float]) -> list[str]:
+        """OCR one box of the current frame through `read_boxes`.
 
         Args:
             box: `(x, y, to_x, to_y)` in frame fractions, from a `Probe`.
@@ -122,12 +185,7 @@ class BaseBATask(BaseTask):
         Returns:
             Each text OCR found in the box, top to bottom.
         """
-        if self.texts_frame is not self.frame:
-            self.texts_frame, self.texts_seen = self.frame, {}
-        if box not in self.texts_seen:
-            scale = OCR_HEIGHT / self.frame.shape[0]
-            self.texts_seen[box] = [text.name for text in self.ocr(*box, frame_processor=upscaler(scale) if scale > 1 else None)]
-        return self.texts_seen[box]
+        return [text.name for text in self.read_boxes(box)]
 
     def find_probe(self, probe: Probe) -> tuple[float, float] | None:
         """Find where a probe matches on the current frame: its icon as either client draws it, or its title text.
@@ -369,6 +427,51 @@ class BaseBATask(BaseTask):
                 held_since = time.time()
 
         return self.wait_any(targets, timeout, on_miss=retry_if_dropped)
+
+    def scroll_list(self, start: tuple[float, float], end: tuple[float, float]):
+        """Scroll a list by dragging across it: a slow swipe on the emulator, a real-cursor drag on Steam, which ignores posted drags.
+
+        Args:
+            start: Where the drag begins, in frame fractions.
+            end: Where it ends, in frame fractions.
+
+        Raises:
+            RuntimeError: Another program's full-screen window is in front, or the drag did not reach the game.
+        """
+        if self.is_adb():
+            self.swipe_relative(*start, *end, duration=SWIPE_TIME, settle_time=0)
+            return
+        if foreign_full_screen(self.hwnd.hwnd):
+            raise RuntimeError("another program's full-screen window is in front, so the list cannot be scrolled")
+        hands = self.executor.interaction
+        points = [(round((start[0] + (end[0] - start[0]) * step / DRAG_STEPS) * self.width),
+                   round((start[1] + (end[1] - start[1]) * step / DRAG_STEPS) * self.height)) for step in range(DRAG_STEPS + 1)]
+
+        stopped = []
+
+        def drag() -> bool:
+            """Press at the first point, move through the rest one frame apart, and release at the last, even when a Stop cuts it short.
+
+            Returns:
+                True once the button is released.
+            """
+            hands.do_mouse_down(*points[0])
+            try:
+                for point in points[1:]:
+                    self.next_frame()
+                    hands.post(win32con.WM_MOUSEMOVE, win32con.MK_LBUTTON, hands.make_mouse_position(*point))
+            except Exception as error:
+                # `operate` would swallow this, so it is carried out and raised again below.
+                stopped.append(error)
+            finally:
+                hands.do_mouse_up(*points[-1])
+            return not stopped
+
+        done = hands.operate(drag)
+        if stopped:
+            raise stopped[0]
+        if not done:
+            raise RuntimeError("the list drag did not reach the game - see the app log")
 
     def go_lobby(self):
         """Return to the lobby: Home from a sub-page, Esc from a screen no probe knows.

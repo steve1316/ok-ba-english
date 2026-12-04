@@ -15,6 +15,7 @@ from src.tasks.DailyRunTask import DailyRunTask
 from src.tasks.DailyRunTask import run_order
 from src.tasks.parts import Part
 from src.tasks.parts import Result
+from src.tasks.parts import Setting
 from src.tasks.single_parts import RunMail
 from src.tasks.single_parts import SinglePartTask
 from src.tasks.start_game import StartGamePart
@@ -23,7 +24,7 @@ from src.tasks.start_game import StartGamePart
 class FakePart(Part):
     """A part that records each run and then returns `result`, or raises it when it is an exception."""
 
-    def __init__(self, name: str, result: Result | Exception, ran: list, entry: str = ""):
+    def __init__(self, name: str, result: Result | Exception, ran: list, entry: str = "", settings: tuple[Setting, ...] = ()):
         """Set up the fake.
 
         Args:
@@ -31,11 +32,13 @@ class FakePart(Part):
             result: What `run` returns, or the exception it raises.
             ran: Shared list each run appends `name` to.
             entry: The Run order entry it shares with other parts, or empty to be its own.
+            settings: The part's own settings, which Daily Run shows in a section named after it.
         """
         self.name = name
         self.result = result
         self.ran = ran
         self.entry = entry
+        self.settings = settings
 
     def run(self, task) -> Result:
         """Record the run and return the set result.
@@ -103,12 +106,14 @@ class TestDailyRun(BATestCase):
         self.assertEqual(self.task.info_get("C2"), "DONE")
 
     def test_run_order_offers_the_cafe_once_and_allows_repeats(self):
-        # Against the real `PARTS`: the Cafe's three parts are one pickable entry with their own switches, and no other part has a switch.
+        # Against the real `PARTS`: the Cafe's three parts are one pickable entry with their own switches, no other part has a switch,
+        # and the Shop's own settings get a section of their own.
+        shop = ["Normal items", "Tactical Challenge items", "Tactical Challenge refreshes"]
         run_order_type = self.task.config_type[RUN_ORDER]
-        self.assertEqual(run_order_type["options_available"], ["Cafe", "Lessons", "Mail", "Free Daily Pack", "Tasks"])
+        self.assertEqual(run_order_type["options_available"], ["Cafe", "Lessons", "Mail", "Free Daily Pack", "Shop", "Tasks"])
         self.assertTrue(run_order_type["allow_duplication"])
-        self.assertEqual(set(self.task.default_config), {RUN_ORDER, "Cafe Earnings", "Cafe Invite", "Cafe Headpat"})
-        self.assertEqual(self.task.config_sections, [("Cafe", ["Cafe Earnings", "Cafe Invite", "Cafe Headpat"])])
+        self.assertEqual(set(self.task.default_config), {RUN_ORDER, "Cafe Earnings", "Cafe Invite", "Cafe Headpat", *shop})
+        self.assertEqual(self.task.config_sections, [("Cafe", ["Cafe Earnings", "Cafe Invite", "Cafe Headpat"]), ("Shop", shop)])
 
     def test_wrong_android_display_stops_the_run_before_any_part(self):
         # MuMu reports its size portrait, and an override line beats the physical one.
@@ -136,6 +141,24 @@ class TestDailyRun(BATestCase):
             with self.subTest(cls.__name__):
                 self.assertIn(cls.__name__, registered)
                 self.assertEqual(cls(self.task.executor, None).default_config, {})
+
+    def test_part_settings_land_in_their_own_section(self):
+        # Built fresh, since __init__ reads PARTS. A settings key missing from the form would leave the part on its default forever.
+        picks = Setting("Picks", ["a"], "Which to buy.", "Fine print.", {"options_available": ["a", "b"]})
+        count = Setting("Count", 0, "How many.", "More print.", {"min": 0, "max": 3})
+        with mock.patch("src.tasks.DailyRunTask.PARTS", [PARTS[0], FakePart("P", Result.DONE, [], settings=(picks, count))]):
+            task = DailyRunTask(self.task.executor, None)
+        self.assertEqual(task.default_config["Picks"], ["a"])
+        self.assertEqual(task.default_config["Count"], 0)
+        self.assertEqual(task.config_description["Picks"], "Which to buy.")
+        self.assertEqual(task.config_type["Count"], {"min": 0, "max": 3})
+        self.assertEqual(task.config_info["Picks"], "Fine print.")
+        self.assertIn(("P", ["Picks", "Count"]), task.config_sections)
+
+    def test_single_part_task_reads_daily_runs_settings(self):
+        # A single-part task has no settings of its own, so a part run alone must see what the player set on Daily Run.
+        task = RunMail(self.task.executor, None)
+        self.assertIs(task.part_config(), task.get_task_by_class(DailyRunTask).config)
 
     def test_single_part_task_starts_the_game_first_and_lets_a_failure_raise(self):
         # Daily Run absorbs a part's exception. A single-part task must not, so the executor shows the error with its screenshot.

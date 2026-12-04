@@ -17,6 +17,7 @@ from src.tasks.cafe import CafeHeadpatPart
 from src.tasks.cafe import CafeInvitePart
 from src.tasks.claims import MailPart
 from src.tasks.claims import TasksPart
+from src.tasks.item_shop import ShopPart
 from src.tasks.lesson import LessonsPart
 from src.tasks.parts import DAILY_GROUP
 from src.tasks.parts import Part
@@ -26,7 +27,7 @@ from src.tasks.start_game import StartGamePart
 
 # The day's workflows, in their default order. Start Game always goes first and is not in the Run order. By default Tasks goes last,
 # so what the other parts finish counts toward it, and the Cafe goes before Mail, since earned AP past its limit is sent to the mailbox.
-PARTS: list[Part] = [StartGamePart(), CafeEarningsPart(), CafeInvitePart(), CafeHeadpatPart(), LessonsPart(), MailPart(), FreePackPart(), TasksPart()]
+PARTS: list[Part] = [StartGamePart(), CafeEarningsPart(), CafeInvitePart(), CafeHeadpatPart(), LessonsPart(), MailPart(), FreePackPart(), ShopPart(), TasksPart()]
 # The config key holding the entries that run after the first part, in order, repeats allowed.
 RUN_ORDER = "Run order"
 # The Run order row's description, the text on its info icon, the help at the top of its Edit List dialog, one line per action, and the
@@ -98,6 +99,13 @@ class DailyRunTask(BaseBATask):
         self.config_sections = [(entry, [part.name for part in group]) for entry, group in groupby(switched, key=lambda part: part.entry)]
         # Config key -> the fine print on its info icon, for `src.fixes.row_hints`.
         self.config_info = {RUN_ORDER: RUN_ORDER_INFO, **{part.name: part.info for part in switched}}
+        self.config_sections += [(part.name, [setting.key for setting in part.settings]) for part in self.parts if part.settings]
+        for setting in (setting for part in self.parts for setting in part.settings):
+            self.default_config[setting.key] = setting.default
+            self.config_description[setting.key] = setting.description
+            self.config_info[setting.key] = setting.info
+            if setting.type:
+                self.config_type[setting.key] = setting.type
         # How each part ended on the last run, in run order, as (part name, result). A part listed twice appears twice.
         self.results: list[tuple[str, Result]] = []
 

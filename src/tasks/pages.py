@@ -47,6 +47,9 @@ ALL_LOCATIONS = "all_locations"
 LOCATION_INFO = "location_info"
 LESSON_REPORT = "lesson_report"
 RANK_UP = "rank_up"
+SHOP = "shop"
+SHOP_BUY = "shop_buy"
+SHOP_REFRESH = "shop_refresh"
 # The Cafe's "Move to Cafe No. N" button, top left. It names the other Cafe, so it tells the two apart.
 MOVE_BOX = (0.04, 0.11, 0.18, 0.17)
 
@@ -64,6 +67,7 @@ PAGES = {probe.name: probe for probe in [
     # The list of locations, and one location's map. The All Locations panel opens over the map.
     Probe(LESSON, title=re.compile(r"^Lesson$")),
     Probe(LOCATION, title=re.compile(r"^Select Location$")),
+    Probe(SHOP, title=re.compile(r"^Shop$")),
 ]}
 # Where to click on the lobby to open each page, in frame fractions.
 ENTRY = {
@@ -72,6 +76,7 @@ ENTRY = {
     "attendance": (0.174, 0.200),
     CASH_SHOP: (0.106, 0.324),
     LESSON: (0.165, 0.92),
+    SHOP: (0.600, 0.92),
 }
 # The red dot the lobby shows on a page's icon while that page has something to claim, by page name.
 BADGES = {
@@ -99,6 +104,9 @@ LOADING = {probe.name: probe for probe in [
 # Dialogs a part waits for on purpose. Waits never clear one, and `go_lobby` reads the page under it, so the part that opens one closes it.
 # Listed topmost first. `dialog_over` takes a dialog to cover only those listed after it, so reordering changes what a wait accepts.
 DIALOGS = {probe.name: probe for probe in [
+    # The Shop's purchase ("Notice") and refresh ("Guide") dialogs share their titles with other popups, so each is known by its body.
+    Probe(SHOP_BUY, title=re.compile(r"purchase the selected"), box=(0.25, 0.19, 0.75, 0.27)),
+    Probe(SHOP_REFRESH, title=re.compile(r"Refresh purchase"), box=(0.3, 0.31, 0.7, 0.37)),
     # OCR splits this title unevenly, such as "Purchase P", "Product".
     Probe(PURCHASE, title=re.compile(r"^Purchase"), box=(0.38, 0.08, 0.62, 0.15)),
     # A lesson's dialogs, each over the one after it. The report is above the invite dialogs, whose Confirm probe its button matches.
