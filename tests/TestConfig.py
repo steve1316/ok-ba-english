@@ -7,6 +7,7 @@ launches the game on Start unless `start_exe` is off.
 """
 
 import importlib
+import inspect
 import sys
 import threading
 import unittest
@@ -92,6 +93,16 @@ class TestConfig(unittest.TestCase):
                 with self.subTest(f"{module.__name__}: {ui_module}.{name}.{attribute}"):
                     self.assertTrue(hasattr(import_ui(ui_module, name), attribute))
 
+    def test_run_order_dialog_finds_the_headings_it_renames(self):
+        """The Edit List dialog's headings are renamed by matching ok-script's text, so a reworded heading silently keeps the old one."""
+        source = inspect.getsource(import_ui("tasks.ModifyListDialog", "ModifyListDialog"))
+        for heading in order_list.HEADINGS:
+            with self.subTest(heading):
+                self.assertIn(f'"{heading}"', source)
+
+    def test_arrow_summary_wraps_only_between_parts(self):
+        """A long Run order wraps in its row, and a plain space inside a name would let a line end partway through "Free Daily Pack"."""
+        self.assertEqual(order_list.joined_by_arrows(["Free Daily Pack", "Mail"]).split(" "), ["Free Daily Pack →", "Mail"])
 
     def test_ui_patches_skip_rather_than_crash_when_ok_script_changes(self):
         """A moved setting, a renamed row attribute or a missing icon skips that one tweak, since a raise here stops the app starting."""

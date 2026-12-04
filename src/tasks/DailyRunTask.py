@@ -29,13 +29,15 @@ from src.tasks.start_game import StartGamePart
 PARTS: list[Part] = [StartGamePart(), CafeEarningsPart(), CafeInvitePart(), CafeHeadpatPart(), LessonsPart(), MailPart(), FreePackPart(), TasksPart()]
 # The config key holding the entries that run after the first part, in order, repeats allowed.
 RUN_ORDER = "Run order"
-# The Run order row's description, the text on its info icon, and the help at the top of its Edit List dialog.
+# The Run order row's description, the text on its info icon, the help at the top of its Edit List dialog, one line per action, and the
+# dialog's options title, options caption and list title.
 RUN_ORDER_DESCRIPTION = "The parts that run after Start Game, in order. A part can be listed more than once."
 RUN_ORDER_INFO = ("By default Mail follows the Cafe to catch AP over the limit, and Tasks runs last so everything else counts toward it. "
                   "Listing a part twice runs it again at that point, such as Mail at the end as well.")
-RUN_ORDER_HELP = ("Click a part on the left to add it to the end of the Run order on the right. The same part can be added more than once, "
-                  "and it runs again at each spot. Drag a part, or select it and use Move Up and Move Down, to change when it runs. "
-                  "Remove takes the selected part out. Start Game always runs first, so it is not listed.")
+RUN_ORDER_HELP = ("Click a part to add it to the end. The same part can be added more than once.\n"
+                  "Drag a part, or use Move Up and Move Down, to change when it runs.\n"
+                  "Remove takes the selected part out.")
+RUN_ORDER_HEADINGS = ("Parts", "Click a part to add it to the end.", "Run order: top runs first")
 # The text behind Daily Run's Instructions button, one paragraph per setup rule.
 INSTRUCTIONS = ("Start Blue Archive yourself first. Daily Run takes over from the title screen or the Lobby.\n\n"
                 "Steam: keep the game window uncovered while it runs.\n\n"
@@ -90,7 +92,8 @@ class DailyRunTask(BaseBATask):
         switched = [part for part in self.parts if part.entry]
         self.default_config = {RUN_ORDER: names, **{part.name: True for part in switched}}
         self.config_description = {RUN_ORDER: RUN_ORDER_DESCRIPTION, **{part.name: part.description for part in switched}}
-        self.config_type = {RUN_ORDER: {"options_available": names, "allow_duplication": True, "list_help": RUN_ORDER_HELP}}
+        self.config_type = {RUN_ORDER: {"options_available": names, "allow_duplication": True, "list_help": RUN_ORDER_HELP,
+                                       "list_headings": RUN_ORDER_HEADINGS}}
         # Header title -> the switches under it, for `src.fixes.sections`. The Run order row is in none, so it stays above them.
         self.config_sections = [(entry, [part.name for part in group]) for entry, group in groupby(switched, key=lambda part: part.entry)]
         # Config key -> the fine print on its info icon, for `src.fixes.row_hints`.
