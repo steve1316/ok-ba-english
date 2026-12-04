@@ -227,7 +227,8 @@ class BaseBATask(BaseTask):
     def wait_any(self, names: Iterable[str], timeout: float = 10, on_miss: Callable[[], None] | None = None) -> str:
         """Wait for one of `names` to show and hold for `SETTLE`, checking every frame, and clear known popups on the way.
 
-        A popup that is still up after its click is left alone for `RETRY_AFTER`, so a fading popup is not clicked again.
+        A popup that is still up after its click is left alone for `RETRY_AFTER`, so a fading popup is not clicked again. A popup named in
+        `names` is returned, not cleared, so the caller's next wait clears it.
 
         Args:
             names: Page or popup names from `PAGES` and `POPUPS` that end the wait. Reaching the lobby sets `lobby_seen`.
@@ -268,17 +269,20 @@ class BaseBATask(BaseTask):
                     raise TimeoutError(f"waited {timeout}s for {sorted(targets)}, last saw {last}")
             self.next_frame()
 
-    def click_through(self, point: tuple[float, float], source: str, target: str, timeout: float = 10):
-        """Click, then wait for `target`, clicking again only if `source` held the whole `RETRY_AFTER` without moving.
+    def click_through(self, point: tuple[float, float], source: str, targets: Iterable[str], timeout: float = 10) -> str:
+        """Click, then wait for one of `targets`, clicking again only if `source` held the whole `RETRY_AFTER` without moving.
 
         Args:
             point: Where to click, in frame fractions.
             source: The page the click leaves, from `PAGES`.
-            target: The page the click should open, from `PAGES` or `POPUPS`.
+            targets: The pages or popups the click can open, from `PAGES` and `POPUPS`.
             timeout: Seconds before giving up.
 
+        Returns:
+            The name that showed.
+
         Raises:
-            TimeoutError: `target` did not show within `timeout`.
+            TimeoutError: None of `targets` showed within `timeout`.
         """
         self.click_relative(*point)
         held_since = time.time()
@@ -294,7 +298,7 @@ class BaseBATask(BaseTask):
                 self.click_relative(*point)
                 held_since = time.time()
 
-        self.wait_any({target}, timeout, on_miss=retry_if_dropped)
+        return self.wait_any(targets, timeout, on_miss=retry_if_dropped)
 
     def go_lobby(self):
         """Return to the lobby: Home from a sub-page, Esc from a screen no probe knows.
@@ -307,7 +311,7 @@ class BaseBATask(BaseTask):
         if page == LOBBY:
             self.lobby_seen = True
         elif page in PAGES:
-            self.click_through(HOME, page, LOBBY)
+            self.click_through(HOME, page, {LOBBY})
         else:
             if page is None:
                 self.send_key("esc")
@@ -326,4 +330,4 @@ class BaseBATask(BaseTask):
         if self.current_page({page}) == page:
             return
         self.go_lobby()
-        self.click_through(ENTRY[page], LOBBY, page, timeout)
+        self.click_through(ENTRY[page], LOBBY, {page}, timeout)
