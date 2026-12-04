@@ -28,6 +28,8 @@ CAPTURES = Path(__file__).resolve().parent.parent / "captures"
 SHARED_FRAMES = "framework/pc"
 # Seconds to wait for ok-script's background OCR load before the first test reads text.
 OCR_INIT_TIMEOUT = 60
+# Seconds `wait_any` holds a new page in tests. Zero, so a wait costs no time. The settle test puts the real hold back.
+TEST_SETTLE = 0.0
 
 
 def load_frame(name: str, size: tuple[int, int] | None = None) -> np.ndarray:
@@ -67,9 +69,12 @@ class BATestCase(TaskTestCase):
             thread.join(timeout=OCR_INIT_TIMEOUT)
 
     def setUp(self):
-        """Start each test like a fresh run. The task object is shared by the whole class, so state from the last test is cleared."""
+        """Start each test like a fresh run, with waits not holding a new page. The task object is shared, so the last test's state is cleared."""
         super().setUp()
         self.task.lobby_seen = False
+        settle = mock.patch("src.tasks.BaseBATask.SETTLE", TEST_SETTLE)
+        settle.start()
+        self.addCleanup(settle.stop)
 
     def show(self, *frames: str | np.ndarray):
         """Queue frames in order, one per capture, and make the first one current. The last one repeats.
@@ -114,6 +119,29 @@ class BATestCase(TaskTestCase):
         """
         loaded = [load_frame(name) for name in frames]
         ok_test.ok.device_manager.capture_method.do_get_frame = lambda: loaded[min(len(sent), len(loaded) - 1)]
+        self.task.next_frame()
+
+    def show_settling(self, sent: list, settle: float, *frames: str):
+        """Play frames like a game that ignores input on a page still animating in. The first frame counts as long settled.
+
+        An input moves to the next frame only once the current one has shown for `settle` seconds. Otherwise it is dropped.
+
+        Args:
+            sent: The list from `record_inputs`, whose growth counts as input at the next capture.
+            settle: Seconds a frame must show before an input moves past it.
+            *frames: Frame names for `load_frame`, the first shown before any input. The last one repeats.
+        """
+        loaded = [load_frame(name) for name in frames]
+        index, shown_at, seen = 0, 0.0, 0
+
+        def serve() -> np.ndarray:
+            nonlocal index, shown_at, seen
+            if len(sent) > seen and time.time() - shown_at >= settle and index < len(loaded) - 1:
+                index, shown_at = index + 1, time.time()
+            seen = len(sent)
+            return loaded[index]
+
+        ok_test.ok.device_manager.capture_method.do_get_frame = serve
         self.task.next_frame()
 
     def record_inputs(self) -> list:

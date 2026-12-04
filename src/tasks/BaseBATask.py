@@ -23,6 +23,9 @@ from src.tasks.pages import POPUPS
 OCR_HEIGHT = 1080
 # Seconds a screen may still show after its click before the click counts as dropped. A page holds ~350 ms and then fades ~300 ms.
 RETRY_AFTER = 1.5
+# Seconds a page must show before a wait returns it, since the game drops input on a page still animating in. A new lobby
+# dropped clicks 0.4s and 0.66s in and took most from 0.7s on. At 1.0s, 26 of 27 Steam hops and 22 of 22 MuMu hops took the first click.
+SETTLE = 1.0
 # What clears each popup: a click point in frame fractions, or a key name.
 POPUP_ACTIONS = {
     # Cancel. Confirm, beside it at (0.598, 0.699), quits the game.
@@ -120,7 +123,7 @@ class BaseBATask(BaseTask):
         return seen
 
     def wait_any(self, names: Iterable[str], timeout: float = 10, on_miss: Callable[[], None] | None = None) -> str:
-        """Wait for one of `names` to show, checking every frame, and clear known popups on the way.
+        """Wait for one of `names` to show and hold for `SETTLE`, checking every frame, and clear known popups on the way.
 
         A popup that is still up after its click is left alone for `RETRY_AFTER`, so a fading popup is not clicked again.
 
@@ -140,21 +143,27 @@ class BaseBATask(BaseTask):
         deadline = time.time() + timeout
         handled = None
         handled_at = 0.0
+        # What the last probe named, and when that began showing on an unbroken run of frames.
+        shown, shown_at = None, 0.0
         while True:
             popups = self.popups()
             last = self.current_page(targets | popups | set(DANGEROUS))
+            if last != shown:
+                shown, shown_at = last, time.time()
             if last in DANGEROUS:
                 raise RuntimeError(f"stopped on {last}")
             if last in targets:
-                self.lobby_seen = self.lobby_seen or last == LOBBY
-                return last
-            if last in popups:
-                if last != handled or time.time() - handled_at > RETRY_AFTER:
-                    handled, handled_at = self.dismiss_popup(last), time.time()
-            elif on_miss:
-                on_miss()
-            if time.time() > deadline:
-                raise TimeoutError(f"waited {timeout}s for {sorted(targets)}, last saw {last}")
+                if time.time() - shown_at >= SETTLE:
+                    self.lobby_seen = self.lobby_seen or last == LOBBY
+                    return last
+            else:
+                if last in popups:
+                    if last != handled or time.time() - handled_at > RETRY_AFTER:
+                        handled, handled_at = self.dismiss_popup(last), time.time()
+                elif on_miss:
+                    on_miss()
+                if time.time() > deadline:
+                    raise TimeoutError(f"waited {timeout}s for {sorted(targets)}, last saw {last}")
             self.next_frame()
 
     def click_through(self, point: tuple[float, float], source: str, target: str, timeout: float = 10):

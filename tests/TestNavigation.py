@@ -7,6 +7,7 @@ import unittest
 from unittest import mock
 
 from tests.ba_case import BATestCase
+from src.tasks.BaseBATask import SETTLE
 from src.tasks.BaseBATask import BaseBATask
 from src.tasks.pages import ENTRY
 from src.tasks.pages import HOME
@@ -15,6 +16,8 @@ from src.tasks.pages import HOME
 SHORT_RETRY = 0.2
 # Seconds before a re-click in the fade test, between how long its lobby and its fade hold.
 FADE_RETRY = 1.0
+# Seconds the settle test's game ignores input on a new page. Under `SETTLE`, as the real lobby's ~0.7s is.
+GAME_SETTLE = 0.5
 
 
 class TestNavigation(BATestCase):
@@ -66,6 +69,14 @@ class TestNavigation(BATestCase):
         with mock.patch("src.tasks.BaseBATask.RETRY_AFTER", FADE_RETRY):
             self.task.go("tasks")
         self.assertEqual(sent, [ENTRY["tasks"]])
+
+    def test_new_page_settles_before_its_click(self):
+        sent = self.record_inputs()
+        self.show_settling(sent, GAME_SETTLE, "mailbox_empty", "lobby", "tasks")
+        # The harness turns the hold off, so this test puts the real one back.
+        with mock.patch("src.tasks.BaseBATask.SETTLE", SETTLE):
+            self.task.go("tasks")
+        self.assertEqual(sent, [HOME, ENTRY["tasks"]])
 
 
 if __name__ == "__main__":
