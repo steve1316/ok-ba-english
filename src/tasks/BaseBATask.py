@@ -14,6 +14,7 @@ import numpy as np
 from ok import BaseTask
 from ok import Box
 
+from src.tasks.pages import BADGES
 from src.tasks.pages import DANGEROUS
 from src.tasks.pages import ENTRY
 from src.tasks.pages import FULL
@@ -151,6 +152,17 @@ class BaseBATask(BaseTask):
             True when the saturation around the point is above `LIT_SATURATION`.
         """
         return float(self.hsv_patch(x, y, 2)[..., 1].mean()) > LIT_SATURATION
+
+    def nothing_badged(self, page: str) -> bool:
+        """Say whether the lobby is up and shows no badge dot on a page's icon, so the page has nothing to claim.
+
+        Args:
+            page: A page name in `BADGES`, from the part asking.
+
+        Returns:
+            True only on the lobby with no dot. Any other screen says False, since its pixels say nothing about the badge.
+        """
+        return not self.badge_shown(*BADGES[page]) and self.current_page({LOBBY}) == LOBBY
 
     def badge_shown(self, x: float, y: float) -> bool:
         """Say whether the lobby shows its red badge dot at a point.

@@ -4,9 +4,7 @@ Each part checks the lobby's badge dot first, so a page with nothing to claim is
 `CollectMails` and `CollectDailyRewards` (MIT).
 """
 
-from src.tasks.pages import BADGES
 from src.tasks.pages import FULL
-from src.tasks.pages import LOBBY
 from src.tasks.pages import REWARD
 from src.tasks.parts import Part
 from src.tasks.parts import Result
@@ -46,7 +44,7 @@ class ClaimPart(Part):
         Returns:
             DONE when a press gave a reward. SKIPPED when the lobby showed no badge, no button was lit, or the inventory was full.
         """
-        if not task.badge_shown(*BADGES[self.page]) and task.current_page({LOBBY}) == LOBBY:
+        if task.nothing_badged(self.page):
             return Result.SKIPPED
         task.go(self.page)
         claimed = False
