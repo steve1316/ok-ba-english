@@ -1,10 +1,13 @@
-"""The Cafe parts: claim the Earnings and invite the lowest-ranked student.
+"""The Cafe parts: claim the Earnings, invite the lowest-ranked student, and pat every student who wants it.
 
-Adapted from BAAH's `CollectPower` and `InviteStudent` (MIT). BAAH invites a fixed row. Here the invite dialog is read before it is
-confirmed, so anything but a plain invite of that student is left unconfirmed.
+Adapted from BAAH's `CollectPower`, `InviteStudent` and `TouchHead` (MIT). BAAH invites a fixed row and taps five points around
+each template hit. Here the invite dialog is read before it is confirmed, and each headpat taps one mark found by its strokes.
 """
 
 import re
+
+import cv2
+import numpy as np
 
 from src.tasks.BaseBATask import RETRY_AFTER
 from src.tasks.pages import CAFE_1
@@ -66,6 +69,105 @@ CLAIM = (0.5, 0.73)
 PANEL_X = (0.767, 0.205)
 # The mailbox notice's Confirm. The AP is in the mailbox already.
 OVERFLOW_CONFIRM = (0.5, 0.70)
+# Frame width the headpat mark sizes below were measured at.
+MARK_WIDTH = 2137
+# HSV range of the mark's yellow strokes.
+MARK_LOW = (20, 150, 200)
+MARK_HIGH = (32, 255, 255)
+# A stroke's pixel area range and its longest side. Each mark is three strokes, a flat ~60x23 one between two ~40x33 ones.
+STROKE_AREA = (300, 1100)
+STROKE_SIDE = 70
+# Most distance from the flat stroke to a short one of the same mark. A mark can lose one short stroke behind furniture.
+MARK_REACH = 60
+# From the flat stroke's centre to the student's head, where a tap lands.
+MARK_TAP = (70, 5)
+# Cafe buttons a mark can sit under, as `(x, y, to_x, to_y)`: the top bar, the Move row, the side icons, the expand
+# button and the bottom bar. The bottom bar holds the paid Bonus Invitation, so a tap there could spend Pyroxene.
+UI_BOXES = ((0, 0, 1, 0.08), (0, 0.08, 0.4, 0.19), (0, 0.19, 0.1, 0.45), (0.9, 0.08, 1, 0.18), (0, 0.84, 1, 1))
+# Seconds a mark may take to clear after its tap.
+PAT_WAIT = 3
+# Distance, as a fraction of frame width, inside which a mark counts as the one tapped. A student walks less than this while it clears.
+SAME_MARK = 0.05
+# Most taps in one view of a Cafe, so a mark that keeps coming back cannot hold the run.
+MAX_TAPS = 20
+# Keys that pan a Cafe's camera, held in turn so the views reach the top, then each corner: top left, top right, bottom right and
+# bottom left. The room is about two views wide and tall, so the corners cover it.
+PANS = ("w", "a", "d", "s", "a")
+# Seconds each pan key is held. The camera stops at the room's edge sooner, so each corner view is the same every run.
+PAN_HOLD = 2
+# The emulator's stand-in for each pan key, which it cannot hold: a drag `(x, y, to_x, to_y)` across open floor, against the pan.
+DRAGS = {"w": (0.45, 0.25, 0.45, 0.8), "a": (0.15, 0.5, 0.85, 0.5), "d": (0.85, 0.5, 0.15, 0.5), "s": (0.45, 0.8, 0.45, 0.25)}
+# Drags per pan key. On MuMu a 0.31-of-height drag moved the room 0.063-0.085, so crossing a view takes ~7, and the edge stops the rest.
+PAN_DRAGS = 8
+# Seconds each drag takes, as in that measurement.
+DRAG_TIME = 0.6
+# Seconds the finger rests at a drag's end before it lifts, so the camera does not coast on.
+DRAG_REST = 0.2
+# Open floor, where a tap brings the Cafe's hidden buttons back.
+FLOOR = (0.3, 0.75)
+
+
+def find_marks(frame: np.ndarray) -> list[tuple[float, float]]:
+    """Find the headpat marks on a Cafe frame: a fan of yellow strokes beside each student who wants one.
+
+    Each mark is known by its flat middle stroke with a short stroke beside it. Yellow furniture, such as the arcade's star, has no
+    flat stroke. Marks are drawn over the room at one size whatever the zoom, so only the frame width scales them.
+
+    Args:
+        frame: The BGR frame, from `task.frame`.
+
+    Returns:
+        Where to tap each student, in frame fractions.
+    """
+    height, width = frame.shape[:2]
+    size = width / MARK_WIDTH
+    mask = cv2.inRange(cv2.cvtColor(frame, cv2.COLOR_BGR2HSV), MARK_LOW, MARK_HIGH)
+    count, _, stats, centres = cv2.connectedComponentsWithStats(mask)
+    strokes = [(centres[i], stats[i, 2] >= 2 * stats[i, 3]) for i in range(1, count)
+               if STROKE_AREA[0] * size ** 2 <= stats[i, 4] <= STROKE_AREA[1] * size ** 2 and max(stats[i, 2:4]) <= STROKE_SIDE * size]
+    return [(float(centre[0] + MARK_TAP[0] * size) / width, float(centre[1] + MARK_TAP[1] * size) / height)
+            for centre, flat in strokes
+            if flat and any(not other_flat and np.hypot(*(centre - other)) < MARK_REACH * size for other, other_flat in strokes)]
+
+
+def clear_of_ui(point: tuple[float, float]) -> bool:
+    """Say whether a tap at a point lands on the room rather than on a Cafe button.
+
+    Args:
+        point: A tap point in frame fractions, from `find_marks`.
+
+    Returns:
+        True when the point is in none of `UI_BOXES`.
+    """
+    x, y = point
+    return not any(left <= x <= right and top <= y <= bottom for left, top, right, bottom in UI_BOXES)
+
+
+def near(a: tuple[float, float], b: tuple[float, float]) -> bool:
+    """Say whether two tap points are within `SAME_MARK` of each other, so they are one student's mark.
+
+    Args:
+        a: One point in frame fractions, from `find_marks`.
+        b: The other point in frame fractions.
+
+    Returns:
+        True when the points are closer than `SAME_MARK` of the frame width, on a 16:9 frame.
+    """
+    return np.hypot(a[0] - b[0], (a[1] - b[1]) * 9 / 16) < SAME_MARK
+
+
+def pan(task, key: str):
+    """Pan the Cafe's camera one way: hold the key on the Steam client, or drag the floor `PAN_DRAGS` times on the emulator.
+
+    Args:
+        task: The running `DailyRunTask`, showing a Cafe.
+        key: A pan key from `PANS`.
+    """
+    if not task.is_adb():
+        task.send_key(key, down_time=PAN_HOLD)
+        return
+    for _ in range(PAN_DRAGS):
+        task.swipe_relative(*DRAGS[key], duration=DRAG_TIME, settle_time=DRAG_REST)
 
 
 def enter_cafe(task) -> str:
@@ -316,3 +418,68 @@ class CafeInvitePart(CafePart):
             if not arrow_up(task):
                 raise RuntimeError(f"{self.name}: the list would not sort lowest first")
 
+
+class CafeHeadpatPart(CafePart):
+    """Pat every student in both Cafes who shows a headpat mark, one tap each."""
+
+    name = "Cafe Headpat"
+
+    def run(self, task) -> Result:
+        """Pat in the Cafe that opens, then move to the other one and pat there.
+
+        Args:
+            task: The running `DailyRunTask`.
+
+        Returns:
+            DONE when any student was patted. SKIPPED when no mark cleared in either Cafe.
+        """
+        return Result.DONE if sum(visit_both(task, self.pat_in)) else Result.SKIPPED
+
+    def pat_in(self, task, cafe: str) -> int:
+        """Pat in the view the Cafe opens on and in each view `PANS` reaches, then bring back any hidden buttons.
+
+        Args:
+            task: The running `DailyRunTask`, showing `cafe`.
+            cafe: The Cafe on screen, `CAFE_1` or `CAFE_2`.
+
+        Returns:
+            How many students were patted.
+        """
+        task.wait_any({cafe}, hold=RETRY_AFTER)
+        patted = self.pat_view(task)
+        for key in PANS:
+            pan(task, key)
+            patted += self.pat_view(task)
+        if task.current_page({cafe}) is None:
+            task.click_relative(*FLOOR)
+            task.wait_any({cafe})
+        task.log_info(f"{self.name}: patted {patted} in {cafe}")
+        return patted
+
+    def pat_view(self, task) -> int:
+        """Tap each mark in view and clear of the buttons until none is left.
+
+        A mark gets a second tap if the first did not clear it, since that tap may only have brought the hidden buttons back. After that it is left alone.
+
+        Args:
+            task: The running `DailyRunTask`, showing a Cafe.
+
+        Returns:
+            How many students were patted.
+        """
+        task.next_frame()
+        patted = 0
+        # Each tap that did not clear its mark. A mark with two of them is left alone.
+        failed = []
+        for _ in range(MAX_TAPS):
+            marks = [mark for mark in find_marks(task.frame) if clear_of_ui(mark) and sum(near(mark, miss) for miss in failed) < 2]
+            if not marks:
+                break
+            point = marks[0]
+            task.click_relative(*point)
+            if task.wait_until(lambda: not any(near(mark, point) for mark in find_marks(task.frame)), time_out=PAT_WAIT,
+                               settle_time=0):
+                patted += 1
+            else:
+                failed.append(point)
+        return patted

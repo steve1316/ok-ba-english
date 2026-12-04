@@ -1,13 +1,15 @@
-"""Checks the Cafe parts: Earnings claims once or leaves a refused claim, and Invite picks the lowest-ranked free student and confirms
-only a plain invite.
+"""Checks the Cafe parts: Earnings claims once or leaves a refused claim, Invite picks the lowest-ranked free student and confirms
+only a plain invite, and Headpat pans to each corner, taps each student's mark once, and gives up on one that will not clear.
 
 The Cafe frames were captured live and live in git-ignored `captures/`, so those tests skip elsewhere.
 """
 
 import unittest
+from unittest import mock
 
 from tests.ba_case import BATestCase
 from tests.ba_case import blank
+from tests.ba_case import load_frame
 from src.tasks.BaseBATask import POPUP_ACTIONS
 from src.tasks.BaseBATask import BaseBATask
 from src.tasks.cafe import ARROW_BOX
@@ -17,12 +19,16 @@ from src.tasks.cafe import EARNINGS
 from src.tasks.cafe import MOVE
 from src.tasks.cafe import OVERFLOW_CONFIRM
 from src.tasks.cafe import PANEL_X
+from src.tasks.cafe import PANS
 from src.tasks.cafe import CafeEarningsPart
+from src.tasks.cafe import CafeHeadpatPart
 from src.tasks.cafe import CafeInvitePart
 from src.tasks.cafe import arrow_up
+from src.tasks.cafe import find_marks
 from src.tasks.cafe import free_rows
 from src.tasks.cafe import invite_allowed
 from src.tasks.cafe import sorted_by_rank
+from src.tasks.pages import CAFE_2
 from src.tasks.pages import FULL
 from src.tasks.pages import GUIDE
 from src.tasks.pages import LOBBY
@@ -73,6 +79,45 @@ class TestCafe(BATestCase):
         self.show(CAFE + "07_cafe1_headpat_marks")
         self.assertEqual(CafeEarningsPart().run(self.task), Result.SKIPPED)
         self.assertEqual(sent, [])
+
+    def test_headpat_marks_are_found_on_each_student_and_nowhere_else(self):
+        for frame, expected in [
+            (CAFE + "07_cafe1_headpat_marks", 5),
+            (CAFE + "11_cafe2_main_marks", 4),
+            # Two students close together, one mark missing a stroke behind the other.
+            (CAFE + "c2/pat_00", 4),
+            # One real mark, and the yellow star on the arcade machine.
+            (CAFE + "invite_live/02_142427", 1),
+            # Zoomed out, a student at the left edge below the side icons.
+            (CAFE + "17_cafe2_zoomed_mark", 1),
+            ("lobby", 0),
+        ]:
+            with self.subTest(frame=frame):
+                self.assertEqual(len(find_marks(load_frame(frame))), expected)
+
+    def test_each_student_is_patted_with_one_tap(self):
+        # Each tap clears that student's mark on the next frame, so four marks take four taps and no more.
+        sent = self.record_inputs()
+        pats = [CAFE + f"c2/pat_0{index}" for index in range(5)]
+        first = [find_marks(load_frame(frame))[0] for frame in pats[:4]]
+        self.show_per_input(sent, *pats)
+        self.assertEqual(CafeHeadpatPart().pat_view(self.task), 4)
+        self.assertEqual(sent, first)
+
+    def test_a_student_out_of_the_first_view_is_patted_after_the_pans(self):
+        # Nobody shows until the last pan, the bottom left corner. Each key and tap moves the game on one frame.
+        sent = self.record_inputs()
+        self.show_per_input(sent, *[CAFE + "13_cafe2_zoomed_out"] * 5, CAFE + "17_cafe2_zoomed_mark", CAFE + "c2/pat_04")
+        self.assertEqual(CafeHeadpatPart().pat_in(self.task, CAFE_2), 1)
+        self.assertEqual(sent, [*PANS, *find_marks(load_frame(CAFE + "17_cafe2_zoomed_mark"))])
+
+    def test_a_mark_that_stays_is_tapped_twice_and_left(self):
+        # The first tap may only bring the hidden UI back, so a mark gets a second tap, and never a third.
+        sent = self.record_inputs()
+        self.show_per_input(sent, CAFE + "17_cafe2_zoomed_mark")
+        with mock.patch("src.tasks.cafe.PAT_WAIT", 0.3):
+            self.assertEqual(CafeHeadpatPart().pat_view(self.task), 0)
+        self.assertEqual(sent, find_marks(load_frame(CAFE + "17_cafe2_zoomed_mark")) * 2)
 
     def test_list_counts_as_sorted_only_on_relationship_rank_lowest_first(self):
         for frame, expected in [
