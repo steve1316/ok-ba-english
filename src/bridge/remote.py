@@ -34,13 +34,18 @@ AFTER_INPUT = 1
 # JPEG quality for frames sent out. A 1080p frame comes to ~0.3 MB.
 QUALITY = 90
 # The functions a request may name, so a path can never reach anything else in the module.
-COMMANDS = ("status", "connect", "screenshot", "texts", "click", "swipe", "press_key", "settings", "set_setting", "set_running")
+COMMANDS = ("status", "connect", "screenshot", "texts", "click", "swipe", "scroll", "press_key", "settings", "set_setting", "set_running")
 # Seconds since the last request before the title bar stops saying the MCP bridge is connected.
 STALE = 15
 # How often, in milliseconds, the title bar is brought up to date.
 TITLE_CHECK = 2000
 # Most bytes a request's body may have, so a huge Content-Length cannot hold the handler.
 BODY_LIMIT = 1 << 20
+# Seconds between wheel notches. Notches sent back to back merge into one.
+WHEEL_GAP = 0.1
+# Caps on one scroll and one key hold, so a single command always ends inside `ACTION_TIMEOUT`.
+MAX_NOTCHES = 20
+MAX_HOLD = 5
 
 # `time.monotonic()` of the last request, from the MCP bridge's pings or a tool call.
 _last_contact = None
@@ -237,12 +242,14 @@ def status() -> dict:
 
 
 def connect() -> dict:
-    """Connect the selected device, then report status.
+    """Connect the selected device on the bot's thread, then report status.
+
+    Connecting captures a check frame, and ok-script's BitBlt capture then works only on the thread that took it.
 
     Returns:
         The same map as `status`.
     """
-    _ensure_device()
+    on_bot_thread(lambda task: None)
     return status()
 
 
@@ -364,16 +371,64 @@ def swipe(from_x: float, from_y: float, to_x: float, to_y: float, duration: floa
     return _send(f"swipe ({from_x:.3f}, {from_y:.3f}) -> ({to_x:.3f}, {to_y:.3f})", act)
 
 
-def press_key(key: str) -> str:
-    """Press a key, such as `esc`.
+def scroll(count: int) -> str:
+    """Turn the mouse wheel over the game, which may be in the background.
+
+    The game drops a wheel message unless it is told it is the active window first, which Genshin's `operate` does.
+
+    Args:
+        count: Wheel notches, at most `MAX_NOTCHES` either way. Positive scrolls up, negative scrolls down.
+
+    Returns:
+        A label naming the scroll.
+
+    Raises:
+        ValueError: `count` is past `MAX_NOTCHES`.
+    """
+    if abs(count) > MAX_NOTCHES:
+        raise ValueError(f"count is at most {MAX_NOTCHES} notches either way")
+    step = 1 if count > 0 else -1
+
+    def act(task: BaseTask):
+        """Post the notches one at a time inside one activate/deactivate pair.
+
+        Args:
+            task: The task from `_hands`.
+
+        Raises:
+            NotImplementedError: The interaction is not Genshin, so it has no `operate`.
+        """
+        hands = task.executor.interaction
+        if not hasattr(hands, "operate"):
+            raise NotImplementedError(f"scroll needs the Genshin interaction, not {type(hands).__name__}")
+        def notches():
+            """Post each notch with a gap so the game counts them all."""
+            for _ in range(abs(count)):
+                hands.do_post_scroll(-1, -1, step)
+                task.sleep(WHEEL_GAP)
+
+        hands.operate(notches)
+        task.sleep(AFTER_INPUT)
+
+    return _send(f"scroll {count}", act)
+
+
+def press_key(key: str, hold: float = 0.02) -> str:
+    """Press a key, such as `esc`, or hold one down.
 
     Args:
         key: The key name ok-script sends.
+        hold: Seconds the key stays down, at most `MAX_HOLD`.
 
     Returns:
         A label naming the key.
+
+    Raises:
+        ValueError: `hold` is past `MAX_HOLD`.
     """
-    return _send(f"key {key}", lambda task: task.send_key(key, after_sleep=AFTER_INPUT))
+    if not 0 < hold <= MAX_HOLD:
+        raise ValueError(f"hold is more than 0 and at most {MAX_HOLD} seconds")
+    return _send(f"key {key} for {hold}s", lambda task: task.send_key(key, down_time=hold, after_sleep=AFTER_INPUT))
 
 
 def settings(task: str) -> dict:
