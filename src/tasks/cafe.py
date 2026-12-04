@@ -320,19 +320,22 @@ class CafeEarningsPart(CafePart):
             return Result.SKIPPED
         task.click_through(EARNINGS, cafe, {EARNINGS_PANEL})
         claimed = False
-        if task.button_lit(*CLAIM):
-            # AP already at its limit refuses the claim, and confirming that closes the panel. AP that would pass the limit is
-            # claimed, and a notice after the reward says it went to the mailbox.
-            claimed = task.click_through(CLAIM, EARNINGS_PANEL, {REWARD, FULL}) == REWARD
-            page = task.wait_any({EARNINGS_PANEL, cafe, OVERFLOW}, hold=RETRY_AFTER)
-            if page == OVERFLOW:
-                page = task.click_through(OVERFLOW_CONFIRM, OVERFLOW, {EARNINGS_PANEL, cafe})
-            if page == EARNINGS_PANEL and task.button_lit(*CLAIM):
-                raise RuntimeError(f"{self.name}: Claim is still lit after the claim")
-            if not claimed:
-                task.log_info(f"{self.name}: AP is at its limit, left unclaimed")
-        if task.current_page({EARNINGS_PANEL}):
-            task.click_through(PANEL_X, EARNINGS_PANEL, {cafe})
+        try:
+            if task.button_lit(*CLAIM):
+                # AP already at its limit refuses the claim, and confirming that closes the panel. AP that would pass the limit is
+                # claimed, and a notice after the reward says it went to the mailbox.
+                claimed = task.click_through(CLAIM, EARNINGS_PANEL, {REWARD, FULL}) == REWARD
+                page = task.wait_any({EARNINGS_PANEL, cafe, OVERFLOW}, hold=RETRY_AFTER)
+                if page == OVERFLOW:
+                    page = task.click_through(OVERFLOW_CONFIRM, OVERFLOW, {EARNINGS_PANEL, cafe})
+                if page == EARNINGS_PANEL and task.button_lit(*CLAIM):
+                    raise RuntimeError(f"{self.name}: Claim is still lit after the claim")
+                if not claimed:
+                    task.log_info(f"{self.name}: AP is at its limit, left unclaimed")
+        finally:
+            # Closed on every way out, since the Cafe title reads through the panel and the next Cafe part would start under it.
+            if task.current_page({EARNINGS_PANEL}):
+                task.click_through(PANEL_X, EARNINGS_PANEL, {cafe})
         return Result.DONE if claimed else Result.SKIPPED
 
 

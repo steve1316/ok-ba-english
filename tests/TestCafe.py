@@ -59,6 +59,15 @@ class TestCafe(BATestCase):
         self.assertEqual(CafeEarningsPart().run(self.task), Result.DONE)
         self.assertEqual(sent, [EARNINGS, CLAIM, POPUP_ACTIONS[REWARD], OVERFLOW_CONFIRM, PANEL_X])
 
+    def test_a_claim_that_did_not_take_still_closes_the_panel(self):
+        # The Cafe title reads through the panel, so a panel left open would put the next Cafe part to work under it.
+        sent = self.record_inputs()
+        self.show_per_input(sent, CAFE + "02_cafe1_main", CAFE + "03_earnings_panel", CAFE + "04_reward_earnings",
+                            CAFE + "03_earnings_panel", CAFE + "02_cafe1_main")
+        with self.assertRaisesRegex(RuntimeError, "still lit"):
+            CafeEarningsPart().run(self.task)
+        self.assertEqual(sent, [EARNINGS, CLAIM, POPUP_ACTIONS[REWARD], PANEL_X])
+
     def test_earnings_refused_at_the_ap_limit_are_left_and_skipped(self):
         # With AP at 999 the game refuses the claim outright, and confirming the notice closes the panel too.
         sent = self.record_inputs()
