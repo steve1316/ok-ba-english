@@ -21,7 +21,6 @@ class StartGamePart(Part):
     name = "Start Game"
     description = "Taps through the title screen and login popups to a settled Lobby."
     info = "Skipped when the game is already past the Lobby. Start the game yourself first."
-    section = "Start"
 
     def can_start_here(self, task) -> bool:
         """Start wherever the game is, since a title or loading screen has no way back to the lobby.

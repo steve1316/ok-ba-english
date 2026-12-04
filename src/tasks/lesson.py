@@ -225,7 +225,6 @@ class LessonsPart(Part):
     name = "Lessons"
     description = "Spends Lesson tickets, rooms with students under rank 20 first."
     info = "Later laps take any room not held today, so no ticket is left."
-    section = "Lessons"
 
     def enter(self, task):
         """Open the first location's map from wherever the game is.

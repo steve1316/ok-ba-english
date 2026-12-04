@@ -23,14 +23,24 @@ class Result(Enum):
 class Part:
     """One workflow in a daily run, such as collecting mail."""
 
-    # Shown in the run summary and used as the part's on/off config key.
+    # Shown in the run summary and used as the on/off config key of a part with a switch.
     name = ""
-    # One line under the part's switch, saying what it does.
+    # One line saying what it does, under its switch or on its single-part task.
     description = ""
     # The fine print on the switch's info icon.
     info = ""
-    # The settings header the switch sits under.
-    section = ""
+    # The Run order entry the part shares with the parts that run alongside it, such as the Cafe's three. Each part in a shared entry gets
+    # an on/off switch under a header of that name. Empty makes the part its own entry, run whenever it is listed, with no switch.
+    entry = ""
+
+    @property
+    def run_entry(self) -> str:
+        """Name the Run order entry the part runs under.
+
+        Returns:
+            `entry`, or the part's own name when it has none.
+        """
+        return self.entry or self.name
 
     def can_start_here(self, task: BaseBATask) -> bool:
         """Say whether the part can start from the current screen, which spares the trip to the lobby.

@@ -25,7 +25,7 @@ class SinglePartTask(BaseBATask):
     icon_name: str
 
     def __init__(self, *args: Any, **kwargs: Any):
-        """Name the task after its part and put it on the single parts tab.
+        """Name the task after its part, show the part's fine print behind Instructions and put it on the single parts tab.
 
         Args:
             *args: Passed through to `BaseTask` by the framework.
@@ -34,6 +34,7 @@ class SinglePartTask(BaseBATask):
         super().__init__(*args, **kwargs)
         self.name = self.part.name
         self.description = self.part.description
+        self.instructions = self.part.info
         self.default_config = {}
         self.group_name = SINGLE_GROUP
         self.icon = two_tone(self.icon_name)
