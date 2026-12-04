@@ -54,7 +54,7 @@ class FreePackPart(Part):
             DONE when the pack was bought. SKIPPED when the lobby showed no Cash Shop badge or the pack was already bought today.
 
         Raises:
-            RuntimeError: The card or the purchase dialog did not read "Free". Nothing was bought.
+            RuntimeError: The card's purchases left did not read, or the card or the purchase dialog did not read "Free". Nothing was bought.
         """
         if task.nothing_badged(CASH_SHOP):
             return Result.SKIPPED
@@ -63,7 +63,9 @@ class FreePackPart(Part):
             task.click_relative(*GENERAL)
             task.click_through(DAILY_TAB, CASH_SHOP, {SHOP_DAILY})
         left = LEFT.search(" ".join(task.read_texts(LEFT_BOX)))
-        if not left or left.group(1) == "0":
+        if not left:
+            raise RuntimeError(f"{self.name} purchases left do not read, left unbought")
+        if left.group(1) == "0":
             return Result.SKIPPED
         if "Free" not in task.read_texts(PRICE_BOX):
             raise RuntimeError(f"{self.name} does not read free, left unbought")

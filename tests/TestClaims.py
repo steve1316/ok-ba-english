@@ -29,6 +29,7 @@ from src.tasks.shop import COST_BOX
 from src.tasks.shop import DAILY_TAB
 from src.tasks.shop import FREE_PACK
 from src.tasks.shop import GENERAL
+from src.tasks.shop import LEFT_BOX
 from src.tasks.shop import PRICE_BOX
 from src.tasks.shop import FreePackPart
 
@@ -140,13 +141,15 @@ class TestClaims(BATestCase):
                 self.assertEqual(FreePackPart().run(self.task), Result.SKIPPED)
                 self.assertEqual(sent, [])
 
-    def test_a_price_that_does_not_read_free_is_never_bought(self):
-        # The card's price, then the purchase dialog's cost. A dialog that is not free is cancelled before stopping.
-        for frames, taps in [
-            ([blank(SHOP + "04_general_daily_free_pack", PRICE_BOX)], []),
-            ([load_frame(SHOP + "04_general_daily_free_pack"), blank(SHOP + "05_purchase_free_confirm", COST_BOX)], [FREE_PACK, CANCEL]),
+    def test_a_card_that_does_not_read_right_is_never_bought(self):
+        # The card's purchases left, its price, then the purchase dialog's cost. A dialog that is not free is cancelled before stopping.
+        daily = load_frame(SHOP + "04_general_daily_free_pack")
+        for box, frames, taps in [
+            (LEFT_BOX, [blank(SHOP + "04_general_daily_free_pack", LEFT_BOX)], []),
+            (PRICE_BOX, [blank(SHOP + "04_general_daily_free_pack", PRICE_BOX)], []),
+            (COST_BOX, [daily, blank(SHOP + "05_purchase_free_confirm", COST_BOX), daily], [FREE_PACK, CANCEL]),
         ]:
-            with self.subTest(taps=taps):
+            with self.subTest(box=box):
                 sent = self.record_inputs()
                 self.show(*frames)
                 with self.assertRaises(RuntimeError):
