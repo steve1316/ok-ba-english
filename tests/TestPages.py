@@ -41,6 +41,10 @@ SCREENS = {
     "core_loop/start/android/01_resetting": "unpacking",
     "core_loop/start/android/06_loading": "loading",
     "core_loop/start/android/08_loading_fade": "loading",
+    "core_loop/shop/03_cash_shop_recommendations": "cash_shop",
+    "core_loop/shop/04_general_daily_free_pack": "shop_daily",
+    "core_loop/shop/07_general_daily_claimed": "shop_daily",
+    "core_loop/shop/05_purchase_free_confirm": "purchase",
 }
 # The smallest window `supported_resolution` allows.
 SMALL = (1280, 720)

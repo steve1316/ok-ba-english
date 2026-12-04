@@ -30,28 +30,36 @@ LOBBY = "lobby"
 REWARD = "reward"
 FULL = "inventory_full"
 TITLE = "title"
+CASH_SHOP = "cash_shop"
+SHOP_DAILY = "shop_daily"
+PURCHASE = "purchase"
 
 PAGES = {probe.name: probe for probe in [
     Probe(LOBBY, feature="lobby_mail"),
     Probe("mailbox", title=re.compile(r"^Mailbox$")),
     Probe("tasks", title=re.compile(r"^Tasks$")),
     Probe("attendance", title=re.compile(r"^Integrated Attendance$")),
+    # The Cash Shop's General > Daily tab, named by its one card. Before `CASH_SHOP`, whose title it shares.
+    Probe(SHOP_DAILY, title=re.compile(r"^Free Daily Pack$"), box=(0.2, 0.48, 0.4, 0.54)),
+    Probe(CASH_SHOP, title=re.compile(r"^Cash Shop$")),
 ]}
 # Where to click on the lobby to open each page, in frame fractions.
 ENTRY = {
     "mailbox": (0.902, 0.048),
     "tasks": (0.037, 0.340),
     "attendance": (0.174, 0.200),
+    CASH_SHOP: (0.106, 0.324),
 }
 # The red dot the lobby shows on a page's icon while that page has something to claim, by page name.
 BADGES = {
     "mailbox": (0.932, 0.024),
     "tasks": (0.058, 0.352),
+    CASH_SHOP: (0.136, 0.353),
 }
 # The house icon in every sub-page header. One click goes straight back to the lobby.
 HOME = (0.966, 0.033)
 
-# Popups that must stop the run rather than be tapped through. Purchase, pyroxene-spend and update prompts go here once captured.
+# Popups that must stop the run rather than be tapped through. Pyroxene-spend and update prompts go here once captured.
 DANGEROUS: dict[str, Probe] = {}
 # Shown once per game boot. Waits look for them only until a run first reaches the lobby, in case the player left one open.
 LOGIN = {probe.name: probe for probe in [
@@ -64,6 +72,11 @@ LOADING = {probe.name: probe for probe in [
     Probe("loading", title=re.compile(r"Loading"), box=(0.68, 0.87, 0.93, 0.98)),
     # Before the title screen, and for minutes after a patch.
     Probe("unpacking", title=re.compile(r"Unpacking|Resetting"), box=(0.0, 0.93, 0.45, 1.0)),
+]}
+# Dialogs a part waits for on purpose. Waits never clear one on the way, and a stray one falls to `go_lobby`'s Esc, which cancels it.
+DIALOGS = {probe.name: probe for probe in [
+    # OCR splits this title unevenly, such as "Purchase P", "Product".
+    Probe(PURCHASE, title=re.compile(r"^Purchase"), box=(0.38, 0.08, 0.62, 0.15)),
 ]}
 # Popups that can show at any time, cleared on the way by every wait.
 POPUPS = {probe.name: probe for probe in [

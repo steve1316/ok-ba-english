@@ -16,6 +16,7 @@ from ok import Box
 
 from src.tasks.pages import BADGES
 from src.tasks.pages import DANGEROUS
+from src.tasks.pages import DIALOGS
 from src.tasks.pages import ENTRY
 from src.tasks.pages import FULL
 from src.tasks.pages import HOME
@@ -191,7 +192,7 @@ class BaseBATask(BaseTask):
             The first name whose probe matches, or None when no probe does.
         """
         wanted = None if names is None else set(names)
-        for probe in [*DANGEROUS.values(), *LOGIN.values(), *POPUPS.values(), *LOADING.values(), *PAGES.values()]:
+        for probe in [*DANGEROUS.values(), *LOGIN.values(), *POPUPS.values(), *DIALOGS.values(), *LOADING.values(), *PAGES.values()]:
             if wanted is not None and probe.name not in wanted:
                 continue
             if probe.feature:
