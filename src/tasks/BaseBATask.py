@@ -26,6 +26,7 @@ from src.tasks.pages import LOGIN
 from src.tasks.pages import PAGES
 from src.tasks.pages import POPUPS
 from src.tasks.pages import Probe
+from src.tasks.pages import RANK_UP
 from src.tasks.pages import REWARD
 from src.tasks.pages import TITLE
 
@@ -63,6 +64,8 @@ POPUP_ACTIONS = {
     FULL: (0.5, 0.732),
     # The Cafe visitor Guide's Confirm.
     GUIDE: (0.5, 0.638),
+    # Tap anywhere. Shown only when a student ranked up, after a lesson or a headpat.
+    RANK_UP: (0.5, 0.5),
 }
 # The one emulator display the templates and click points are measured on. `wm size` may report it either way round.
 ANDROID_SIZE = (1920, 1080)

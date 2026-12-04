@@ -41,6 +41,12 @@ SORT = "sort"
 INVITE = "invite"
 EARNINGS_PANEL = "earnings"
 OVERFLOW = "mail_overflow"
+LESSON = "lesson"
+LOCATION = "select_location"
+ALL_LOCATIONS = "all_locations"
+LOCATION_INFO = "location_info"
+LESSON_REPORT = "lesson_report"
+RANK_UP = "rank_up"
 # The Cafe's "Move to Cafe No. N" button, top left. It names the other Cafe, so it tells the two apart.
 MOVE_BOX = (0.04, 0.11, 0.18, 0.17)
 
@@ -55,6 +61,9 @@ PAGES = {probe.name: probe for probe in [
     # OCR reads the button as "Move to Cafe No.2", with no space.
     Probe(CAFE_1, title=re.compile(r"Cafe No\.? ?2"), box=MOVE_BOX),
     Probe(CAFE_2, title=re.compile(r"Cafe No\.? ?1"), box=MOVE_BOX),
+    # The list of locations, and one location's map. The All Locations panel opens over the map.
+    Probe(LESSON, title=re.compile(r"^Lesson$")),
+    Probe(LOCATION, title=re.compile(r"^Select Location$")),
 ]}
 # Where to click on the lobby to open each page, in frame fractions.
 ENTRY = {
@@ -62,6 +71,7 @@ ENTRY = {
     "tasks": (0.037, 0.340),
     "attendance": (0.174, 0.200),
     CASH_SHOP: (0.106, 0.324),
+    LESSON: (0.165, 0.92),
 }
 # The red dot the lobby shows on a page's icon while that page has something to claim, by page name.
 BADGES = {
@@ -91,6 +101,10 @@ LOADING = {probe.name: probe for probe in [
 DIALOGS = {probe.name: probe for probe in [
     # OCR splits this title unevenly, such as "Purchase P", "Product".
     Probe(PURCHASE, title=re.compile(r"^Purchase"), box=(0.38, 0.08, 0.62, 0.15)),
+    # A lesson's dialogs, each over the one after it. The report is above the invite dialogs, whose Confirm probe its button matches.
+    Probe(LESSON_REPORT, title=re.compile(r"^Lesson Report$"), box=(0.4, 0.16, 0.6, 0.22)),
+    Probe(LOCATION_INFO, title=re.compile(r"^Location Info$"), box=(0.4, 0.13, 0.6, 0.19)),
+    Probe(ALL_LOCATIONS, title=re.compile(r"^All Locations$"), box=(0.4, 0.11, 0.6, 0.17)),
     # An Earnings claim past AP's limit, sent to the mailbox instead. Titled "Notice" like the login web view, so it is known by its body
     # in the quit popup's box, where OCR reads "as you have" and "ownershin". Above the invite dialogs, whose Confirm probe its button
     # matches. Only Earnings waits for it.
@@ -114,4 +128,6 @@ POPUPS = {probe.name: probe for probe in [
     Probe(FULL, title=re.compile(r"Insufficient inventory"), box=(0.3, 0.53, 0.7, 0.63)),
     # The visitor list each Cafe shows on the way in when its visitors changed.
     Probe(GUIDE, title=re.compile(r"^Visiting Student List$"), box=(0.35, 0.32, 0.65, 0.39)),
+    # The full-screen card after a lesson or a headpat, shown only when a student ranked up. Its banner sits near the bottom.
+    Probe(RANK_UP, title=re.compile(r"Relationship rank up"), box=(0.25, 0.83, 0.75, 0.90)),
 ]}
