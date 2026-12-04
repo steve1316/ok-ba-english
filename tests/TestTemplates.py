@@ -6,6 +6,7 @@ the wrong screen would make the page probes lie, so each one is checked both way
 
 import unittest
 
+from tests.ba_case import ANDROID_FRAMES
 from tests.ba_case import BATestCase
 from src.tasks.BaseBATask import BaseBATask
 
@@ -17,6 +18,8 @@ CASES = [
     ("notice_close", "mailbox_empty", False),
     ("lobby_restore", "lobby_idle", True),
     ("lobby_restore", "lobby", False),
+    ("notice_close_android", f"{ANDROID_FRAMES}/notice", True),
+    ("notice_close_android", f"{ANDROID_FRAMES}/lobby", False),
 ]
 
 

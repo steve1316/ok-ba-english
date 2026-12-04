@@ -72,6 +72,23 @@ class TestDailyRun(BATestCase):
             self.task.run()
         self.assertEqual(self.ran, ["A", "B"])
 
+    def test_wrong_android_display_stops_the_run_before_any_part(self):
+        # MuMu reports its size portrait, and an override line beats the physical one.
+        for size, density, runs in [
+            ("Physical size: 1080x1920", "Physical density: 240", True),
+            ("Physical size: 1080x1920\nOverride size: 720x1280", "Physical density: 240", False),
+            ("Physical size: 1080x1920", "Physical density: 240\nOverride density: 320", False),
+        ]:
+            with self.subTest(size=size, density=density):
+                self.ran.clear()
+                shell = {"wm size": size, "wm density": density}
+                with mock.patch.object(self.task, "is_adb", return_value=True), mock.patch.object(self.task, "adb_shell", side_effect=shell.get):
+                    if runs:
+                        self.task.run()
+                    else:
+                        self.assertRaisesRegex(RuntimeError, "1920x1080 at 240 DPI", self.task.run)
+                self.assertEqual(bool(self.ran), runs)
+
 
 if __name__ == "__main__":
     unittest.main()

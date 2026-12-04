@@ -1,6 +1,6 @@
 """Cut the icon templates out of saved game frames.
 
-Copies each source frame from git-ignored `captures/framework/pc/` into `ok_templates/` as PNG and writes its boxes into the COCO file
+Copies each source frame from git-ignored `captures/framework/` into `ok_templates/` as PNG and writes its boxes into the COCO file
 there. Then it exports the crops to `assets/templates/`, where ok-script's matcher reads them. Re-running rebuilds the same files.
 Run it from the repo root as `python scripts/make_templates.py` after adding or moving a box in `FEATURES`.
 """
@@ -16,7 +16,7 @@ from ok.core.template_store import CocoTemplateStore
 from ok.feature.FeatureSet import generate_templates
 
 ROOT = Path(__file__).resolve().parent.parent
-FRAMES = ROOT / "captures" / "framework" / "pc"
+FRAMES = ROOT / "captures" / "framework"
 SOURCE = ROOT / "ok_templates"
 TARGET = ROOT / "assets" / "templates"
 
@@ -26,19 +26,21 @@ class Feature(NamedTuple):
 
     # Template name that tasks pass to `find_one`.
     name: str
-    # File stem in `FRAMES` that the box is measured on.
+    # Frame under `FRAMES` that the box is measured on, such as `pc/notice`.
     frame: str
-    # Pixel box `[x, y, w, h]` on that 2137x1202 frame.
+    # Pixel box `[x, y, w, h]` on that frame, 2137x1202 for `pc/` and 1920x1080 for `android/`.
     box: list[int]
 
 
 FEATURES = [
     # White X of the Notice web view, cut tight because the page behind it changes.
-    Feature("notice_close", "notice", [1856, 177, 34, 26]),
+    Feature("notice_close", "pc/notice", [1856, 177, 34, 26]),
+    # The Android Notice's X, a thick cross on a dark circle further up and right.
+    Feature("notice_close_android", "android/notice", [1837, 48, 34, 32]),
     # Envelope in the lobby top bar.
-    Feature("lobby_mail", "lobby", [1900, 40, 56, 42]),
+    Feature("lobby_mail", "pc/lobby", [1900, 40, 56, 42]),
     # Arrows on the hidden lobby's restore button, cut inside its white card because the lobby art shows around it.
-    Feature("lobby_restore", "lobby_idle", [2020, 34, 60, 46]),
+    Feature("lobby_restore", "pc/lobby_idle", [2020, 34, 60, 46]),
 ]
 
 if __name__ == "__main__":
@@ -50,8 +52,9 @@ if __name__ == "__main__":
         image = cv2.imread(str(FRAMES / f"{frame}.jpg"))
         if image is None:
             sys.exit(f"missing frame {FRAMES / f'{frame}.jpg'}")
-        cv2.imwrite(str(SOURCE / f"{frame}.png"), image)
-        store.replace_annotations(f"{frame}.png", annotations)
+        source = f"{frame.replace('/', '_')}.png"
+        cv2.imwrite(str(SOURCE / source), image)
+        store.replace_annotations(source, annotations)
     generate_templates(coco_json=str(store.coco_path), target_folder=str(TARGET), image_folder=str(SOURCE))
     print(f"exported {len(FEATURES)} templates to {TARGET}")
     sys.exit(0)

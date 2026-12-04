@@ -6,11 +6,12 @@ and a probe that only holds at 2137x1202 breaks on a 1280x720 window or the emul
 
 import unittest
 
+from tests.ba_case import ANDROID_FRAMES
 from tests.ba_case import BATestCase
 from tests.ba_case import load_frame
 from src.tasks.BaseBATask import BaseBATask
 
-# Saved frame stem and the page or popup it shows.
+# Saved frame and the page or popup it shows. Bare stems are Steam frames. The Android client draws some icons differently, so it is checked too.
 SCREENS = {
     "lobby": "lobby",
     "lobby_idle": "lobby_idle",
@@ -20,6 +21,14 @@ SCREENS = {
     "notice": "notice",
     "menu": "menu",
     "quit": "quit",
+    f"{ANDROID_FRAMES}/lobby": "lobby",
+    f"{ANDROID_FRAMES}/lobby_ui_hidden_icon": "lobby_idle",
+    f"{ANDROID_FRAMES}/mailbox": "mailbox",
+    f"{ANDROID_FRAMES}/tasks": "tasks",
+    f"{ANDROID_FRAMES}/attendance": "attendance",
+    f"{ANDROID_FRAMES}/notice": "notice",
+    f"{ANDROID_FRAMES}/menu": "menu",
+    f"{ANDROID_FRAMES}/quit": "quit",
 }
 # The smallest window `supported_resolution` allows.
 SMALL = (1280, 720)

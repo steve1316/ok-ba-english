@@ -22,6 +22,7 @@ class StartGameTask(BaseBATask):
         self.description = "Launch or attach to Blue Archive and wait for the Lobby"
 
     def run(self):
-        """Read one frame and log its size."""
+        """Check the emulator display, then read one frame and log its size."""
+        self.check_display()
         frame = self.next_frame()
         self.log_info(f"connected, frame is {frame.shape[1]}x{frame.shape[0]}")
