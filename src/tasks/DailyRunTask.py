@@ -15,6 +15,7 @@ from src.tasks.cafe import CafeHeadpatPart
 from src.tasks.cafe import CafeInvitePart
 from src.tasks.claims import MailPart
 from src.tasks.claims import TasksPart
+from src.tasks.lesson import LessonsPart
 from src.tasks.parts import Part
 from src.tasks.parts import Result
 from src.tasks.shop import FreePackPart
@@ -22,7 +23,7 @@ from src.tasks.StartGameTask import StartGamePart
 
 # The day's workflows, in the order they run. Start Game goes first and Tasks last, so what the other parts finish counts toward it.
 # The Cafe goes before Mail, since earned AP past its limit is sent to the mailbox.
-PARTS: list[Part] = [StartGamePart(), CafeEarningsPart(), CafeInvitePart(), CafeHeadpatPart(), MailPart(), FreePackPart(), TasksPart()]
+PARTS: list[Part] = [StartGamePart(), CafeEarningsPart(), CafeInvitePart(), CafeHeadpatPart(), LessonsPart(), MailPart(), FreePackPart(), TasksPart()]
 
 
 class DailyRunTask(BaseBATask):
