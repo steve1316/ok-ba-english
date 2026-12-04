@@ -71,7 +71,7 @@ class FreePackPart(Part):
             raise RuntimeError(f"{self.name} does not read free, left unbought")
         task.click_through(FREE_PACK, SHOP_DAILY, {PURCHASE})
         if "Free" not in task.read_texts(COST_BOX):
-            task.click_relative(*CANCEL)
+            task.click_through(CANCEL, PURCHASE, {SHOP_DAILY})
             raise RuntimeError(f"{self.name} purchase does not cost free, cancelled")
         task.click_through(CONFIRM, PURCHASE, {REWARD})
         task.wait_any({SHOP_DAILY})

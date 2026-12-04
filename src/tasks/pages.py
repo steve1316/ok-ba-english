@@ -73,7 +73,7 @@ LOADING = {probe.name: probe for probe in [
     # Before the title screen, and for minutes after a patch.
     Probe("unpacking", title=re.compile(r"Unpacking|Resetting"), box=(0.0, 0.93, 0.45, 1.0)),
 ]}
-# Dialogs a part waits for on purpose. Waits never clear one on the way, and a stray one falls to `go_lobby`'s Esc, which cancels it.
+# Dialogs a part waits for on purpose. Waits never clear one, and `go_lobby` reads the page under it, so the part that opens one closes it.
 DIALOGS = {probe.name: probe for probe in [
     # OCR splits this title unevenly, such as "Purchase P", "Product".
     Probe(PURCHASE, title=re.compile(r"^Purchase"), box=(0.38, 0.08, 0.62, 0.15)),
