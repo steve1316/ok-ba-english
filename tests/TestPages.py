@@ -70,6 +70,17 @@ SCREENS = {
     "shop/android/tc_refresh_dialog": "shop_refresh",
     "shop/android/normal_refresh_dialog": "shop_refresh",
     "shop/android/tc_reward": "reward",
+    # Bounty. Mission Info opens over the Stage List, and the sweep's Notice and Sweep Complete over Mission Info.
+    "bounty/android/01_campaign": "campaign",
+    "bounty/android/02_location_select": "bounty_select",
+    "bounty/android/13_location_zero": "bounty_select",
+    "bounty/android/03_stage_list": "stage_list",
+    "bounty/android/15_desert_list": "stage_list",
+    "bounty/android/04_mission_info": "mission_info",
+    "bounty/android/05_max": "mission_info",
+    "bounty/android/06_sweep_notice": "sweep_notice",
+    "bounty/android/07_after_confirm_6": "sweep_done",
+    "bounty/android/10_summary_clean": "sweep_done",
 }
 
 
