@@ -51,4 +51,6 @@ LOGIN = {probe.name: probe for probe in [
 POPUPS = {probe.name: probe for probe in [
     Probe("quit", title=re.compile(r"^Quit\?$"), box=(0.4, 0.43, 0.6, 0.5)),
     Probe("menu", title=re.compile(r"^Menu Tab$"), box=(0.42, 0.22, 0.58, 0.28)),
+    # The lobby with its UI hidden. Its restore button shows for a few seconds after any input, and Esc there opens Quit?.
+    Probe("lobby_idle", feature="lobby_restore"),
 ]}

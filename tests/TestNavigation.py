@@ -44,6 +44,13 @@ class TestNavigation(BATestCase):
         self.task.go_lobby()
         self.assertEqual(sent, [(0.876, 0.157)])
 
+    def test_go_lobby_restores_an_idle_lobby(self):
+        sent = self.record_inputs()
+        # Esc here would open Quit?, so the restore button has to be clicked.
+        self.show("lobby_idle", "lobby")
+        self.task.go_lobby()
+        self.assertEqual(sent, [(0.959, 0.047)])
+
     def test_dropped_click_is_retried_after_hold(self):
         sent = self.record_inputs()
         # The first click is dropped, so the lobby holds until the second. Played per input, since each probed frame takes ~0.1s.

@@ -15,6 +15,8 @@ CASES = [
     ("lobby_mail", "lobby", True),
     ("lobby_mail", "mailbox_empty", False),
     ("notice_close", "mailbox_empty", False),
+    ("lobby_restore", "lobby_idle", True),
+    ("lobby_restore", "lobby", False),
 ]
 
 

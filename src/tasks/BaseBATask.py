@@ -30,6 +30,8 @@ POPUP_ACTIONS = {
     "menu": "esc",
     # The Notice web view's X.
     "notice": (0.876, 0.157),
+    # The restore button. A tap can be dropped, which the wait's retry covers.
+    "lobby_idle": (0.959, 0.047),
 }
 
 

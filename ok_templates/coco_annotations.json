@@ -11,11 +11,17 @@
       "file_name": "lobby.png",
       "width": 2137,
       "height": 1202
+    },
+    {
+      "id": 3,
+      "file_name": "lobby_idle.png",
+      "width": 2137,
+      "height": 1202
     }
   ],
   "annotations": [
     {
-      "id": 1,
+      "id": 3,
       "image_id": 1,
       "category_id": 1,
       "bbox": [
@@ -28,7 +34,7 @@
       "iscrowd": 0
     },
     {
-      "id": 2,
+      "id": 4,
       "image_id": 2,
       "category_id": 2,
       "bbox": [
@@ -38,6 +44,19 @@
         42.0
       ],
       "area": 2352.0,
+      "iscrowd": 0
+    },
+    {
+      "id": 5,
+      "image_id": 3,
+      "category_id": 3,
+      "bbox": [
+        2020.0,
+        34.0,
+        60.0,
+        46.0
+      ],
+      "area": 2760.0,
       "iscrowd": 0
     }
   ],
@@ -50,6 +69,11 @@
     {
       "id": 2,
       "name": "lobby_mail",
+      "supercategory": ""
+    },
+    {
+      "id": 3,
+      "name": "lobby_restore",
       "supercategory": ""
     }
   ]

@@ -37,6 +37,8 @@ FEATURES = [
     Feature("notice_close", "notice", [1856, 177, 34, 26]),
     # Envelope in the lobby top bar.
     Feature("lobby_mail", "lobby", [1900, 40, 56, 42]),
+    # Arrows on the hidden lobby's restore button, cut inside its white card because the lobby art shows around it.
+    Feature("lobby_restore", "lobby_idle", [2020, 34, 60, 46]),
 ]
 
 if __name__ == "__main__":

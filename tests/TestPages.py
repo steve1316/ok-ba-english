@@ -13,6 +13,7 @@ from src.tasks.BaseBATask import BaseBATask
 # Saved frame stem and the page or popup it shows.
 SCREENS = {
     "lobby": "lobby",
+    "lobby_idle": "lobby_idle",
     "mailbox_empty": "mailbox",
     "tasks": "tasks",
     "attendance": "attendance",
