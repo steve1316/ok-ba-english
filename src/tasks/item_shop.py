@@ -1,12 +1,21 @@
-"""Read the Shop's item grid: which card sits in which slot, and whether it can still be bought.
+"""The Shop part: buy the player's picks on the Normal and Tactical Challenge tabs, then refresh Tactical Challenge and buy again.
 
-The Normal and Tactical Challenge tabs sell fixed cards in fixed slots, kept here as tables. A card is matched to its slot by its
-printed name and count, never by position alone, so a reshuffled shop leaves a card unmatched instead of buying the wrong one.
+Both tabs sell fixed cards in fixed slots, kept here as tables. A card is matched to its slot by its printed name and count, never by
+position alone, so a reshuffled shop leaves a card unmatched instead of buying the wrong one. Nothing is bought unless the bar counts
+the ticked cards and the dialog's total is their summed price.
 """
 
 import re
 from typing import Any
 from typing import NamedTuple
+
+from src.tasks.pages import REWARD
+from src.tasks.pages import SHOP
+from src.tasks.pages import SHOP_BUY
+from src.tasks.pages import SHOP_REFRESH
+from src.tasks.parts import Part
+from src.tasks.parts import Result
+from src.tasks.parts import Setting
 
 # The grid's reading box, in frame fractions. Its top edge is where a scrolled row's names start to be cut off.
 GRID_BOX = (0.49, 0.18, 0.95, 0.85)
@@ -30,6 +39,33 @@ SOLD_OUT_BRIGHTNESS = 215
 COUNT = re.compile(r"^x[\d,.k]+$", re.IGNORECASE)
 # The text on every card's button.
 PURCHASE_LABEL = "Purchase"
+# Grid scrolls before the tick pass gives up on a pick it has not reached. Six one-row scrolls pass the Normal tab's last row.
+MAX_SCROLLS = 6
+# The tab list's entries, in frame fractions. Tactical Challenge shows only once the list is dragged up by `TAB_SCROLL`.
+NORMAL_TAB = (0.08, 0.19)
+TC_TAB = (0.10, 0.40)
+TAB_SCROLL = ((0.12, 0.72), (0.12, 0.30))
+# A drag that scrolls the grid down about one row.
+ROW_SCROLL = ((0.72, 0.80), (0.72, 0.45))
+# The bottom bar: its "N product(s) currently selected" line, and its buttons.
+BAR_BOX = (0.50, 0.88, 0.75, 0.97)
+BAR_COUNT = re.compile(r"(\d+) product")
+PURCHASE_SELECTED = (0.909, 0.92)
+CANCEL_SELECTION = (0.795, 0.92)
+# The purchase dialog: what the player owns, what the ticked cards cost, and its buttons.
+OWNED_BOX = (0.33, 0.64, 0.49, 0.70)
+TOTAL_COST_BOX = (0.60, 0.64, 0.82, 0.70)
+BUY_CONFIRM = (0.599, 0.792)
+BUY_CANCEL = (0.403, 0.794)
+# The refresh button, and its dialog: the "N/M Refresh Available" line, the cost, and the buttons.
+REFRESH = (0.92, 0.918)
+REFRESHES_BOX = (0.40, 0.44, 0.60, 0.50)
+REFRESHES = re.compile(r"(\d+)/(\d+)")
+REFRESH_COST_BOX = (0.50, 0.52, 0.65, 0.58)
+REFRESH_CONFIRM = (0.598, 0.668)
+REFRESH_CANCEL = (0.402, 0.668)
+# The Tactical Challenge coins the player holds, top right. It still reads with the refresh dialog up.
+COINS_BOX = (0.55, 0.09, 0.70, 0.15)
 
 
 class Item(NamedTuple):
@@ -205,3 +241,202 @@ def checkbox(card: Card) -> tuple[float, float]:
         The checkbox centre in frame fractions.
     """
     return COLUMNS[card.column] + CHECKBOX_OFFSET[0], card.purchase_y + CHECKBOX_OFFSET[1]
+
+
+def number(texts: list[str]) -> int | None:
+    """Read the first whole number among OCR texts, such as "2,356".
+
+    Args:
+        texts: What `read_texts` read in one box.
+
+    Returns:
+        The number, or None when no text is one.
+    """
+    return next((int(text.replace(",", "")) for text in texts if text.replace(",", "").isdigit()), None)
+
+
+def settle(task: Any):
+    """Wait on a fresh frame until the Shop holds, after an input that changes the grid or the bar.
+
+    Args:
+        task: The running `BaseBATask`, on the Shop.
+    """
+    task.next_frame()
+    task.wait_any({SHOP})
+
+
+def refreshes_to_use(available: int, total: int, wanted: int) -> int:
+    """Count the refreshes still to use today, counting the ones already spent against the setting.
+
+    Args:
+        available: Refreshes left today, from the refresh dialog's "N/M".
+        total: Refreshes a day, from the same line.
+        wanted: The "Tactical Challenge refreshes" setting.
+
+    Returns:
+        How many more refreshes to use, never more than are left.
+    """
+    return max(0, min(available, wanted - (total - available)))
+
+
+def tick_picks(task: Any, items: list[Item], picks: list[str]) -> set[tuple[int, int]]:
+    """Tick every lit card in a picked slot, scrolling down the grid one row at a time until the deepest pick has shown.
+
+    Args:
+        task: The running `BaseBATask`, on the Shop tab that sells `items`.
+        items: The tab's table, `NORMAL_ITEMS` or `TC_ITEMS`.
+        picks: The tab's setting, as `Item.option` names.
+
+    Returns:
+        The `(row, column)` slots ticked. A sold-out pick, or one not reached in `MAX_SCROLLS`, is left out.
+    """
+    wanted = {(item.row, item.column): item for item in items if item.option in picks}
+    ticked, sold_out = set(), set()
+    if not wanted:
+        return ticked
+    deepest = max(row for row, _ in wanted)
+    for scrolls in range(MAX_SCROLLS + 1):
+        cards = read_cards(task)
+        rows = slot_rows(cards, items)
+        for card in cards:
+            slot = (rows.get(card.purchase_y), card.column)
+            if slot not in wanted or slot in ticked or slot in sold_out:
+                continue
+            if card.lit:
+                task.click_relative(*checkbox(card))
+                ticked.add(slot)
+            else:
+                sold_out.add(slot)
+                task.log_info(f"Shop: {wanted[slot].option} is sold out")
+        if max(rows.values(), default=-1) >= deepest or scrolls == MAX_SCROLLS:
+            break
+        task.scroll_list(*ROW_SCROLL)
+        settle(task)
+    return ticked
+
+
+def buy_tab(task: Any, items: list[Item], picks: list[str]) -> bool:
+    """Tick the picks on the current tab and buy them in one purchase, once the bar and the dialog agree on what was ticked.
+
+    Args:
+        task: The running `BaseBATask`, on the Shop tab that sells `items`.
+        items: The tab's table, `NORMAL_ITEMS` or `TC_ITEMS`.
+        picks: The tab's setting, as `Item.option` names.
+
+    Returns:
+        True when something was bought. False when no pick could be ticked.
+
+    Raises:
+        RuntimeError: The bar's count, the dialog's total or what the player owns did not read right. The ticks or the dialog were
+            cancelled, so nothing was bought.
+    """
+    ticked = tick_picks(task, items, picks)
+    if not ticked:
+        return False
+    settle(task)
+    selected = BAR_COUNT.search(" ".join(task.read_texts(BAR_BOX)))
+    if not selected or int(selected.group(1)) != len(ticked):
+        task.click_relative(*CANCEL_SELECTION)
+        raise RuntimeError(f"Shop bar does not count the {len(ticked)} ticked, left unbought")
+    task.click_through(PURCHASE_SELECTED, SHOP, {SHOP_BUY})
+    price = sum(item.price for item in items if (item.row, item.column) in ticked)
+    cost, owned = number(task.read_texts(TOTAL_COST_BOX)), number(task.read_texts(OWNED_BOX))
+    if cost != price or owned is None or owned < cost:
+        task.click_through(BUY_CANCEL, SHOP_BUY, {SHOP})
+        raise RuntimeError(f"Shop purchase reads cost {cost} and owned {owned} for a price of {price}, cancelled")
+    task.click_through(BUY_CONFIRM, SHOP_BUY, {REWARD})
+    task.wait_any({SHOP})
+    return True
+
+
+class ShopPart(Part):
+    """Buy the picked items on the Shop's Normal and Tactical Challenge tabs."""
+
+    name = "Shop"
+    description = "Buys the items you pick on the Shop's Normal and Tactical Challenge tabs."
+    info = "Only the picks you set are bought. A sold-out pick is skipped, and nothing is bought if the total does not add up."
+    settings = (
+        Setting("Normal items", [], "Items to buy with credits on the Normal tab.", "Each pick is bought once a day while it is in stock.",
+                {"options_available": list(dict.fromkeys(item.option for item in NORMAL_ITEMS))}),
+        Setting("Tactical Challenge items", ["Lesser Energy Drink (30 AP) x1", "Normal Energy Drink (60 AP) x1"],
+                "Items to buy with Tactical Challenge coins.", "Each pick is bought once per restock while it is in stock.",
+                {"options_available": [item.option for item in TC_ITEMS]}),
+        Setting("Tactical Challenge refreshes", 0, "Restocks the Tactical Challenge tab this many times a day and buys the picks again.",
+                "Each refresh costs Tactical Challenge coins. The Normal tab is never refreshed, since it costs Pyroxenes.",
+                {"min": 0, "max": 3}),
+    )
+
+    def can_start_here(self, task) -> bool:
+        """Start on the Shop without going back to the lobby.
+
+        Args:
+            task: The running `DailyRunTask`.
+
+        Returns:
+            True when the Shop is already up.
+        """
+        return task.current_page({SHOP}) == SHOP
+
+    def run(self, task) -> Result:
+        """Buy the Normal picks, then the Tactical Challenge picks, refreshing that tab and buying again as the setting asks.
+
+        Args:
+            task: The running `DailyRunTask`.
+
+        Returns:
+            DONE when anything was bought. SKIPPED when nothing is picked, or every pick was sold out.
+
+        Raises:
+            RuntimeError: A purchase or refresh did not read right and was cancelled.
+        """
+        config = task.part_config()
+        normal, tc = config["Normal items"], config["Tactical Challenge items"]
+        if not normal and not tc:
+            return Result.SKIPPED
+        task.go(SHOP)
+        bought = False
+        if normal:
+            task.click_relative(*NORMAL_TAB)
+            settle(task)
+            bought = buy_tab(task, NORMAL_ITEMS, normal)
+        if tc:
+            task.scroll_list(*TAB_SCROLL)
+            task.click_relative(*TC_TAB)
+            settle(task)
+            bought = buy_tab(task, TC_ITEMS, tc) or bought
+            bought = self.refresh(task, tc, config["Tactical Challenge refreshes"]) or bought
+        return Result.DONE if bought else Result.SKIPPED
+
+    def refresh(self, task, picks: list[str], wanted: int) -> bool:
+        """Refresh the Tactical Challenge tab and buy the picks again, until today's refreshes reach the setting or coins run short.
+
+        Args:
+            task: The running `DailyRunTask`, on the Tactical Challenge tab.
+            picks: The "Tactical Challenge items" setting.
+            wanted: The "Tactical Challenge refreshes" setting.
+
+        Returns:
+            True when anything was bought after a refresh.
+
+        Raises:
+            RuntimeError: The refresh dialog's count, its cost or the coins did not read. The dialog was cancelled.
+        """
+        bought = False
+        while wanted:
+            task.click_through(REFRESH, SHOP, {SHOP_REFRESH})
+            left = REFRESHES.search(" ".join(task.read_texts(REFRESHES_BOX)))
+            cost, coins = number(task.read_texts(REFRESH_COST_BOX)), number(task.read_texts(COINS_BOX))
+            if not left or cost is None or coins is None:
+                task.click_through(REFRESH_CANCEL, SHOP_REFRESH, {SHOP})
+                raise RuntimeError(f"{self.name} refresh reads {left and left.group(0)} left, cost {cost} and coins {coins}, cancelled")
+            available, total = int(left.group(1)), int(left.group(2))
+            if not refreshes_to_use(available, total, wanted) or coins < cost:
+                if coins < cost:
+                    task.log_info(f"{self.name}: {coins} coins do not cover a {cost} refresh")
+                task.click_through(REFRESH_CANCEL, SHOP_REFRESH, {SHOP})
+                return bought
+            task.click_through(REFRESH_CONFIRM, SHOP_REFRESH, {SHOP})
+            bought = buy_tab(task, TC_ITEMS, picks) or bought
+            if not refreshes_to_use(available - 1, total, wanted):
+                return bought
+        return bought

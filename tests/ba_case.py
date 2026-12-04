@@ -137,14 +137,14 @@ class BATestCase(TaskTestCase):
         ok_test.ok.device_manager.capture_method.do_get_frame = serve
         self.task.next_frame()
 
-    def show_per_input(self, sent: list, *frames: str):
+    def show_per_input(self, sent: list, *frames: str | np.ndarray):
         """Show each next frame only once an input was sent, for a game that changes only on input. The last one repeats.
 
         Args:
             sent: The list from `record_inputs`, whose length picks the frame.
-            *frames: Frame names for `load_frame`, the first shown before any input.
+            *frames: Frame names for `load_frame`, or frames it already loaded. The first shows before any input.
         """
-        loaded = [load_frame(name) for name in frames]
+        loaded = [load_frame(frame) if isinstance(frame, str) else frame for frame in frames]
         ok_test.ok.device_manager.capture_method.do_get_frame = lambda: loaded[min(len(sent), len(loaded) - 1)]
         self.task.next_frame()
 
@@ -177,15 +177,16 @@ class BATestCase(TaskTestCase):
         self.task.next_frame()
 
     def record_inputs(self) -> list:
-        """Patch the task's click and key calls so they are recorded instead of sent.
+        """Patch the task's click, key and list-scroll calls so they are recorded instead of sent.
 
         Returns:
-            A list that fills with `(x, y)` for each click and the key name for each key press, in order.
+            A list that fills with `(x, y)` for each click, the key name for each key press and "scroll" for each list scroll, in order.
         """
         sent = []
         clicks = mock.patch.object(self.task, "click_relative", side_effect=lambda x, y, *_, **__: sent.append((x, y)))
         keys = mock.patch.object(self.task, "send_key", side_effect=lambda key, *_, **__: sent.append(key))
-        for patcher in (clicks, keys):
+        scrolls = mock.patch.object(self.task, "scroll_list", side_effect=lambda *_: sent.append("scroll"))
+        for patcher in (clicks, keys, scrolls):
             patcher.start()
             self.addCleanup(patcher.stop)
         return sent
