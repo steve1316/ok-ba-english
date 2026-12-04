@@ -33,6 +33,16 @@ TITLE = "title"
 CASH_SHOP = "cash_shop"
 SHOP_DAILY = "shop_daily"
 PURCHASE = "purchase"
+CAFE_1 = "cafe_1"
+CAFE_2 = "cafe_2"
+GUIDE = "guide"
+MOMOTALK = "momotalk"
+SORT = "sort"
+INVITE = "invite"
+EARNINGS_PANEL = "earnings"
+OVERFLOW = "mail_overflow"
+# The Cafe's "Move to Cafe No. N" button, top left. It names the other Cafe, so it tells the two apart.
+MOVE_BOX = (0.04, 0.11, 0.18, 0.17)
 
 PAGES = {probe.name: probe for probe in [
     Probe(LOBBY, feature="lobby_mail"),
@@ -42,6 +52,9 @@ PAGES = {probe.name: probe for probe in [
     # The Cash Shop's General > Daily tab, named by its one card. Before `CASH_SHOP`, whose title it shares.
     Probe(SHOP_DAILY, title=re.compile(r"^Free Daily Pack$"), box=(0.2, 0.48, 0.4, 0.54)),
     Probe(CASH_SHOP, title=re.compile(r"^Cash Shop$")),
+    # OCR reads the button as "Move to Cafe No.2", with no space.
+    Probe(CAFE_1, title=re.compile(r"Cafe No\.? ?2"), box=MOVE_BOX),
+    Probe(CAFE_2, title=re.compile(r"Cafe No\.? ?1"), box=MOVE_BOX),
 ]}
 # Where to click on the lobby to open each page, in frame fractions.
 ENTRY = {
@@ -74,9 +87,20 @@ LOADING = {probe.name: probe for probe in [
     Probe("unpacking", title=re.compile(r"Unpacking|Resetting"), box=(0.0, 0.93, 0.45, 1.0)),
 ]}
 # Dialogs a part waits for on purpose. Waits never clear one, and `go_lobby` reads the page under it, so the part that opens one closes it.
+# Listed topmost first. `dialog_over` takes a dialog to cover only those listed after it, so reordering changes what a wait accepts.
 DIALOGS = {probe.name: probe for probe in [
     # OCR splits this title unevenly, such as "Purchase P", "Product".
     Probe(PURCHASE, title=re.compile(r"^Purchase"), box=(0.38, 0.08, 0.62, 0.15)),
+    # An Earnings claim past AP's limit, sent to the mailbox instead. Titled "Notice" like the login web view, so it is known by its body
+    # in the quit popup's box, where OCR reads "as you have" and "ownershin". Above the invite dialogs, whose Confirm probe its button
+    # matches. Only Earnings waits for it.
+    Probe(OVERFLOW, title=re.compile(r"as you have|ownersh"), box=(0.4, 0.43, 0.6, 0.5)),
+    # The Cafe's invite flow, each over the one after it, so the topmost is named first. The invite confirm is known only by its button.
+    Probe(SORT, title=re.compile(r"^Sort$"), box=(0.32, 0.26, 0.42, 0.32)),
+    Probe(INVITE, title=re.compile(r"^Confirm"), box=(0.25, 0.6, 0.75, 0.88)),
+    Probe(MOMOTALK, title=re.compile(r"^MomoTalk$"), box=(0.32, 0.10, 0.48, 0.17)),
+    # The Cafe Earnings panel. Its title sits in the reward popup's box, so it costs no OCR of its own.
+    Probe(EARNINGS_PANEL, title=re.compile(r"Cafe Earnings"), box=(0.25, 0.15, 0.75, 0.30)),
 ]}
 # Popups that can show at any time, cleared on the way by every wait.
 POPUPS = {probe.name: probe for probe in [
@@ -88,4 +112,6 @@ POPUPS = {probe.name: probe for probe in [
     Probe(REWARD, title=re.compile(r"REWARD|ACQUIRED"), box=(0.25, 0.15, 0.75, 0.30)),
     # A claim that would push a capped item, such as AP, past its limit. The claim stays where it is.
     Probe(FULL, title=re.compile(r"Insufficient inventory"), box=(0.3, 0.53, 0.7, 0.63)),
+    # The visitor list each Cafe shows on the way in when its visitors changed.
+    Probe(GUIDE, title=re.compile(r"^Visiting Student List$"), box=(0.35, 0.32, 0.65, 0.39)),
 ]}

@@ -12,13 +12,13 @@ from typing import Any
 import cv2
 import numpy as np
 from ok import BaseTask
-from ok import Box
 
 from src.tasks.pages import BADGES
 from src.tasks.pages import DANGEROUS
 from src.tasks.pages import DIALOGS
 from src.tasks.pages import ENTRY
 from src.tasks.pages import FULL
+from src.tasks.pages import GUIDE
 from src.tasks.pages import HOME
 from src.tasks.pages import LOADING
 from src.tasks.pages import LOBBY
@@ -61,6 +61,8 @@ POPUP_ACTIONS = {
     REWARD: (0.5, 0.878),
     # Confirm. The notice closes and leaves the claim unclaimed.
     FULL: (0.5, 0.732),
+    # The Cafe visitor Guide's Confirm.
+    GUIDE: (0.5, 0.638),
 }
 # The one emulator display the templates and click points are measured on. `wm size` may report it either way round.
 ANDROID_SIZE = (1920, 1080)
@@ -113,19 +115,26 @@ class BaseBATask(BaseTask):
             self.texts_seen[box] = [text.name for text in self.ocr(*box, frame_processor=upscale)]
         return self.texts_seen[box]
 
-    def find_probe(self, probe: Probe) -> Box | None:
-        """Find a template probe's icon on the current frame, as the Steam client or the Android client draws it.
+    def find_probe(self, probe: Probe) -> tuple[float, float] | None:
+        """Find where a probe matches on the current frame: its icon as either client draws it, or its title text.
+
+        A title is read without the upscale `read_texts` gives a frame under `OCR_HEIGHT`, since ok-script does not scale the boxes back.
 
         Args:
-            probe: A `Probe` with a `feature`, from `pages.py`.
+            probe: A `Probe` from `pages.py`.
 
         Returns:
-            Where the icon matched, or None when neither template is on the frame.
+            The centre of the match in frame fractions, or None when the probe does not match.
         """
-        for feature in filter(None, (probe.feature, probe.android_feature)):
-            if box := self.find_one(feature):
-                return box
-        return None
+        if probe.feature:
+            matches = (self.find_one(feature) for feature in filter(None, (probe.feature, probe.android_feature)))
+        else:
+            matches = self.ocr(*probe.box, match=probe.title)
+        box = next(filter(None, matches), None)
+        if box is None:
+            return None
+        x, y = box.center()
+        return x / self.width, y / self.height
 
     def hsv_patch(self, x: float, y: float, half: int) -> np.ndarray:
         """Crop the square around a point of the current frame and convert it to HSV.
@@ -204,6 +213,25 @@ class BaseBATask(BaseTask):
                 return probe.name
         return None
 
+    def dialog_over(self, name: str, wanted: set[str]) -> str | None:
+        """Name a dialog over a page or dialog, since a title reads through a dialog's dim overlay.
+
+        Args:
+            name: What `current_page` named, from `PAGES` or `DIALOGS`. `DIALOGS` lists topmost first, so only those before it can cover it.
+            wanted: Names the caller accepts, which never count as covering, from `wait_any`'s `names`.
+
+        Returns:
+            The dialog on top, or None when nothing covers `name` or it is a popup, which nothing covers.
+        """
+        order = list(DIALOGS)
+        if name in DIALOGS:
+            above = order[:order.index(name)]
+        elif name in PAGES:
+            above = order
+        else:
+            return None
+        return self.current_page(set(above) - wanted)
+
     def dismiss_popup(self, seen: str | None = None) -> str | None:
         """Clear the known popup on the current frame.
 
@@ -217,11 +245,7 @@ class BaseBATask(BaseTask):
             seen = self.current_page(POPUPS)
         action = POPUP_ACTIONS.get(seen)
         if action == ICON:
-            box = self.find_probe((POPUPS | LOGIN)[seen])
-            if box is None:
-                return None
-            x, y = box.center()
-            action = (x / self.width, y / self.height)
+            action = self.find_probe((POPUPS | LOGIN)[seen])
         if action is None:
             return None
         if isinstance(action, str):
@@ -256,7 +280,7 @@ class BaseBATask(BaseTask):
             names: Page or popup names from `PAGES` and `POPUPS` that end the wait. Reaching the lobby sets `lobby_seen`.
             timeout: Seconds before giving up, loading screens not counted.
             on_miss: Called on each frame that shows neither a target, a popup nor a loading screen, such as a tap to skip an animation.
-            hold: Seconds a target must keep showing, with no popup over it, before it counts. None holds for `SETTLE`.
+            hold: Seconds a target must keep showing before it counts, and a dialog over it then starts the hold again. None holds for `SETTLE`.
 
         Returns:
             The name that showed.
@@ -281,11 +305,14 @@ class BaseBATask(BaseTask):
                 shown, shown_at = last, now
             if last in DANGEROUS:
                 raise DangerousPopup(f"stopped on {last}")
-            if last in targets:
-                if now - shown_at >= hold:
+            if last in targets and now - shown_at >= hold:
+                # Checked once the hold is up, not on every frame. A covered target starts its hold again once the dialog closes.
+                cover = self.dialog_over(last, targets)
+                if cover is None:
                     self.lobby_seen = self.lobby_seen or last == LOBBY
                     return last
-            else:
+                shown = last = cover
+            if last not in targets:
                 if last in LOADING:
                     deadline += now - checked
                 elif last in popups:
