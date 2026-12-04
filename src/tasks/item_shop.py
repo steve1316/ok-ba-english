@@ -188,13 +188,12 @@ def read_cards(task: Any) -> list[Card]:
         The cards, top row first.
     """
     height, width = task.frame.shape[:2]
-    texts = [(text.name, (text.x + text.width / 2) / width, (text.y + text.height / 2) / height) for text in task.read_boxes(GRID_BOX)]
+    texts = [(text.name, nearest_column((text.x + text.width / 2) / width), (text.y + text.height / 2) / height) for text in task.read_boxes(GRID_BOX)]
     cards = []
-    for label, x, purchase_y in texts:
+    for label, column, purchase_y in texts:
         if label != PURCHASE_LABEL or purchase_y - NAME_REACH < GRID_BOX[1]:
             continue
-        column = nearest_column(x)
-        here = sorted((y, name) for name, x, y in texts if nearest_column(x) == column)
+        here = sorted((y, name) for name, at, y in texts if at == column)
         name = " ".join(name for y, name in here if purchase_y - NAME_SPAN[0] <= y <= purchase_y - NAME_SPAN[1])
         amount = next((name for y, name in here if purchase_y - COUNT_SPAN[0] <= y <= purchase_y - COUNT_SPAN[1] and COUNT.match(name)), "")
         brightness = float(task.hsv_patch(COLUMNS[column] - BUTTON_SAMPLE_DX, purchase_y, 2)[..., 2].mean())
@@ -349,6 +348,42 @@ def buy_tab(task: Any, items: list[Item], picks: list[str]) -> bool:
     return True
 
 
+def refresh_tc(task: Any, picks: list[str], wanted: int) -> bool:
+    """Refresh the Tactical Challenge tab and buy the picks again, until today's refreshes reach the setting or coins run short.
+
+    Args:
+        task: The running `BaseBATask`, on the Tactical Challenge tab.
+        picks: The "Tactical Challenge items" setting.
+        wanted: The "Tactical Challenge refreshes" setting.
+
+    Returns:
+        True when anything was bought after a refresh.
+
+    Raises:
+        RuntimeError: The refresh dialog's count, its cost or the coins did not read. The dialog was cancelled.
+    """
+    bought = False
+    while wanted:
+        task.click_through(REFRESH, SHOP, {SHOP_REFRESH})
+        left = REFRESHES.search(" ".join(task.read_texts(REFRESHES_BOX)))
+        cost, coins = number(task.read_texts(REFRESH_COST_BOX)), number(task.read_texts(COINS_BOX))
+        if not left or cost is None or coins is None:
+            task.click_through(REFRESH_CANCEL, SHOP_REFRESH, {SHOP})
+            raise RuntimeError(f"Shop refresh reads {left and left.group(0)} left, cost {cost} and coins {coins}, cancelled")
+        available, total = int(left.group(1)), int(left.group(2))
+        if coins < cost:
+            task.log_info(f"Shop: {coins} coins do not cover a {cost} refresh")
+        if coins < cost or not refreshes_to_use(available, total, wanted):
+            task.click_through(REFRESH_CANCEL, SHOP_REFRESH, {SHOP})
+            break
+        task.click_through(REFRESH_CONFIRM, SHOP_REFRESH, {SHOP})
+        bought = buy_tab(task, TC_ITEMS, picks) or bought
+        # The refresh just used counts too, so the last one wanted ends here instead of opening the dialog only to cancel it.
+        if not refreshes_to_use(available - 1, total, wanted):
+            break
+    return bought
+
+
 class ShopPart(Part):
     """Buy the picked items on the Shop's Normal and Tactical Challenge tabs."""
 
@@ -404,39 +439,5 @@ class ShopPart(Part):
             task.click_relative(*TC_TAB)
             settle(task)
             bought = buy_tab(task, TC_ITEMS, tc) or bought
-            bought = self.refresh(task, tc, config["Tactical Challenge refreshes"]) or bought
+            bought = refresh_tc(task, tc, config["Tactical Challenge refreshes"]) or bought
         return Result.DONE if bought else Result.SKIPPED
-
-    def refresh(self, task, picks: list[str], wanted: int) -> bool:
-        """Refresh the Tactical Challenge tab and buy the picks again, until today's refreshes reach the setting or coins run short.
-
-        Args:
-            task: The running `DailyRunTask`, on the Tactical Challenge tab.
-            picks: The "Tactical Challenge items" setting.
-            wanted: The "Tactical Challenge refreshes" setting.
-
-        Returns:
-            True when anything was bought after a refresh.
-
-        Raises:
-            RuntimeError: The refresh dialog's count, its cost or the coins did not read. The dialog was cancelled.
-        """
-        bought = False
-        while wanted:
-            task.click_through(REFRESH, SHOP, {SHOP_REFRESH})
-            left = REFRESHES.search(" ".join(task.read_texts(REFRESHES_BOX)))
-            cost, coins = number(task.read_texts(REFRESH_COST_BOX)), number(task.read_texts(COINS_BOX))
-            if not left or cost is None or coins is None:
-                task.click_through(REFRESH_CANCEL, SHOP_REFRESH, {SHOP})
-                raise RuntimeError(f"{self.name} refresh reads {left and left.group(0)} left, cost {cost} and coins {coins}, cancelled")
-            available, total = int(left.group(1)), int(left.group(2))
-            if not refreshes_to_use(available, total, wanted) or coins < cost:
-                if coins < cost:
-                    task.log_info(f"{self.name}: {coins} coins do not cover a {cost} refresh")
-                task.click_through(REFRESH_CANCEL, SHOP_REFRESH, {SHOP})
-                return bought
-            task.click_through(REFRESH_CONFIRM, SHOP_REFRESH, {SHOP})
-            bought = buy_tab(task, TC_ITEMS, picks) or bought
-            if not refreshes_to_use(available - 1, total, wanted):
-                return bought
-        return bought

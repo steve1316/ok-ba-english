@@ -441,9 +441,9 @@ class BaseBATask(BaseTask):
         if self.is_adb():
             self.swipe_relative(*start, *end, duration=SWIPE_TIME, settle_time=0)
             return
-        hands = self.executor.interaction
         if foreign_full_screen(self.hwnd.hwnd):
             raise RuntimeError("another program's full-screen window is in front, so the list cannot be scrolled")
+        hands = self.executor.interaction
         points = [(round((start[0] + (end[0] - start[0]) * step / DRAG_STEPS) * self.width),
                    round((start[1] + (end[1] - start[1]) * step / DRAG_STEPS) * self.height)) for step in range(DRAG_STEPS + 1)]
 

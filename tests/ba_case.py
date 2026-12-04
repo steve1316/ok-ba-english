@@ -28,6 +28,8 @@ CAPTURES = Path(__file__).resolve().parent.parent / "captures"
 SHARED_FRAMES = "framework/pc"
 # Folder under `captures/` with the same shared screens on the Android client, in 1920x1080 frames.
 ANDROID_FRAMES = "framework/android"
+# The smallest window `supported_resolution` allows, where OCR reads an upscaled crop.
+SMALL = (1280, 720)
 # Where the Notice's X template matches on each client, in frame fractions. The Android X sits far from the Steam one.
 NOTICE_X = (0.876, 0.158)
 ANDROID_NOTICE_X = (0.966, 0.059)

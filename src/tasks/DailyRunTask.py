@@ -99,15 +99,13 @@ class DailyRunTask(BaseBATask):
         self.config_sections = [(entry, [part.name for part in group]) for entry, group in groupby(switched, key=lambda part: part.entry)]
         # Config key -> the fine print on its info icon, for `src.fixes.row_hints`.
         self.config_info = {RUN_ORDER: RUN_ORDER_INFO, **{part.name: part.info for part in switched}}
-        for part in self.parts:
-            if part.settings:
-                self.config_sections.append((part.name, [setting.key for setting in part.settings]))
-            for setting in part.settings:
-                self.default_config[setting.key] = setting.default
-                self.config_description[setting.key] = setting.description
-                self.config_info[setting.key] = setting.info
-                if setting.type:
-                    self.config_type[setting.key] = setting.type
+        self.config_sections += [(part.name, [setting.key for setting in part.settings]) for part in self.parts if part.settings]
+        for setting in (setting for part in self.parts for setting in part.settings):
+            self.default_config[setting.key] = setting.default
+            self.config_description[setting.key] = setting.description
+            self.config_info[setting.key] = setting.info
+            if setting.type:
+                self.config_type[setting.key] = setting.type
         # How each part ended on the last run, in run order, as (part name, result). A part listed twice appears twice.
         self.results: list[tuple[str, Result]] = []
 

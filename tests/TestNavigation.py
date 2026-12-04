@@ -92,7 +92,7 @@ class TestNavigation(BATestCase):
 
     def test_scroll_list_refuses_another_full_screen_window(self):
         # SetCursorPos fails over another full-screen game, and the drag would land in that game instead.
-        with mock.patch.object(self.task, "is_adb", return_value=False),                 mock.patch("src.tasks.BaseBATask.foreign_full_screen", return_value=True), self.assertRaises(RuntimeError):
+        with mock.patch.object(self.task, "is_adb", return_value=False), mock.patch("src.tasks.BaseBATask.foreign_full_screen", return_value=True), self.assertRaises(RuntimeError):
             self.task.scroll_list((0.72, 0.80), (0.72, 0.45))
 
 

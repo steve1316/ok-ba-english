@@ -5,6 +5,7 @@ The frames are git-ignored under `captures/shop/android/`, so a machine without 
 
 import unittest
 
+from tests.ba_case import SMALL
 from tests.ba_case import BATestCase
 from tests.ba_case import blank
 from tests.ba_case import load_frame
@@ -14,11 +15,11 @@ from src.tasks.item_shop import BUY_CONFIRM
 from src.tasks.item_shop import NORMAL_ITEMS
 from src.tasks.item_shop import REFRESH
 from src.tasks.item_shop import REFRESH_CONFIRM
-from src.tasks.item_shop import ShopPart
 from src.tasks.item_shop import TC_ITEMS
 from src.tasks.item_shop import TOTAL_COST_BOX
 from src.tasks.item_shop import buy_tab
 from src.tasks.item_shop import read_cards
+from src.tasks.item_shop import refresh_tc
 from src.tasks.item_shop import refreshes_to_use
 from src.tasks.item_shop import same
 from src.tasks.item_shop import slot_rows
@@ -26,8 +27,6 @@ from src.tasks.item_shop import tick_picks
 
 # Where the Shop frames are, under `captures/`.
 FRAMES = "shop/android"
-# The smallest window `supported_resolution` allows, where OCR reads an upscaled crop.
-SMALL = (1280, 720)
 # The Tactical Challenge picks a new player starts with.
 DEFAULT_TC = ["Lesser Energy Drink (30 AP) x1", "Normal Energy Drink (60 AP) x1"]
 
@@ -72,7 +71,7 @@ class TestShop(BATestCase):
         # The dialog reads 3/3 left. Confirming a second time, or opening the dialog again, would spend coins the setting did not allow.
         sent = self.record_inputs()
         self.show_per_input(sent, *frames("tc_sold_out", "tc_refresh_dialog", "tc_sold_out"))
-        self.assertFalse(ShopPart().refresh(self.task, DEFAULT_TC, 1))
+        self.assertFalse(refresh_tc(self.task, DEFAULT_TC, 1))
         self.assertEqual(sent, [REFRESH, REFRESH_CONFIRM])
 
     def test_default_picks_tick_both_drinks_and_buy_once(self):

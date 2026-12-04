@@ -7,6 +7,7 @@ and a probe that only holds at 2137x1202 breaks on a 1280x720 window or the emul
 import unittest
 
 from tests.ba_case import ANDROID_FRAMES
+from tests.ba_case import SMALL
 from tests.ba_case import BATestCase
 from tests.ba_case import load_frame
 from src.tasks.BaseBATask import BaseBATask
@@ -70,8 +71,6 @@ SCREENS = {
     "shop/android/normal_refresh_dialog": "shop_refresh",
     "shop/android/tc_reward": "reward",
 }
-# The smallest window `supported_resolution` allows.
-SMALL = (1280, 720)
 
 
 class TestPages(BATestCase):
