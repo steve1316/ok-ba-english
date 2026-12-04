@@ -2,26 +2,32 @@
   "images": [
     {
       "id": 1,
-      "file_name": "notice.png",
+      "file_name": "pc_notice.png",
       "width": 2137,
       "height": 1202
     },
     {
       "id": 2,
-      "file_name": "lobby.png",
+      "file_name": "android_notice.png",
+      "width": 1920,
+      "height": 1080
+    },
+    {
+      "id": 3,
+      "file_name": "pc_lobby.png",
       "width": 2137,
       "height": 1202
     },
     {
-      "id": 3,
-      "file_name": "lobby_idle.png",
+      "id": 4,
+      "file_name": "pc_lobby_idle.png",
       "width": 2137,
       "height": 1202
     }
   ],
   "annotations": [
     {
-      "id": 3,
+      "id": 1,
       "image_id": 1,
       "category_id": 1,
       "bbox": [
@@ -34,9 +40,22 @@
       "iscrowd": 0
     },
     {
-      "id": 4,
+      "id": 2,
       "image_id": 2,
       "category_id": 2,
+      "bbox": [
+        1837.0,
+        48.0,
+        34.0,
+        32.0
+      ],
+      "area": 1088.0,
+      "iscrowd": 0
+    },
+    {
+      "id": 3,
+      "image_id": 3,
+      "category_id": 3,
       "bbox": [
         1900.0,
         40.0,
@@ -47,9 +66,9 @@
       "iscrowd": 0
     },
     {
-      "id": 5,
-      "image_id": 3,
-      "category_id": 3,
+      "id": 4,
+      "image_id": 4,
+      "category_id": 4,
       "bbox": [
         2020.0,
         34.0,
@@ -68,11 +87,16 @@
     },
     {
       "id": 2,
-      "name": "lobby_mail",
+      "name": "notice_close_android",
       "supercategory": ""
     },
     {
       "id": 3,
+      "name": "lobby_mail",
+      "supercategory": ""
+    },
+    {
+      "id": 4,
       "name": "lobby_restore",
       "supercategory": ""
     }

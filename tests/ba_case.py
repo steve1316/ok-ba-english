@@ -26,6 +26,8 @@ from src.config import config
 CAPTURES = Path(__file__).resolve().parent.parent / "captures"
 # Folder under `captures/` that a bare frame name, such as `lobby`, is read from.
 SHARED_FRAMES = "framework/pc"
+# Folder under `captures/` with the same shared screens on the Android client, in 1920x1080 frames.
+ANDROID_FRAMES = "framework/android"
 # Seconds to wait for ok-script's background OCR load before the first test reads text.
 OCR_INIT_TIMEOUT = 60
 # Seconds `wait_any` holds a new page in tests. Zero, so a wait costs no time. The settle test puts the real hold back.
