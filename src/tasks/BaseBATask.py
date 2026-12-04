@@ -10,6 +10,7 @@ from collections.abc import Iterable
 from typing import Any
 
 import cv2
+import numpy as np
 from ok import BaseTask
 from ok import Box
 
@@ -29,6 +30,12 @@ RETRY_AFTER = 1.5
 # Seconds a page must show before a wait returns it, since the game drops input on a page still animating in. A new lobby
 # dropped clicks 0.4s and 0.66s in and took most from 0.7s on. At 1.0s, 26 of 27 Steam hops and 22 of 22 MuMu hops took the first click.
 SETTLE = 1.0
+# HSV saturation above which a button counts as lit. Claim All reads 208-255 when yellow and 3-11 when grey.
+LIT_SATURATION = 100
+# Half the side of the square a badge check reads, as a fraction of frame width. The dot is ~10 px across at 2137 wide.
+BADGE_RADIUS = 0.012
+# Share of that square that must be badge red. A dot fills ~3.9% of it and an icon with no dot 0%.
+BADGE_SHARE = 0.015
 # Popup action that clicks the popup's own template where it matched, for an icon the Android client draws elsewhere.
 ICON = "icon"
 # What clears each popup: a click point in frame fractions, a key name, or `ICON`.
@@ -105,6 +112,47 @@ class BaseBATask(BaseTask):
             if box := self.find_one(feature):
                 return box
         return None
+
+    def hsv_patch(self, x: float, y: float, half: int) -> np.ndarray:
+        """Crop the square around a point of the current frame and convert it to HSV.
+
+        Args:
+            x: Square centre as a fraction of frame width, from `button_lit` or `badge_shown`.
+            y: Square centre as a fraction of frame height.
+            half: Half the square's side in pixels, cut short at the frame's edges.
+
+        Returns:
+            The HSV pixels of the square.
+        """
+        height, width = self.frame.shape[:2]
+        cx, cy = int(x * width), int(y * height)
+        return cv2.cvtColor(self.frame[max(cy - half, 0):cy + half + 1, max(cx - half, 0):cx + half + 1], cv2.COLOR_BGR2HSV)
+
+    def button_lit(self, x: float, y: float) -> bool:
+        """Say whether the button at a point is lit (yellow) rather than grey, from its colour saturation.
+
+        Args:
+            x: A claim button's centre as a fraction of frame width.
+            y: The same centre as a fraction of frame height.
+
+        Returns:
+            True when the saturation around the point is above `LIT_SATURATION`.
+        """
+        return float(self.hsv_patch(x, y, 2)[..., 1].mean()) > LIT_SATURATION
+
+    def badge_shown(self, x: float, y: float) -> bool:
+        """Say whether the lobby shows its red badge dot at a point.
+
+        Args:
+            x: Dot centre as a fraction of frame width, from `BADGES`.
+            y: Dot centre as a fraction of frame height, from `BADGES`.
+
+        Returns:
+            True when at least `BADGE_SHARE` of the square around the point is badge red.
+        """
+        patch = self.hsv_patch(x, y, int(BADGE_RADIUS * self.frame.shape[1]))
+        red = cv2.inRange(patch, (0, 150, 150), (8, 255, 255)) | cv2.inRange(patch, (172, 150, 150), (180, 255, 255))
+        return np.count_nonzero(red) >= BADGE_SHARE * red.size
 
     def current_page(self, names: Iterable[str] | None = None) -> str | None:
         """Name the page or popup on the current frame.

@@ -40,6 +40,11 @@ ENTRY = {
     "tasks": (0.037, 0.340),
     "attendance": (0.174, 0.200),
 }
+# The red dot the lobby shows on a page's icon while that page has something to claim, by page name.
+BADGES = {
+    "mailbox": (0.932, 0.024),
+    "tasks": (0.058, 0.352),
+}
 # The house icon in every sub-page header. One click goes straight back to the lobby.
 HOME = (0.966, 0.033)
 
