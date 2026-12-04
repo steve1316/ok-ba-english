@@ -152,8 +152,32 @@ class BaseBATask(BaseTask):
         """
         return set(POPUPS) if self.lobby_seen else set(POPUPS) | set(LOGIN)
 
-    def read_texts(self, box: tuple[float, float, float, float]) -> list[str]:
+    def read_boxes(self, box: tuple[float, float, float, float]) -> list[Any]:
         """OCR one box of the current frame, upscaled first when the frame is under `OCR_HEIGHT`. A box already read on this frame is not read again.
+
+        Args:
+            box: `(x, y, to_x, to_y)` in frame fractions, from a `Probe` or a part's own reading box.
+
+        Returns:
+            ok-script's text boxes, top to bottom, placed in frame pixels.
+        """
+        if self.texts_frame is not self.frame:
+            self.texts_frame, self.texts_seen = self.frame, {}
+        if box not in self.texts_seen:
+            height, width = self.frame.shape[:2]
+            scale = OCR_HEIGHT / height
+            found = self.ocr(*box, frame_processor=upscaler(scale) if scale > 1 else None)
+            if scale > 1:
+                # ok-script places each text by the upscaled crop, so it is scaled back down around the crop's corner.
+                left, top = round(box[0] * width), round(box[1] * height)
+                for text in found:
+                    text.x, text.y = left + round((text.x - left) / scale), top + round((text.y - top) / scale)
+                    text.width, text.height = round(text.width / scale), round(text.height / scale)
+            self.texts_seen[box] = found
+        return self.texts_seen[box]
+
+    def read_texts(self, box: tuple[float, float, float, float]) -> list[str]:
+        """OCR one box of the current frame through `read_boxes`.
 
         Args:
             box: `(x, y, to_x, to_y)` in frame fractions, from a `Probe`.
@@ -161,12 +185,7 @@ class BaseBATask(BaseTask):
         Returns:
             Each text OCR found in the box, top to bottom.
         """
-        if self.texts_frame is not self.frame:
-            self.texts_frame, self.texts_seen = self.frame, {}
-        if box not in self.texts_seen:
-            scale = OCR_HEIGHT / self.frame.shape[0]
-            self.texts_seen[box] = [text.name for text in self.ocr(*box, frame_processor=upscaler(scale) if scale > 1 else None)]
-        return self.texts_seen[box]
+        return [text.name for text in self.read_boxes(box)]
 
     def find_probe(self, probe: Probe) -> tuple[float, float] | None:
         """Find where a probe matches on the current frame: its icon as either client draws it, or its title text.

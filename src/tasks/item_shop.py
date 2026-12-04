@@ -1,0 +1,207 @@
+"""Read the Shop's item grid: which card sits in which slot, and whether it can still be bought.
+
+The Normal and Tactical Challenge tabs sell fixed cards in fixed slots, kept here as tables. A card is matched to its slot by its
+printed name and count, never by position alone, so a reshuffled shop leaves a card unmatched instead of buying the wrong one.
+"""
+
+import re
+from typing import Any
+from typing import NamedTuple
+
+# The grid's reading box, in frame fractions. Its top edge is where a scrolled row's names start to be cut off.
+GRID_BOX = (0.49, 0.18, 0.95, 0.85)
+# Each grid column's centre, as a fraction of frame width.
+COLUMNS = (0.545, 0.662, 0.780, 0.898)
+# How far above a card's Purchase label its name lines sit, as fractions of frame height: from, to.
+NAME_SPAN = (0.30, 0.22)
+# How far above the Purchase label the first name line starts. A card whose names start above `GRID_BOX` is half hidden and is not read.
+NAME_REACH = 0.28
+# How far above the Purchase label the count badge ("x5") sits: from, to.
+COUNT_SPAN = (0.13, 0.07)
+# Purchase labels this close in height are one grid row.
+ROW_GAP = 0.03
+# The checkbox's offset from a card's column centre and Purchase label, in frame fractions.
+CHECKBOX_OFFSET = (-0.039, -0.204)
+# Where a card's button brightness is read: this far left of the column centre, beside the label's white letters.
+BUTTON_SAMPLE_DX = 0.045
+# Button brightness (HSV value) at or under which the card is sold out. Lit reads 238-255, sold out ~175.
+SOLD_OUT_BRIGHTNESS = 215
+# A count badge as OCR reads it, such as "x5", "x5000" or "x25K".
+COUNT = re.compile(r"^x[\d,.k]+$", re.IGNORECASE)
+# The text on every card's button.
+PURCHASE_LABEL = "Purchase"
+
+
+class Item(NamedTuple):
+    """One card the Shop sells, in its fixed slot."""
+
+    # The name as the card prints it.
+    name: str
+    # The count badge as the card prints it, such as "x5". Not `count`, which would hide the tuple method.
+    amount: str
+    # The price in the tab's currency: credits on Normal, coins on Tactical Challenge.
+    price: int
+    # The grid row, from 0 at the top.
+    row: int
+    # The grid column, from 0 on the left.
+    column: int
+
+    @property
+    def option(self) -> str:
+        """Name the item in the settings picker, with its count, since some items are sold at two counts.
+
+        Returns:
+            The name and count, such as "Lesser Enhancement Stone x5".
+        """
+        return f"{self.name} {self.amount}"
+
+
+class Card(NamedTuple):
+    """One card read off the current frame."""
+
+    # The grid column, an index into `COLUMNS`.
+    column: int
+    # The centre height of the card's Purchase label, as a fraction of frame height.
+    purchase_y: float
+    # The name lines OCR read, joined by spaces.
+    name: str
+    # The count badge OCR read, or "" when none was read.
+    amount: str
+    # True when the Purchase button is lit. False means sold out.
+    lit: bool
+
+
+def table(rows: list[list[tuple[str, str, int]]]) -> list[Item]:
+    """Turn a tab's rows of `(name, amount, price)` into items, numbering rows and columns from the top left.
+
+    Args:
+        rows: The tab's cards, row by row, as captured.
+
+    Returns:
+        The items in slot order.
+    """
+    return [Item(name, amount, price, row, column) for row, cards in enumerate(rows) for column, (name, amount, price) in enumerate(cards)]
+
+
+# The Normal tab, paid in credits.
+NORMAL_ITEMS = table([
+    [("Novice Activity Report", "x5", 12500), ("Normal Activity Report", "x5", 125000), ("Advanced Activity Report", "x3", 300000),
+     ("Superior Activity Report", "x1", 500000)],
+    [("Lesser Enhancement Stone", "x5", 10000), ("Normal Enhancement Stone", "x5", 40000), ("Advanced Enhancement Stone", "x3", 96000),
+     ("Superior Enhancement Stone", "x1", 128000)],
+    [("Lesser Enhancement Stone", "x10", 20000), ("Normal Enhancement Stone", "x10", 80000), ("Advanced Enhancement Stone", "x6", 192000),
+     ("Superior Enhancement Stone", "x2", 256000)],
+    [("Enhancement Stone Bundle A", "x1", 110000), ("Enhancement Stone Bundle B", "x1", 240000), ("Enhancement Stone Bundle C", "x1", 384000),
+     ("Enhancement Stone Bundle D", "x1", 496000)],
+    [("Mandrake Seed", "x1", 8000), ("Aether Dust", "x1", 8000), ("Broken Nimrud Lens", "x1", 25000), ("Damaged Rohonc Codex", "x1", 25000)],
+    [("Phaistos Disc Piece", "x1", 8000), ("Aether Dust", "x1", 8000), ("Mandrake Sprout", "x1", 25000), ("Aether Piece", "x1", 25000)],
+])
+# The Tactical Challenge tab, paid in coins.
+TC_ITEMS = table([
+    [("Lesser Energy Drink (30 AP)", "x1", 15), ("Normal Energy Drink (60 AP)", "x1", 30), ("Miyu's Eleph", "x5", 50), ("Miyako's Eleph", "x5", 50)],
+    [("Shizuko's Eleph", "x5", 50), ("Mashiro's Eleph", "x5", 50), ("Saya's Eleph", "x5", 50), ("Fuuka's Eleph", "x5", 50)],
+    [("Utaha's Eleph", "x5", 50), ("Novice Activity Report", "x10", 5), ("Normal Activity Report", "x5", 25), ("Advanced Activity Report", "x3", 60)],
+    [("Superior Activity Report", "x1", 100), ("Credits", "x5000", 4), ("Credits", "x25K", 20), ("Credits", "x75K", 60)],
+    [("Credits", "x125K", 100)],
+])
+
+
+def same(a: str, b: str) -> bool:
+    """Compare two printed names or counts the way OCR reads them, ignoring case, spaces and commas.
+
+    Args:
+        a: A name or count from OCR or an item table.
+        b: The other one.
+
+    Returns:
+        True when they match, such as "Drink(30 AP)" and "Drink (30 AP)".
+    """
+    def key(text: str) -> str:
+        """Drop what OCR reads unevenly.
+
+        Args:
+            text: The name or count.
+
+        Returns:
+            The text lowercased, without spaces or commas.
+        """
+        return text.lower().replace(" ", "").replace(",", "")
+
+    return key(a) == key(b)
+
+
+def nearest_column(x: float) -> int:
+    """Name the grid column a point falls in.
+
+    Args:
+        x: A text's centre, as a fraction of frame width.
+
+    Returns:
+        The index into `COLUMNS` of the nearest column centre.
+    """
+    return min(range(len(COLUMNS)), key=lambda column: abs(COLUMNS[column] - x))
+
+
+def read_cards(task: Any) -> list[Card]:
+    """Read every card on the grid whose name is in full view, with one OCR of `GRID_BOX`.
+
+    Args:
+        task: The running `BaseBATask`, on the Shop.
+
+    Returns:
+        The cards, top row first.
+    """
+    height, width = task.frame.shape[:2]
+    texts = [(text.name, (text.x + text.width / 2) / width, (text.y + text.height / 2) / height) for text in task.read_boxes(GRID_BOX)]
+    cards = []
+    for label, x, purchase_y in texts:
+        if label != PURCHASE_LABEL or purchase_y - NAME_REACH < GRID_BOX[1]:
+            continue
+        column = nearest_column(x)
+        here = sorted((y, name) for name, x, y in texts if nearest_column(x) == column)
+        name = " ".join(name for y, name in here if purchase_y - NAME_SPAN[0] <= y <= purchase_y - NAME_SPAN[1])
+        amount = next((name for y, name in here if purchase_y - COUNT_SPAN[0] <= y <= purchase_y - COUNT_SPAN[1] and COUNT.match(name)), "")
+        brightness = float(task.hsv_patch(COLUMNS[column] - BUTTON_SAMPLE_DX, purchase_y, 2)[..., 2].mean())
+        cards.append(Card(column, purchase_y, name, amount, brightness > SOLD_OUT_BRIGHTNESS))
+    return sorted(cards, key=lambda card: (card.purchase_y, card.column))
+
+
+def slot_rows(cards: list[Card], items: list[Item]) -> dict[float, int]:
+    """Name each grid row on screen by the table row whose items match the most of its cards, by column, name and count.
+
+    Args:
+        cards: The cards from `read_cards`.
+        items: The tab's table, `NORMAL_ITEMS` or `TC_ITEMS`.
+
+    Returns:
+        The table row for each card's `purchase_y`. A grid row that matches no table row, or two equally, is left out.
+    """
+    groups: list[list[Card]] = []
+    for card in cards:
+        if groups and card.purchase_y - groups[-1][0].purchase_y <= ROW_GAP:
+            groups[-1].append(card)
+        else:
+            groups.append([card])
+    rows = {}
+    for group in groups:
+        scores = {}
+        for item in items:
+            hits = sum(card.column == item.column and same(card.name, item.name) and same(card.amount, item.amount) for card in group)
+            scores[item.row] = scores.get(item.row, 0) + hits
+        best = max(scores.values())
+        winners = [row for row, score in scores.items() if score == best]
+        if best and len(winners) == 1:
+            rows.update({card.purchase_y: winners[0] for card in group})
+    return rows
+
+
+def checkbox(card: Card) -> tuple[float, float]:
+    """Find a card's checkbox, top left of its picture.
+
+    Args:
+        card: A card from `read_cards`.
+
+    Returns:
+        The checkbox centre in frame fractions.
+    """
+    return COLUMNS[card.column] + CHECKBOX_OFFSET[0], card.purchase_y + CHECKBOX_OFFSET[1]

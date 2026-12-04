@@ -61,6 +61,14 @@ SCREENS = {
     "lesson/04_location_info_hangar": "location_info",
     "lesson/06_relationship_rank_up": "rank_up",
     "lesson/07_lesson_report": "lesson_report",
+    # The Shop. Its purchase and refresh dialogs open over the grid, and the reward list over both.
+    "shop/android/normal_top": "shop",
+    "shop/android/tc_top": "shop",
+    "shop/android/tc_two_ticked": "shop",
+    "shop/android/tc_purchase_dialog": "shop_buy",
+    "shop/android/tc_refresh_dialog": "shop_refresh",
+    "shop/android/normal_refresh_dialog": "shop_refresh",
+    "shop/android/tc_reward": "reward",
 }
 # The smallest window `supported_resolution` allows.
 SMALL = (1280, 720)
