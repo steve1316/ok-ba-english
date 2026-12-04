@@ -115,6 +115,13 @@ class RunBounty(SinglePartTask):
     icon_name = "target"
 
 
+class RunScrimmage(SinglePartTask):
+    """Run Scrimmage alone."""
+
+    part = PARTS_BY_NAME["Scrimmage"]
+    icon_name = "swords"
+
+
 class RunTasks(SinglePartTask):
     """Run Tasks alone."""
 

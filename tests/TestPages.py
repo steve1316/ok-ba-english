@@ -81,6 +81,14 @@ SCREENS = {
     "bounty/android/06_sweep_notice": "sweep_notice",
     "bounty/android/07_after_confirm_6": "sweep_done",
     "bounty/android/10_summary_clean": "sweep_done",
+    "scrimmage/android/00_academy_select": "scrimmage_select",
+    "scrimmage/android/01_gehenna_list": "stage_list",
+    "scrimmage/android/02_millennium_list": "stage_list",
+    "scrimmage/android/03_trinity_list": "stage_list",
+    "scrimmage/android/04_mission_info": "mission_info",
+    "scrimmage/android/05_max": "mission_info",
+    "scrimmage/android/07_after_cancel": "mission_info",
+    "scrimmage/android/06_sweep_notice": "sweep_notice",
 }
 
 

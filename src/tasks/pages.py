@@ -52,6 +52,7 @@ SHOP_BUY = "shop_buy"
 SHOP_REFRESH = "shop_refresh"
 CAMPAIGN = "campaign"
 BOUNTY_SELECT = "bounty_select"
+SCRIMMAGE_SELECT = "scrimmage_select"
 STAGE_LIST = "stage_list"
 MISSION_INFO = "mission_info"
 SWEEP_NOTICE = "sweep_notice"
@@ -77,6 +78,7 @@ PAGES = {probe.name: probe for probe in [
     Probe(CAMPAIGN, title=re.compile(r"^Campaign$")),
     # Bounty's two screens both title the header "Bounty", so each is known by its own heading. Not Lessons' "Select Location".
     Probe(BOUNTY_SELECT, title=re.compile(r"^Location Select$"), box=(0.50, 0.11, 0.70, 0.19)),
+    Probe(SCRIMMAGE_SELECT, title=re.compile(r"^Academy Select$"), box=(0.50, 0.11, 0.70, 0.19)),
     Probe(STAGE_LIST, title=re.compile(r"^Stage List$"), box=(0.66, 0.12, 0.80, 0.19)),
 ]}
 # Where to click on the lobby to open each page, in frame fractions.
