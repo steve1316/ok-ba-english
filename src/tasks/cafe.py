@@ -462,7 +462,7 @@ class CafeHeadpatPart(CafePart):
     def pat_view(self, task) -> int:
         """Tap each mark in view and clear of the buttons until none is left.
 
-        A mark gets a second tap if the first did not clear it, since that tap may only have brought the hidden buttons back. After that it is left alone.
+        A mark gets a second tap if the first did not clear it, since that tap may only have brought the hidden buttons back.
 
         Args:
             task: The running `DailyRunTask`, showing a Cafe.
