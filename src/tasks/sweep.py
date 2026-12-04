@@ -18,8 +18,15 @@ from src.tasks.pages import SWEEP_NOTICE
 # "Tickets Owned N/6", top left of Bounty's Location Select and Scrimmage's Academy Select. N can pass the daily cap.
 TICKETS_BOX = (0.04, 0.12, 0.24, 0.17)
 TICKETS = re.compile(r"(\d+)\s*/\s*\d+")
-# The Stage List's Enter buttons, all at x 0.873. The list opens scrolled to the latest 3-starred stage, the bottom-most one shown.
+# The Stage List's Enter buttons, all at x 0.873.
 ENTER_BOX = (0.80, 0.18, 0.95, 0.95)
+# A Stage List row's three stars: their x, and how far below the row's Enter centre they sit, the same on Bounty and Scrimmage lists.
+ROW_STARS = (0.550, 0.563, 0.576)
+ROW_STARS_BELOW = 0.027
+# Half a row star patch's side, as a fraction of frame width.
+ROW_STAR_HALF = 0.006
+# Share of a row star patch that must be yellow. An earned star reads 0.43-0.56 at 1920x1080 and 1280x720.
+ROW_STAR_SHARE = 0.20
 # Mission Info's three objective stars, yellow once earned.
 STARS = ((0.128, 0.508), (0.128, 0.556), (0.128, 0.602))
 # Half a star patch's side, as a fraction of frame width.
@@ -64,16 +71,18 @@ def tickets_owned(task: Any) -> int | None:
 
 
 def latest_enter(task: Any) -> tuple[float, float] | None:
-    """Find the Enter button of the latest stage on the Stage List.
+    """Find the Enter button of the latest 3-starred stage on the Stage List, the lowest row whose own stars are all yellow.
 
     Args:
         task: The running `BaseBATask`, on a Stage List.
 
     Returns:
-        The bottom-most Enter's centre in frame fractions, or None when no Enter reads.
+        That Enter's centre in frame fractions, or None when no row shows 3 stars.
     """
-    enters = [box for box in task.read_boxes(ENTER_BOX) if box.name == "Enter"]
-    return task.box_centre(max(enters, key=lambda box: box.y)) if enters else None
+    half = int(ROW_STAR_HALF * task.frame.shape[1])
+    centres = [task.box_centre(box) for box in task.read_boxes(ENTER_BOX) if box.name == "Enter"]
+    starred = [(x, y) for x, y in centres if all(task.colour_share(star, y + ROW_STARS_BELOW, half, STAR_YELLOW) >= ROW_STAR_SHARE for star in ROW_STARS)]
+    return max(starred, key=lambda centre: centre[1]) if starred else None
 
 
 def stars_earned(task: Any) -> int:
@@ -137,6 +146,21 @@ def max_count(task: Any) -> int | None:
     return count
 
 
+def notice_matches(text: str, count: int, ticket: str) -> bool:
+    """Say whether the sweep Notice spends `ticket` for exactly `count` sweeps, with the count before or after the ticket's name.
+
+    Args:
+        text: The Notice body as read, such as "Use 15 Bounty Ticket to Sweep 15 time(s)?".
+        count: The sweep count Max set, from `max_count`.
+        ticket: What the sweep should spend, from the caller.
+
+    Returns:
+        True when the ticket and the sweep count both name `count` as a whole number.
+    """
+    ticket = re.escape(ticket)
+    return bool(re.search(rf"(?<!\d){count} {ticket}\b|{ticket} {count}(?!\d)", text) and re.search(rf"Sweep {count}(?!\d)", text))
+
+
 def close_info(task: Any):
     """Close Mission Info back to the Stage List.
 
@@ -168,7 +192,7 @@ def sweep(task: Any, ticket: str) -> int:
         return 0
     task.click_through(START_SWEEP, MISSION_INFO, {SWEEP_NOTICE})
     text = " ".join(task.read_texts(NOTICE_BODY_BOX))
-    if f"{count} {ticket}" not in text or f"Sweep {count}" not in text:
+    if not notice_matches(text, count, ticket):
         task.click_through(NOTICE_CANCEL, SWEEP_NOTICE, {MISSION_INFO})
         close_info(task)
         raise RuntimeError(f"sweep notice read {text!r}")

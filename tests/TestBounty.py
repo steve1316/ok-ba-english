@@ -1,4 +1,4 @@
-"""Checks the Bounty part and the sweep helper on saved Android frames: tickets and the latest stage are read, and a sweep clicks in order.
+"""Checks the Bounty part and the sweep helper on saved Android frames: tickets and the latest 3-starred stage are read, and a sweep clicks in order.
 
 The frames are git-ignored under `captures/bounty/android/` and the Scrimmage and Commissions folders, so a machine without them skips these tests.
 """
@@ -35,6 +35,8 @@ FRAMES = "bounty/android"
 STAR_BOX = (0.115, 0.49, 0.145, 0.62)
 # Where OCR reads "Skip" on the captured Sweep Complete frames.
 SKIP = (0.498, 0.708)
+# Trinity's Stage List: each row's three stars, top row first. Blanked, a row reads short of 3 stars.
+TRINITY_ROW_STARS = [(0.540, y - 0.018, 0.586, y + 0.018) for y in (0.284, 0.422, 0.560, 0.698)]
 
 
 class TestBounty(BATestCase):
@@ -93,6 +95,26 @@ class TestBounty(BATestCase):
                     self.assertAlmostEqual(x, 0.873, places=2)
                     self.assertAlmostEqual(got, y, places=2)
 
+    def test_latest_enter_skips_a_row_short_of_three_stars(self):
+        # A player whose newest stage is not 3-starred must get the one above it, and a list with none 3-starred gets nothing.
+        for case, blanked, want in [("newest", TRINITY_ROW_STARS[3:], 0.533), ("none", TRINITY_ROW_STARS, None)]:
+            for size in (None, SMALL):
+                with self.subTest(case=case, size=size):
+                    self.show(blank("scrimmage/android/03_trinity_list", *blanked, size=size))
+                    got = latest_enter(self.task)
+                    if want is None:
+                        self.assertIsNone(got)
+                    else:
+                        self.assertAlmostEqual(got[1], want, places=2)
+
+    def test_a_scrimmage_sweep_confirms_its_notice(self):
+        # Scrimmage's Notice names the count after the ticket: "Use Scrimmage Ticket 15, AP 0 to Sweep 15 time(s)?".
+        sent = self.record_inputs()
+        self.show_per_input(sent, *frames("scrimmage/android", "04_mission_info", "05_max", "06_sweep_notice"),
+                            *frames(FRAMES, "07_after_confirm_6", "08_skip_shown", "11_back_to_info", "12_stage_list_after"))
+        self.assertEqual(sweep(self.task, "Scrimmage Ticket"), 15)
+        self.assert_clicks(sent, [MAX, START_SWEEP, NOTICE_CONFIRM, SKIP, SUMMARY_CONFIRM, CLOSE_X])
+
     def test_a_full_sweep_clicks_in_order(self):
         # The tooltip case: the summary's first Confirm only closes an item tooltip, so a second one must follow.
         for case, after_skip, confirms in [("clean", ["08_skip_shown"], 1), ("tooltip", ["09_summary_tooltip", "10_summary_clean"], 2)]:
@@ -127,9 +149,10 @@ class TestBounty(BATestCase):
         self.assertEqual(sent, [CLOSE_X])
 
     def test_a_notice_that_does_not_match_is_cancelled(self):
-        # A Notice that spends something else, or another count, must not be confirmed.
+        # A Notice that spends something else, or another count, must not be confirmed. "digits" holds the count inside bigger numbers.
         read = self.task.read_texts
-        for case, body in [("ticket", "Use 15 Pyroxene to Sweep 15"), ("count", "Use 5 Bounty Ticket to Sweep 5")]:
+        for case, body in [("ticket", "Use 15 Pyroxene to Sweep 15"), ("count", "Use 5 Bounty Ticket to Sweep 5"),
+                           ("digits", "Use 115 Bounty Ticket to Sweep 150")]:
             with self.subTest(case=case):
                 sent = self.record_inputs()
                 self.show_per_input(sent, *frames(FRAMES, "04_mission_info", "05_max", "06_sweep_notice", "05_max", "12_stage_list_after"))
