@@ -18,6 +18,7 @@ from src.tasks.pages import DANGEROUS
 from src.tasks.pages import ENTRY
 from src.tasks.pages import FULL
 from src.tasks.pages import HOME
+from src.tasks.pages import LOADING
 from src.tasks.pages import LOBBY
 from src.tasks.pages import LOGIN
 from src.tasks.pages import PAGES
@@ -38,6 +39,8 @@ LIT_SATURATION = 100
 BADGE_RADIUS = 0.012
 # Share of that square that must be badge red. A dot fills ~3.9% of it and an icon with no dot 0%.
 BADGE_SHARE = 0.015
+# Seconds a wait may last in all, loading screens included, before it gives up on a game that never finishes loading.
+LOADING_CAP = 300
 # Popup action that clicks the popup's own template where it matched, for an icon the Android client draws elsewhere.
 ICON = "icon"
 # What clears each popup: a click point in frame fractions, a key name, or `ICON`.
@@ -172,7 +175,7 @@ class BaseBATask(BaseTask):
             The first name whose probe matches, or None when no probe does.
         """
         wanted = None if names is None else set(names)
-        for probe in [*DANGEROUS.values(), *LOGIN.values(), *POPUPS.values(), *PAGES.values()]:
+        for probe in [*DANGEROUS.values(), *LOGIN.values(), *POPUPS.values(), *LOADING.values(), *PAGES.values()]:
             if wanted is not None and probe.name not in wanted:
                 continue
             if probe.feature:
@@ -228,45 +231,50 @@ class BaseBATask(BaseTask):
         """Wait for one of `names` to show and hold for `SETTLE`, checking every frame, and clear known popups on the way.
 
         A popup that is still up after its click is left alone for `RETRY_AFTER`, so a fading popup is not clicked again. A popup named in
-        `names` is returned, not cleared, so the caller's next wait clears it.
+        `names` is returned, not cleared, so the caller's next wait clears it. Time on a `LOADING` screen does not count toward `timeout`.
 
         Args:
             names: Page or popup names from `PAGES` and `POPUPS` that end the wait. Reaching the lobby sets `lobby_seen`.
-            timeout: Seconds before giving up.
-            on_miss: Called on each frame that shows neither a target nor a popup, such as a tap to skip an animation.
+            timeout: Seconds before giving up, loading screens not counted.
+            on_miss: Called on each frame that shows neither a target, a popup nor a loading screen, such as a tap to skip an animation.
 
         Returns:
             The name that showed.
 
         Raises:
-            TimeoutError: None of `names` showed within `timeout`.
+            TimeoutError: None of `names` showed within `timeout`, or the wait passed `LOADING_CAP`.
             DangerousPopup: A popup from `DANGEROUS` showed. Nothing is clicked.
         """
         targets = set(names)
-        deadline = time.time() + timeout
+        start = checked = time.time()
+        deadline = start + timeout
         handled = None
         handled_at = 0.0
         # What the last probe named, and when that began showing on an unbroken run of frames.
         shown, shown_at = None, 0.0
         while True:
             popups = self.popups()
-            last = self.current_page(targets | popups | set(DANGEROUS))
+            last = self.current_page(targets | popups | set(DANGEROUS) | set(LOADING))
+            now = time.time()
             if last != shown:
-                shown, shown_at = last, time.time()
+                shown, shown_at = last, now
             if last in DANGEROUS:
                 raise DangerousPopup(f"stopped on {last}")
             if last in targets:
-                if time.time() - shown_at >= SETTLE:
+                if now - shown_at >= SETTLE:
                     self.lobby_seen = self.lobby_seen or last == LOBBY
                     return last
             else:
-                if last in popups:
-                    if last != handled or time.time() - handled_at > RETRY_AFTER:
-                        handled, handled_at = self.dismiss_popup(last), time.time()
+                if last in LOADING:
+                    deadline += now - checked
+                elif last in popups:
+                    if last != handled or now - handled_at > RETRY_AFTER:
+                        handled, handled_at = self.dismiss_popup(last), now
                 elif on_miss:
                     on_miss()
-                if time.time() > deadline:
-                    raise TimeoutError(f"waited {timeout}s for {sorted(targets)}, last saw {last}")
+                if now > deadline or now - start > LOADING_CAP:
+                    raise TimeoutError(f"waited {now - start:.0f}s for {sorted(targets)}, last saw {last}")
+            checked = now
             self.next_frame()
 
     def click_through(self, point: tuple[float, float], source: str, targets: Iterable[str], timeout: float = 10) -> str:

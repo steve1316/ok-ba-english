@@ -5,9 +5,13 @@ Clicks and keys are recorded instead of sent, so each test also pins exactly wha
 """
 
 import unittest
+from unittest import mock
 
 from tests.ba_case import BATestCase
 from src.tasks.BaseBATask import BaseBATask
+
+# A live capture of a game start.
+START = "core_loop/start/"
 
 
 class TestWait(BATestCase):
@@ -43,6 +47,15 @@ class TestWait(BATestCase):
         with self.assertRaisesRegex(TimeoutError, "lobby"):
             self.task.wait_any({"lobby"}, timeout=0.5)
         self.assertEqual(sent, [])
+
+    def test_loading_does_not_count_toward_the_timeout(self):
+        self.show_timed((START + "03_loading", 1.5), ("lobby", 1))
+        self.assertEqual(self.task.wait_any({"lobby"}, timeout=0.5), "lobby")
+
+    def test_loading_past_the_cap_raises(self):
+        self.show(START + "03_loading")
+        with mock.patch("src.tasks.BaseBATask.LOADING_CAP", 1), self.assertRaisesRegex(TimeoutError, "lobby"):
+            self.task.wait_any({"lobby"}, timeout=0.5)
 
 
 if __name__ == "__main__":

@@ -56,6 +56,12 @@ DANGEROUS: dict[str, Probe] = {}
 LOGIN = {probe.name: probe for probe in [
     Probe("notice", feature="notice_close", android_feature="notice_close_android"),
 ]}
+# Screens the game is busy on. Checked before `PAGES`, since "Now Loading" also shows over a lobby that is not ready yet.
+LOADING = {probe.name: probe for probe in [
+    Probe("loading", title=re.compile(r"Loading"), box=(0.68, 0.87, 0.93, 0.98)),
+    # Before the title screen, and for minutes after a patch.
+    Probe("unpacking", title=re.compile(r"Unpacking|Resetting"), box=(0.0, 0.93, 0.45, 1.0)),
+]}
 # Popups that can show at any time, cleared on the way by every wait.
 POPUPS = {probe.name: probe for probe in [
     Probe("quit", title=re.compile(r"^Quit\?$"), box=(0.4, 0.43, 0.6, 0.5)),
