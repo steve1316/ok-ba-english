@@ -53,6 +53,14 @@ SCREENS = {
     "cafe/invite/01_list_pinned": "momotalk",
     "cafe/invite/03_list_rank_lowest_first": "momotalk",
     "cafe/invite/02_sort_panel": "sort",
+    # Lessons. The panels are dialogs over the location map, and the rank-up card is a popup over the report.
+    "lesson/01_lesson_locations": "lesson",
+    "lesson/02_schale_office": "select_location",
+    "lesson/03_all_locations": "all_locations",
+    "lesson/11_residence_all_locations": "all_locations",
+    "lesson/04_location_info_hangar": "location_info",
+    "lesson/06_relationship_rank_up": "rank_up",
+    "lesson/07_lesson_report": "lesson_report",
 }
 # The smallest window `supported_resolution` allows.
 SMALL = (1280, 720)
