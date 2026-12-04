@@ -1,8 +1,9 @@
-"""Check that the app config points at real code: every registered task imports, every bridge command exists, and the bridge
-connects on the bot's thread.
+"""Check that the app config points at real code and never launches the game: tasks import, bridge commands exist, the bridge
+connects on the bot's thread, and launch is off.
 
 Each breaks silently otherwise - a bad task path only fails when the GUI loads it, a bridge command missing from `remote.py`
-only when the MCP tool is called, and a connect off the bot's thread leaves BitBlt capture returning nothing.
+only when the MCP tool is called, a connect off the bot's thread leaves BitBlt capture returning nothing, and ok-script
+launches the game on Start unless `start_exe` is off.
 """
 
 import importlib
@@ -58,6 +59,22 @@ class TestConfig(unittest.TestCase):
             remote.connect()
         bot.shutdown()
         self.assertEqual(threads, [bot_thread])
+
+    def test_start_never_launches_the_game(self):
+        """ok-script's Start launches the game unless `start_exe` is off. Players start the game themselves."""
+        self.assertIs(config["windows"].get("start_exe", True), False)
+
+    def test_bridge_connect_refuses_a_game_that_is_not_running(self):
+        """With `start_exe` off, the bridge's connect raises for a game that is not up, instead of asking ok-script to launch it."""
+        start = mock.Mock(return_value=True)
+        og = SimpleNamespace(
+            device_manager=SimpleNamespace(do_refresh=mock.Mock(), get_preferred_device=lambda: {"device": "windows", "connected": False}),
+            app=SimpleNamespace(start_controller=SimpleNamespace(start_device=start, start_exe=False)),
+        )
+        with mock.patch.object(remote, "og", og), mock.patch.object(remote, "_executor", return_value=SimpleNamespace(connected=lambda: False)):
+            with self.assertRaises(RuntimeError):
+                remote._ensure_device()
+        start.assert_not_called()
 
 
 if __name__ == "__main__":
