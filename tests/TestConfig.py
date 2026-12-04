@@ -21,6 +21,8 @@ from ok import BaseTask
 
 from src.bridge import remote
 from src.config import config
+from src.fixes import sections
+from src.fixes.framework import import_ui
 
 
 class TestConfig(unittest.TestCase):
@@ -75,6 +77,16 @@ class TestConfig(unittest.TestCase):
             with self.assertRaises(RuntimeError):
                 remote._ensure_device()
         start.assert_not_called()
+
+
+    def test_ui_patches_find_their_ok_script_targets(self):
+        """Each settings UI patch still finds what it patches in the installed ok-script, since a moved name silently turns it off."""
+        for module in (sections,):
+            for ui_module, name in module.TARGETS:
+                with self.subTest(f"{module.__name__}: {ui_module}.{name}"):
+                    self.assertIsNotNone(import_ui(ui_module, name))
+        # Name-mangled, so `import_ui` cannot name it.
+        self.assertTrue(hasattr(import_ui("tasks.config_form", "ConfigContentMixin"), sections.APPLY_VISIBILITY))
 
 
 if __name__ == "__main__":
