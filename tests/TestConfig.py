@@ -21,6 +21,8 @@ from ok import BaseTask
 
 from src.bridge import remote
 from src.config import config
+from src.fixes import forms
+from src.fixes import order_list
 from src.fixes import sections
 from src.fixes.framework import import_ui
 
@@ -81,12 +83,10 @@ class TestConfig(unittest.TestCase):
 
     def test_ui_patches_find_their_ok_script_targets(self):
         """Each settings UI patch still finds what it patches in the installed ok-script, since a moved name silently turns it off."""
-        for module in (sections,):
-            for ui_module, name in module.TARGETS:
-                with self.subTest(f"{module.__name__}: {ui_module}.{name}"):
-                    self.assertIsNotNone(import_ui(ui_module, name))
-        # Name-mangled, so `import_ui` cannot name it.
-        self.assertTrue(hasattr(import_ui("tasks.config_form", "ConfigContentMixin"), sections.APPLY_VISIBILITY))
+        for module in (sections, forms, order_list):
+            for ui_module, name, attribute in module.TARGETS:
+                with self.subTest(f"{module.__name__}: {ui_module}.{name}.{attribute}"):
+                    self.assertTrue(hasattr(import_ui(ui_module, name), attribute))
 
 
 if __name__ == "__main__":

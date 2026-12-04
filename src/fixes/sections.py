@@ -21,10 +21,10 @@ from src.fixes.framework import import_ui
 
 logger = Logger.get_logger(__name__)
 
-# The ok-script names patched here, as `(module under ok.ui.qt, name)`.
-TARGETS = [("tasks.config_form", "ConfigForm"), ("tasks.config_form", "ConfigContentMixin")]
 # The mixin's private re-layout, name-mangled. Reset Config and any sub-config switch run it.
 APPLY_VISIBILITY = "_ConfigContentMixin__apply_sub_config_visibility"
+# What is patched here, as `(module under ok.ui.qt, class, attribute)`.
+TARGETS = [("tasks.config_form", "ConfigForm", "add_buttons"), ("tasks.config_form", "ConfigContentMixin", APPLY_VISIBILITY)]
 # Shown in green after a header's title while some of its rows differ from their defaults. `{}` is how many.
 CHANGED = "{} changed"
 # Where a card keeps its built sections, as a list of `Section`.
@@ -184,8 +184,8 @@ def apply():
     global _applied
     if _applied:
         return
-    form = import_ui(*TARGETS[0])
-    mixin = import_ui(*TARGETS[1])
+    form = import_ui("tasks.config_form", "ConfigForm")
+    mixin = import_ui("tasks.config_form", "ConfigContentMixin")
     # Private and name-mangled, so looked up rather than referenced: a rename skips the patch instead of raising.
     original_apply_visibility = getattr(mixin, APPLY_VISIBILITY, None)
     if form is None or original_apply_visibility is None:
