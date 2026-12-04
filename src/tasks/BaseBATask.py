@@ -99,6 +99,18 @@ def upscaler(scale: float) -> Callable[[np.ndarray], np.ndarray]:
     return lambda image: cv2.resize(image, None, fx=scale, fy=scale, interpolation=cv2.INTER_CUBIC)
 
 
+def number(texts: list[str]) -> int | None:
+    """Read the first whole number among OCR texts, such as "2,356".
+
+    Args:
+        texts: What `read_texts` read in one box.
+
+    Returns:
+        The number, or None when no text is one.
+    """
+    return next((int(text.replace(",", "")) for text in texts if text.replace(",", "").isdigit()), None)
+
+
 def foreign_full_screen(game_hwnd: int) -> bool:
     """Tell whether another program's full-screen window is in front, where moving the cursor fails or lands in that program.
 
@@ -203,8 +215,17 @@ class BaseBATask(BaseTask):
         else:
             matches = self.ocr(*probe.box, match=probe.title)
         box = next(filter(None, matches), None)
-        if box is None:
-            return None
+        return None if box is None else self.box_centre(box)
+
+    def box_centre(self, box: Any) -> tuple[float, float]:
+        """Give an OCR or template box's centre in frame fractions, the form `click_relative` takes.
+
+        Args:
+            box: A box from `read_boxes`, `ocr` or `find_one`.
+
+        Returns:
+            The centre as fractions of frame width and height.
+        """
         x, y = box.center()
         return x / self.width, y / self.height
 
@@ -235,6 +256,24 @@ class BaseBATask(BaseTask):
         """
         return float(self.hsv_patch(x, y, 2)[..., 1].mean()) > LIT_SATURATION
 
+    def colour_share(self, x: float, y: float, half: int, *ranges: tuple[tuple[int, int, int], tuple[int, int, int]]) -> float:
+        """Measure how much of the square around a point falls in any of some HSV ranges.
+
+        Args:
+            x: Square centre as a fraction of frame width, from the caller's constant.
+            y: Square centre as a fraction of frame height.
+            half: Half the square's side in pixels.
+            ranges: (low, high) HSV bounds, as `cv2.inRange` takes them. Red needs two, since its hue wraps past 180.
+
+        Returns:
+            The share of the square's pixels inside any range, 0-1.
+        """
+        patch = self.hsv_patch(x, y, half)
+        mask = np.zeros(patch.shape[:2], np.uint8)
+        for low, high in ranges:
+            mask |= cv2.inRange(patch, low, high)
+        return np.count_nonzero(mask) / mask.size
+
     def nothing_badged(self, page: str) -> bool:
         """Say whether the lobby is up and shows no badge dot on a page's icon, so the page has nothing to claim.
 
@@ -256,9 +295,8 @@ class BaseBATask(BaseTask):
         Returns:
             True when at least `BADGE_SHARE` of the square around the point is badge red.
         """
-        patch = self.hsv_patch(x, y, int(BADGE_RADIUS * self.frame.shape[1]))
-        red = cv2.inRange(patch, (0, 150, 150), (8, 255, 255)) | cv2.inRange(patch, (172, 150, 150), (180, 255, 255))
-        return np.count_nonzero(red) >= BADGE_SHARE * red.size
+        half = int(BADGE_RADIUS * self.frame.shape[1])
+        return self.colour_share(x, y, half, ((0, 150, 150), (8, 255, 255)), ((172, 150, 150), (180, 255, 255))) >= BADGE_SHARE
 
     def current_page(self, names: Iterable[str] | None = None) -> str | None:
         """Name the page or popup on the current frame.

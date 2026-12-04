@@ -9,6 +9,7 @@ import re
 from typing import Any
 from typing import NamedTuple
 
+from src.tasks.BaseBATask import number
 from src.tasks.pages import REWARD
 from src.tasks.pages import SHOP
 from src.tasks.pages import SHOP_BUY
@@ -244,18 +245,6 @@ def checkbox(card: Card) -> tuple[float, float]:
         The checkbox centre in frame fractions.
     """
     return COLUMNS[card.column] + CHECKBOX_OFFSET[0], card.purchase_y + CHECKBOX_OFFSET[1]
-
-
-def number(texts: list[str]) -> int | None:
-    """Read the first whole number among OCR texts, such as "2,356".
-
-    Args:
-        texts: What `read_texts` read in one box.
-
-    Returns:
-        The number, or None when no text is one.
-    """
-    return next((int(text.replace(",", "")) for text in texts if text.replace(",", "").isdigit()), None)
 
 
 def dialog_names(task: Any) -> list[str]:
