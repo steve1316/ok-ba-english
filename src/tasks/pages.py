@@ -18,6 +18,8 @@ class Probe(NamedTuple):
     name: str
     # Template name to find, or None when the probe reads text.
     feature: str | None = None
+    # Template for the same icon on the Android client, when it draws it differently. Either template names the page.
+    android_feature: str | None = None
     # Pattern the OCR text must match, or None when the probe finds a template.
     title: re.Pattern | None = None
     # OCR box `(x, y, to_x, to_y)` in frame fractions for `title`. Defaults to the shared sub-page title box.
@@ -45,7 +47,7 @@ HOME = (0.966, 0.033)
 DANGEROUS: dict[str, Probe] = {}
 # Shown once per game boot. Waits look for them only until a run first reaches the lobby, in case the player left one open.
 LOGIN = {probe.name: probe for probe in [
-    Probe("notice", feature="notice_close"),
+    Probe("notice", feature="notice_close", android_feature="notice_close_android"),
 ]}
 # Popups that can show at any time, cleared on the way by every wait.
 POPUPS = {probe.name: probe for probe in [

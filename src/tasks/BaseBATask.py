@@ -10,6 +10,7 @@ from typing import Any
 
 import cv2
 from ok import BaseTask
+from ok import Box
 
 from src.tasks.pages import DANGEROUS
 from src.tasks.pages import ENTRY
@@ -18,6 +19,7 @@ from src.tasks.pages import LOBBY
 from src.tasks.pages import LOGIN
 from src.tasks.pages import PAGES
 from src.tasks.pages import POPUPS
+from src.tasks.pages import Probe
 
 # Frame height that probe OCR reads at. Smaller frames are upscaled to it, since 720p titles misread ("Maillbox"). 2x splits long titles.
 OCR_HEIGHT = 1080
@@ -26,15 +28,17 @@ RETRY_AFTER = 1.5
 # Seconds a page must show before a wait returns it, since the game drops input on a page still animating in. A new lobby
 # dropped clicks 0.4s and 0.66s in and took most from 0.7s on. At 1.0s, 26 of 27 Steam hops and 22 of 22 MuMu hops took the first click.
 SETTLE = 1.0
-# What clears each popup: a click point in frame fractions, or a key name.
+# Popup action that clicks the popup's own template where it matched, for an icon the Android client draws elsewhere.
+ICON = "icon"
+# What clears each popup: a click point in frame fractions, a key name, or `ICON`.
 POPUP_ACTIONS = {
     # Cancel. Confirm, beside it at (0.598, 0.699), quits the game.
     "quit": (0.401, 0.700),
     "menu": "esc",
     # The Notice web view's X.
-    "notice": (0.876, 0.157),
+    "notice": ICON,
     # The restore button. A tap can be dropped, which the wait's retry covers.
-    "lobby_idle": (0.959, 0.047),
+    "lobby_idle": ICON,
 }
 
 
@@ -84,6 +88,20 @@ class BaseBATask(BaseTask):
             self.texts_seen[box] = [text.name for text in self.ocr(*box, frame_processor=upscale)]
         return self.texts_seen[box]
 
+    def find_probe(self, probe: Probe) -> Box | None:
+        """Find a template probe's icon on the current frame, as the Steam client or the Android client draws it.
+
+        Args:
+            probe: A `Probe` with a `feature`, from `pages.py`.
+
+        Returns:
+            Where the icon matched, or None when neither template is on the frame.
+        """
+        for feature in filter(None, (probe.feature, probe.android_feature)):
+            if box := self.find_one(feature):
+                return box
+        return None
+
     def current_page(self, names: Iterable[str] | None = None) -> str | None:
         """Name the page or popup on the current frame.
 
@@ -100,7 +118,7 @@ class BaseBATask(BaseTask):
             if wanted is not None and probe.name not in wanted:
                 continue
             if probe.feature:
-                if self.find_one(probe.feature):
+                if self.find_probe(probe):
                     return probe.name
             elif any(probe.title.search(text) for text in self.read_texts(probe.box)):
                 return probe.name
@@ -118,6 +136,12 @@ class BaseBATask(BaseTask):
         if seen is None:
             seen = self.current_page(POPUPS)
         action = POPUP_ACTIONS.get(seen)
+        if action == ICON:
+            box = self.find_probe((POPUPS | LOGIN)[seen])
+            if box is None:
+                return None
+            x, y = box.center()
+            action = (x / self.width, y / self.height)
         if action is None:
             return None
         if isinstance(action, str):

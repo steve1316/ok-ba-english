@@ -6,6 +6,7 @@ The fade test plays frames on a clock, since telling a dropped click from a slow
 import unittest
 from unittest import mock
 
+from tests.ba_case import ANDROID_FRAMES
 from tests.ba_case import BATestCase
 from src.tasks.BaseBATask import SETTLE
 from src.tasks.BaseBATask import BaseBATask
@@ -41,18 +42,22 @@ class TestNavigation(BATestCase):
         self.task.go_lobby()
         self.assertEqual(sent, [HOME])
 
-    def test_go_lobby_closes_a_leftover_notice(self):
+    def test_go_lobby_clicks_a_popup_icon_away(self):
         sent = self.record_inputs()
-        self.show("notice", "lobby")
-        self.task.go_lobby()
-        self.assertEqual(sent, [(0.876, 0.157)])
-
-    def test_go_lobby_restores_an_idle_lobby(self):
-        sent = self.record_inputs()
-        # Esc here would open Quit?, so the restore button has to be clicked.
-        self.show("lobby_idle", "lobby")
-        self.task.go_lobby()
-        self.assertEqual(sent, [(0.959, 0.047)])
+        # Esc on the idle lobby would open Quit?, so its restore button has to be clicked. The Android Notice X is far from the Steam one.
+        for popup, lobby, point in [
+            ("notice", "lobby", (0.876, 0.158)),
+            ("lobby_idle", "lobby", (0.959, 0.047)),
+            (f"{ANDROID_FRAMES}/notice", f"{ANDROID_FRAMES}/lobby", (0.966, 0.059)),
+        ]:
+            with self.subTest(popup=popup):
+                sent.clear()
+                self.task.lobby_seen = False
+                self.show(popup, lobby)
+                self.task.go_lobby()
+                self.assertEqual(len(sent), 1, sent)
+                for got, want in zip(sent[0], point):
+                    self.assertAlmostEqual(got, want, places=2)
 
     def test_dropped_click_is_retried_after_hold(self):
         sent = self.record_inputs()
