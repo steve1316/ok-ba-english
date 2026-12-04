@@ -28,6 +28,9 @@ CAPTURES = Path(__file__).resolve().parent.parent / "captures"
 SHARED_FRAMES = "framework/pc"
 # Folder under `captures/` with the same shared screens on the Android client, in 1920x1080 frames.
 ANDROID_FRAMES = "framework/android"
+# Where the Notice's X template matches on each client, in frame fractions. The Android X sits far from the Steam one.
+NOTICE_X = (0.876, 0.158)
+ANDROID_NOTICE_X = (0.966, 0.059)
 # Seconds to wait for ok-script's background OCR load before the first test reads text.
 OCR_INIT_TIMEOUT = 60
 # Seconds `wait_any` holds a new page in tests. Zero, so a wait costs no time. The settle test puts the real hold back.
@@ -169,3 +172,15 @@ class BATestCase(TaskTestCase):
             patcher.start()
             self.addCleanup(patcher.stop)
         return sent
+
+    def assert_clicks(self, sent: list, points: list[tuple[float, float]]):
+        """Check that `sent` holds exactly `points` in order, to 2 places, since a click on a matched template lands a little off a measured point.
+
+        Args:
+            sent: The list from `record_inputs`.
+            points: The `(x, y)` clicks expected, in frame fractions.
+        """
+        self.assertEqual(len(sent), len(points), sent)
+        for got, want in zip(sent, points):
+            self.assertAlmostEqual(got[0], want[0], places=2)
+            self.assertAlmostEqual(got[1], want[1], places=2)

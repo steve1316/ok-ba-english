@@ -7,7 +7,9 @@ import unittest
 from unittest import mock
 
 from tests.ba_case import ANDROID_FRAMES
+from tests.ba_case import ANDROID_NOTICE_X
 from tests.ba_case import BATestCase
+from tests.ba_case import NOTICE_X
 from src.tasks.BaseBATask import SETTLE
 from src.tasks.BaseBATask import BaseBATask
 from src.tasks.pages import ENTRY
@@ -46,18 +48,16 @@ class TestNavigation(BATestCase):
         sent = self.record_inputs()
         # Esc on the idle lobby would open Quit?, so its restore button has to be clicked. The Android Notice X is far from the Steam one.
         for popup, lobby, point in [
-            ("notice", "lobby", (0.876, 0.158)),
+            ("notice", "lobby", NOTICE_X),
             ("lobby_idle", "lobby", (0.959, 0.047)),
-            (f"{ANDROID_FRAMES}/notice", f"{ANDROID_FRAMES}/lobby", (0.966, 0.059)),
+            (f"{ANDROID_FRAMES}/notice", f"{ANDROID_FRAMES}/lobby", ANDROID_NOTICE_X),
         ]:
             with self.subTest(popup=popup):
                 sent.clear()
                 self.task.lobby_seen = False
                 self.show(popup, lobby)
                 self.task.go_lobby()
-                self.assertEqual(len(sent), 1, sent)
-                for got, want in zip(sent[0], point):
-                    self.assertAlmostEqual(got, want, places=2)
+                self.assert_clicks(sent, [point])
 
     def test_dropped_click_is_retried_after_hold(self):
         sent = self.record_inputs()
