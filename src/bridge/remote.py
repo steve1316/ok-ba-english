@@ -224,7 +224,7 @@ def _ensure_device():
         raise RuntimeError("no device selected - pick the game window or emulator in the GUI")
     # `start_device` launches a device that is not running. The Start button skips it when `start_exe` is off, so the bridge refuses instead.
     if not device["connected"] and not og.app.start_controller.start_exe:
-        raise RuntimeError("the game is not running - start it, then connect again")
+        raise RuntimeError("the game or its emulator is not running - start it, then connect again")
     if not og.app.start_controller.start_device(initial_refresh_done=True):
         raise RuntimeError("the selected device could not be connected - see the app log")
 
