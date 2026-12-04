@@ -148,16 +148,30 @@ def swipe(from_x: float, from_y: float, to_x: float, to_y: float, duration: floa
 
 
 @server.tool()
-def press_key(key: str) -> str:
-    """Press a key in the game.
+def scroll(count: int) -> str:
+    """Turn the mouse wheel over the game. In the Cafe, down zooms out (10 notches reaches the limit) and up zooms in.
+
+    Args:
+        count: Wheel notches, at most 20 either way. Positive scrolls up, negative scrolls down.
+
+    Returns:
+        A label naming the scroll.
+    """
+    return call("scroll", count=count)
+
+
+@server.tool()
+def press_key(key: str, hold: float = 0.02) -> str:
+    """Press a key in the game, or hold one. In the Cafe, held W/A/S/D pans the camera.
 
     Args:
         key: The key name ok-script sends, such as `esc`.
+        hold: Seconds the key stays down, at most 5. A tap moves the Cafe camera ~15 px, and 1 s pans the whole room width.
 
     Returns:
         A label naming the key.
     """
-    return call("press_key", key=key)
+    return call("press_key", key=key, hold=hold)
 
 
 @server.tool()

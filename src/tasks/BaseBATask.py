@@ -3,8 +3,229 @@
 Screen reads use fractions of a 16:9 frame, so one code path serves the Steam client and the emulator.
 """
 
+import time
+from collections.abc import Callable
+from collections.abc import Iterable
+from typing import Any
+
+import cv2
 from ok import BaseTask
+
+from src.tasks.pages import DANGEROUS
+from src.tasks.pages import ENTRY
+from src.tasks.pages import HOME
+from src.tasks.pages import LOBBY
+from src.tasks.pages import LOGIN
+from src.tasks.pages import PAGES
+from src.tasks.pages import POPUPS
+
+# Frame height that probe OCR reads at. Smaller frames are upscaled to it, since 720p titles misread ("Maillbox"). 2x splits long titles.
+OCR_HEIGHT = 1080
+# Seconds a screen may still show after its click before the click counts as dropped. A page holds ~350 ms and then fades ~300 ms.
+RETRY_AFTER = 1.5
+# Seconds a page must show before a wait returns it, since the game drops input on a page still animating in. A new lobby
+# dropped clicks 0.4s and 0.66s in and took most from 0.7s on. At 1.0s, 26 of 27 Steam hops and 22 of 22 MuMu hops took the first click.
+SETTLE = 1.0
+# What clears each popup: a click point in frame fractions, or a key name.
+POPUP_ACTIONS = {
+    # Cancel. Confirm, beside it at (0.598, 0.699), quits the game.
+    "quit": (0.401, 0.700),
+    "menu": "esc",
+    # The Notice web view's X.
+    "notice": (0.876, 0.157),
+    # The restore button. A tap can be dropped, which the wait's retry covers.
+    "lobby_idle": (0.959, 0.047),
+}
+
+
+class DangerousPopup(RuntimeError):
+    """A popup from `DANGEROUS` is up, such as a purchase prompt. Nothing was clicked, and the whole run has to stop."""
 
 
 class BaseBATask(BaseTask):
-    """Base class the Blue Archive tasks share. Holds the page helpers once workflows land."""
+    """Base class the Blue Archive tasks share: knowing which screen is up, and getting to another one."""
+
+    def __init__(self, *args: Any, **kwargs: Any):
+        """Start each task not yet sure the login popups are gone.
+
+        Args:
+            *args: Passed through to `BaseTask` by the framework.
+            **kwargs: Passed through to `BaseTask` by the framework.
+        """
+        super().__init__(*args, **kwargs)
+        # True once the lobby showed with no login popup over it. Until then every wait also looks for `LOGIN` popups.
+        self.lobby_seen = False
+        # The frame `texts_seen` was read from, and its OCR results by box, so each box is read at most once per frame.
+        self.texts_frame = None
+        self.texts_seen = {}
+
+    def popups(self) -> set[str]:
+        """Name the popups a wait should clear: `POPUPS`, plus `LOGIN` until the lobby has been seen.
+
+        Returns:
+            The popup names to look for.
+        """
+        return set(POPUPS) if self.lobby_seen else set(POPUPS) | set(LOGIN)
+
+    def read_texts(self, box: tuple[float, float, float, float]) -> list[str]:
+        """OCR one box of the current frame, upscaled first when the frame is under `OCR_HEIGHT`. A box already read on this frame is not read again.
+
+        Args:
+            box: `(x, y, to_x, to_y)` in frame fractions, from a `Probe`.
+
+        Returns:
+            Each text OCR found in the box, top to bottom.
+        """
+        if self.texts_frame is not self.frame:
+            self.texts_frame, self.texts_seen = self.frame, {}
+        if box not in self.texts_seen:
+            scale = OCR_HEIGHT / self.frame.shape[0]
+            upscale = (lambda image: cv2.resize(image, None, fx=scale, fy=scale, interpolation=cv2.INTER_CUBIC)) if scale > 1 else None
+            self.texts_seen[box] = [text.name for text in self.ocr(*box, frame_processor=upscale)]
+        return self.texts_seen[box]
+
+    def current_page(self, names: Iterable[str] | None = None) -> str | None:
+        """Name the page or popup on the current frame.
+
+        Popups are checked first, since one leaves the page under it visible.
+
+        Args:
+            names: Page and popup names to check, from `PAGES` and `POPUPS`. None checks every one.
+
+        Returns:
+            The first name whose probe matches, or None when no probe does.
+        """
+        wanted = None if names is None else set(names)
+        for probe in [*DANGEROUS.values(), *LOGIN.values(), *POPUPS.values(), *PAGES.values()]:
+            if wanted is not None and probe.name not in wanted:
+                continue
+            if probe.feature:
+                if self.find_one(probe.feature):
+                    return probe.name
+            elif any(probe.title.search(text) for text in self.read_texts(probe.box)):
+                return probe.name
+        return None
+
+    def dismiss_popup(self, seen: str | None = None) -> str | None:
+        """Clear the known popup on the current frame.
+
+        Args:
+            seen: The popup `current_page` already named on this frame, to skip a second look. None looks for one.
+
+        Returns:
+            The popup name it handled, or None when no known popup is up.
+        """
+        if seen is None:
+            seen = self.current_page(POPUPS)
+        action = POPUP_ACTIONS.get(seen)
+        if action is None:
+            return None
+        if isinstance(action, str):
+            self.send_key(action)
+        else:
+            self.click_relative(*action)
+        return seen
+
+    def wait_any(self, names: Iterable[str], timeout: float = 10, on_miss: Callable[[], None] | None = None) -> str:
+        """Wait for one of `names` to show and hold for `SETTLE`, checking every frame, and clear known popups on the way.
+
+        A popup that is still up after its click is left alone for `RETRY_AFTER`, so a fading popup is not clicked again.
+
+        Args:
+            names: Page or popup names from `PAGES` and `POPUPS` that end the wait. Reaching the lobby sets `lobby_seen`.
+            timeout: Seconds before giving up.
+            on_miss: Called on each frame that shows neither a target nor a popup, such as a tap to skip an animation.
+
+        Returns:
+            The name that showed.
+
+        Raises:
+            TimeoutError: None of `names` showed within `timeout`.
+            DangerousPopup: A popup from `DANGEROUS` showed. Nothing is clicked.
+        """
+        targets = set(names)
+        deadline = time.time() + timeout
+        handled = None
+        handled_at = 0.0
+        # What the last probe named, and when that began showing on an unbroken run of frames.
+        shown, shown_at = None, 0.0
+        while True:
+            popups = self.popups()
+            last = self.current_page(targets | popups | set(DANGEROUS))
+            if last != shown:
+                shown, shown_at = last, time.time()
+            if last in DANGEROUS:
+                raise DangerousPopup(f"stopped on {last}")
+            if last in targets:
+                if time.time() - shown_at >= SETTLE:
+                    self.lobby_seen = self.lobby_seen or last == LOBBY
+                    return last
+            else:
+                if last in popups:
+                    if last != handled or time.time() - handled_at > RETRY_AFTER:
+                        handled, handled_at = self.dismiss_popup(last), time.time()
+                elif on_miss:
+                    on_miss()
+                if time.time() > deadline:
+                    raise TimeoutError(f"waited {timeout}s for {sorted(targets)}, last saw {last}")
+            self.next_frame()
+
+    def click_through(self, point: tuple[float, float], source: str, target: str, timeout: float = 10):
+        """Click, then wait for `target`, clicking again only if `source` held the whole `RETRY_AFTER` without moving.
+
+        Args:
+            point: Where to click, in frame fractions.
+            source: The page the click leaves, from `PAGES`.
+            target: The page the click should open, from `PAGES` or `POPUPS`.
+            timeout: Seconds before giving up.
+
+        Raises:
+            TimeoutError: `target` did not show within `timeout`.
+        """
+        self.click_relative(*point)
+        held_since = time.time()
+
+        def retry_if_dropped():
+            """Click again once `source` has held for `RETRY_AFTER` since the last click."""
+            nonlocal held_since
+            if self.current_page({source}) != source:
+                held_since = None
+                return
+            held_since = held_since or time.time()
+            if time.time() - held_since > RETRY_AFTER:
+                self.click_relative(*point)
+                held_since = time.time()
+
+        self.wait_any({target}, timeout, on_miss=retry_if_dropped)
+
+    def go_lobby(self):
+        """Return to the lobby: Home from a sub-page, Esc from a screen no probe knows.
+
+        Raises:
+            TimeoutError: The lobby did not show within the default wait.
+            DangerousPopup: A popup from `DANGEROUS` is up. Nothing is clicked.
+        """
+        page = self.current_page([*DANGEROUS, *self.popups(), *PAGES])
+        if page == LOBBY:
+            self.lobby_seen = True
+        elif page in PAGES:
+            self.click_through(HOME, page, LOBBY)
+        else:
+            if page is None:
+                self.send_key("esc")
+            self.wait_any({LOBBY})
+
+    def go(self, page: str, timeout: float = 10):
+        """Open `page` from wherever the game is, by way of the lobby.
+
+        Args:
+            page: A page name with an `ENTRY` click, such as `tasks`.
+            timeout: Seconds to wait for the page after its click.
+
+        Raises:
+            TimeoutError: The page did not show within `timeout`.
+        """
+        if self.current_page({page}) == page:
+            return
+        self.go_lobby()
+        self.click_through(ENTRY[page], LOBBY, page, timeout)

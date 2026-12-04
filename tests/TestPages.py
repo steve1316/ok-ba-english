@@ -1,0 +1,40 @@
+"""Checks that `current_page` names every saved screen, at the capture size and at the smallest supported size.
+
+The page probes are the base every navigation step stands on. A probe that misreads one screen sends a task the wrong way,
+and a probe that only holds at 2137x1202 breaks on a 1280x720 window or the emulator.
+"""
+
+import unittest
+
+from tests.ba_case import BATestCase
+from tests.ba_case import load_frame
+from src.tasks.BaseBATask import BaseBATask
+
+# Saved frame stem and the page or popup it shows.
+SCREENS = {
+    "lobby": "lobby",
+    "lobby_idle": "lobby_idle",
+    "mailbox_empty": "mailbox",
+    "tasks": "tasks",
+    "attendance": "attendance",
+    "notice": "notice",
+    "menu": "menu",
+    "quit": "quit",
+}
+# The smallest window `supported_resolution` allows.
+SMALL = (1280, 720)
+
+
+class TestPages(BATestCase):
+    task_class = BaseBATask
+
+    def test_current_page_names_each_frame_at_each_size(self):
+        for size in (None, SMALL):
+            for frame, expected in SCREENS.items():
+                with self.subTest(frame=frame, size=size):
+                    self.show(load_frame(frame, size))
+                    self.assertEqual(self.task.current_page(), expected)
+
+
+if __name__ == "__main__":
+    unittest.main()

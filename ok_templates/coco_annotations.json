@@ -1,0 +1,80 @@
+{
+  "images": [
+    {
+      "id": 1,
+      "file_name": "notice.png",
+      "width": 2137,
+      "height": 1202
+    },
+    {
+      "id": 2,
+      "file_name": "lobby.png",
+      "width": 2137,
+      "height": 1202
+    },
+    {
+      "id": 3,
+      "file_name": "lobby_idle.png",
+      "width": 2137,
+      "height": 1202
+    }
+  ],
+  "annotations": [
+    {
+      "id": 3,
+      "image_id": 1,
+      "category_id": 1,
+      "bbox": [
+        1856.0,
+        177.0,
+        34.0,
+        26.0
+      ],
+      "area": 884.0,
+      "iscrowd": 0
+    },
+    {
+      "id": 4,
+      "image_id": 2,
+      "category_id": 2,
+      "bbox": [
+        1900.0,
+        40.0,
+        56.0,
+        42.0
+      ],
+      "area": 2352.0,
+      "iscrowd": 0
+    },
+    {
+      "id": 5,
+      "image_id": 3,
+      "category_id": 3,
+      "bbox": [
+        2020.0,
+        34.0,
+        60.0,
+        46.0
+      ],
+      "area": 2760.0,
+      "iscrowd": 0
+    }
+  ],
+  "categories": [
+    {
+      "id": 1,
+      "name": "notice_close",
+      "supercategory": ""
+    },
+    {
+      "id": 2,
+      "name": "lobby_mail",
+      "supercategory": ""
+    },
+    {
+      "id": 3,
+      "name": "lobby_restore",
+      "supercategory": ""
+    }
+  ]
+}

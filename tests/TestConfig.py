@@ -1,13 +1,18 @@
-"""Check that the app config points at real code: every registered task imports, and every bridge command exists.
+"""Check that the app config points at real code: every registered task imports, every bridge command exists, and the bridge
+connects on the bot's thread.
 
-Both break silently otherwise - a bad task path only fails when the GUI loads it, and a bridge command missing from
-`remote.py` only fails when the MCP tool is called.
+Each breaks silently otherwise - a bad task path only fails when the GUI loads it, a bridge command missing from `remote.py`
+only when the MCP tool is called, and a connect off the bot's thread leaves BitBlt capture returning nothing.
 """
 
 import importlib
 import sys
+import threading
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from types import SimpleNamespace
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
@@ -36,6 +41,23 @@ class TestConfig(unittest.TestCase):
         for name in remote.COMMANDS:
             with self.subTest(command=name):
                 self.assertTrue(callable(getattr(remote, name, None)))
+
+    def test_bridge_connect_captures_on_the_bot_thread(self):
+        """ok-script's BitBlt capture only works on the thread that first captured, and connect captures a check frame."""
+        bot = ThreadPoolExecutor(1)
+        bot_thread = bot.submit(threading.get_ident).result()
+        threads = []
+        start = mock.Mock(side_effect=lambda **_: threads.append(threading.get_ident()) or True)
+        og = SimpleNamespace(
+            device_manager=SimpleNamespace(do_refresh=mock.Mock(), get_preferred_device=lambda: {"device": "windows", "connected": True}),
+            app=SimpleNamespace(start_controller=SimpleNamespace(start_device=start)),
+        )
+        executor = SimpleNamespace(connected=lambda: bool(threads), get_all_tasks=lambda: [SimpleNamespace(enabled=False)], current_task=None,
+                                   paused=False, submit=lambda run, name: SimpleNamespace(future=bot.submit(run)))
+        with mock.patch.object(remote, "og", og), mock.patch.object(remote, "_executor", return_value=executor):
+            remote.connect()
+        bot.shutdown()
+        self.assertEqual(threads, [bot_thread])
 
 
 if __name__ == "__main__":

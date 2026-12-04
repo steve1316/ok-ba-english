@@ -26,3 +26,6 @@ pyappify_dist/
 
 # Local Claude Code settings
 .claude/settings.local.json
+
+# Full-frame sources for the templates. `scripts/make_templates.py` rebuilds them from captures/framework/pc/.
+ok_templates/*.png
