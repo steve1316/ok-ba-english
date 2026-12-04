@@ -6,6 +6,7 @@ with its screenshot. The class names are fixed, since the MCP bridge and each ta
 
 from typing import Any
 
+from src.fixes.task_icons import two_tone
 from src.tasks.BaseBATask import BaseBATask
 from src.tasks.DailyRunTask import PARTS
 from src.tasks.parts import SINGLE_GROUP
@@ -20,6 +21,8 @@ class SinglePartTask(BaseBATask):
 
     # The part this task runs, set by each subclass.
     part: Part
+    # The stem of the task's icon in `icons/tasks/`, set by each subclass.
+    icon_name: str
 
     def __init__(self, *args: Any, **kwargs: Any):
         """Name the task after its part and put it on the single parts tab.
@@ -33,6 +36,8 @@ class SinglePartTask(BaseBATask):
         self.description = self.part.description
         self.default_config = {}
         self.group_name = SINGLE_GROUP
+        self.icon = two_tone(self.icon_name)
+        self.group_icon = two_tone("parts")
 
     def run(self):
         """Check the emulator display, start the game, then run the part and show how it ended on the Info tab."""
@@ -48,39 +53,46 @@ class RunCafeEarnings(SinglePartTask):
     """Run Cafe Earnings alone."""
 
     part = PARTS_BY_NAME["Cafe Earnings"]
+    icon_name = "cup"
 
 
 class RunCafeInvite(SinglePartTask):
     """Run Cafe Invite alone."""
 
     part = PARTS_BY_NAME["Cafe Invite"]
+    icon_name = "cup"
 
 
 class RunCafeHeadpat(SinglePartTask):
     """Run Cafe Headpat alone."""
 
     part = PARTS_BY_NAME["Cafe Headpat"]
+    icon_name = "cup"
 
 
 class RunLessons(SinglePartTask):
     """Run Lessons alone."""
 
     part = PARTS_BY_NAME["Lessons"]
+    icon_name = "book"
 
 
 class RunMail(SinglePartTask):
     """Run Mail alone."""
 
     part = PARTS_BY_NAME["Mail"]
+    icon_name = "mail"
 
 
 class RunFreeDailyPack(SinglePartTask):
     """Run Free Daily Pack alone."""
 
     part = PARTS_BY_NAME["Free Daily Pack"]
+    icon_name = "gift"
 
 
 class RunTasks(SinglePartTask):
     """Run Tasks alone."""
 
     part = PARTS_BY_NAME["Tasks"]
+    icon_name = "list"

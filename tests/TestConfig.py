@@ -24,6 +24,7 @@ from src.config import config
 from src.fixes import forms
 from src.fixes import order_list
 from src.fixes import sections
+from src.fixes import task_tabs
 from src.fixes.framework import import_ui
 
 
@@ -83,7 +84,7 @@ class TestConfig(unittest.TestCase):
 
     def test_ui_patches_find_their_ok_script_targets(self):
         """Each settings UI patch still finds what it patches in the installed ok-script, since a moved name silently turns it off."""
-        for module in (sections, forms, order_list):
+        for module in (sections, forms, order_list, task_tabs):
             for ui_module, name, attribute in module.TARGETS:
                 with self.subTest(f"{module.__name__}: {ui_module}.{name}.{attribute}"):
                     self.assertTrue(hasattr(import_ui(ui_module, name), attribute))

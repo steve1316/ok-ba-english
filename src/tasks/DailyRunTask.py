@@ -8,6 +8,7 @@ from typing import Any
 
 from ok import TaskDisabledException
 
+from src.fixes.task_icons import two_tone
 from src.tasks.BaseBATask import BaseBATask
 from src.tasks.BaseBATask import DangerousPopup
 from src.tasks.cafe import CafeEarningsPart
@@ -29,6 +30,11 @@ PARTS: list[Part] = [StartGamePart(), CafeEarningsPart(), CafeInvitePart(), Cafe
 RUN_ORDER = "Run order"
 # The Run order row's description and the text on its info icon.
 RUN_ORDER_DESCRIPTION = "The order the parts run in. Switches below decide which run."
+# The text behind Daily Run's Instructions button, one paragraph per setup rule.
+INSTRUCTIONS = ("Start Blue Archive yourself first. Daily Run takes over from the title screen or the Lobby.\n\n"
+                "Steam: keep the game window uncovered while it runs.\n\n"
+                "Emulator: set MuMu to 1920x1080 at 240 DPI. The run stops before any part otherwise.\n\n"
+                "Parts run in the Run order. A part that fails is logged and the rest still run.")
 RUN_ORDER_INFO = ("Start Game always runs first. By default Mail follows the Cafe to catch AP over the limit, and Tasks runs last so everything "
                   "else counts toward it.")
 
@@ -72,6 +78,9 @@ class DailyRunTask(BaseBATask):
         self.name = "Daily Run"
         self.description = "Run the enabled daily workflows in order"
         self.group_name = DAILY_GROUP
+        self.icon = two_tone("calendar")
+        self.group_icon = two_tone("calendar")
+        self.instructions = INSTRUCTIONS
         self.parts = list(PARTS)
         names = [part.name for part in self.parts]
         self.default_config = {RUN_ORDER: names[1:], **{name: True for name in names}}
