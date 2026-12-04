@@ -112,6 +112,31 @@ def skip_to_summary(task: Any):
         task.next_frame()
 
 
+def max_count(task: Any) -> int | None:
+    """Click Max and read the sweep count it sets, clicking it once more if the count has not moved within `RETRY_AFTER`.
+
+    A dropped Max leaves the default count of 1, which would sweep once and leave the rest. A second Max is harmless when the count was
+    already at its most.
+
+    Args:
+        task: The running `BaseBATask`, on Mission Info.
+
+    Returns:
+        The count after Max, or None when it did not read.
+    """
+    before = number(task.read_texts(COUNT_BOX))
+    for _ in range(2):
+        task.click_relative(*MAX)
+        clicked_at = time.time()
+        while time.time() - clicked_at < RETRY_AFTER:
+            task.next_frame()
+            task.wait_any({MISSION_INFO}, hold=0)
+            count = number(task.read_texts(COUNT_BOX))
+            if count != before:
+                return count
+    return count
+
+
 def close_info(task: Any):
     """Close Mission Info back to the Stage List.
 
@@ -137,10 +162,7 @@ def sweep(task: Any, ticket: str) -> int:
     if stars_earned(task) < 3:
         close_info(task)
         raise RuntimeError("needs 3 stars to sweep")
-    task.click_relative(*MAX)
-    task.next_frame()
-    task.wait_any({MISSION_INFO})
-    count = number(task.read_texts(COUNT_BOX))
+    count = max_count(task)
     if not count:
         close_info(task)
         return 0
@@ -150,7 +172,7 @@ def sweep(task: Any, ticket: str) -> int:
         task.click_through(NOTICE_CANCEL, SWEEP_NOTICE, {MISSION_INFO})
         close_info(task)
         raise RuntimeError(f"sweep notice read {text!r}")
-    task.click_relative(*NOTICE_CONFIRM)
+    task.click_through(NOTICE_CONFIRM, SWEEP_NOTICE, {SWEEP_DONE})
     skip_to_summary(task)
     task.click_through(SUMMARY_CONFIRM, SWEEP_DONE, {MISSION_INFO})
     close_info(task)

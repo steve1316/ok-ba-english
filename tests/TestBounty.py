@@ -102,6 +102,17 @@ class TestBounty(BATestCase):
                 self.assertEqual(sweep(self.task, "Bounty Ticket"), 15)
                 self.assert_clicks(sent, [MAX, START_SWEEP, NOTICE_CONFIRM, SKIP, *[SUMMARY_CONFIRM] * confirms, CLOSE_X])
 
+    def test_a_dropped_click_is_sent_again(self):
+        # A dropped Max would sweep the default count of 1. A dropped Notice Confirm would leave the Notice up until the sweep timed out.
+        rest = ["07_after_confirm_6", "08_skip_shown", "11_back_to_info", "12_stage_list_after"]
+        for case, shown, clicks in [("max", ["04_mission_info", "04_mission_info", "05_max", "06_sweep_notice"], [MAX, MAX, START_SWEEP, NOTICE_CONFIRM]),
+                                    ("notice", ["04_mission_info", "05_max", "06_sweep_notice", "06_sweep_notice"], [MAX, START_SWEEP, NOTICE_CONFIRM, NOTICE_CONFIRM])]:
+            with self.subTest(case=case):
+                sent = self.record_inputs()
+                self.show_per_input(sent, *frames(FRAMES, *shown, *rest))
+                self.assertEqual(sweep(self.task, "Bounty Ticket"), 15)
+                self.assert_clicks(sent, [*clicks, SKIP, SUMMARY_CONFIRM, CLOSE_X])
+
     def test_skip_waits_through_loading_and_clicks_skip_once(self):
         # Played on a clock: Loading, then Skip for less than `RETRY_AFTER`, then the summary.
         sent = self.record_inputs()
@@ -130,11 +141,11 @@ class TestBounty(BATestCase):
                 self.assertEqual(sent[-2:], [NOTICE_CANCEL, CLOSE_X])
 
     def test_nothing_to_sweep_closes_without_starting(self):
-        # Commissions with 17 AP: Max leaves the count at 0.
+        # Commissions with 17 AP: Max leaves the count at 0, so it is clicked once more in case the first was dropped.
         sent = self.record_inputs()
-        self.show_per_input(sent, "commissions/android/02_mission_info", "commissions/android/02_mission_info", "commissions/android/01_base_defense_list")
+        self.show_per_input(sent, *frames("commissions/android", "02_mission_info", "02_mission_info", "02_mission_info", "01_base_defense_list"))
         self.assertEqual(sweep(self.task, "AP"), 0)
-        self.assertEqual(sent, [MAX, CLOSE_X])
+        self.assertEqual(sent, [MAX, MAX, CLOSE_X])
 
 
 if __name__ == "__main__":
