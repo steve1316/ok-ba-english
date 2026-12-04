@@ -101,6 +101,13 @@ class RunFreeDailyPack(SinglePartTask):
     icon_name = "gift"
 
 
+class RunShop(SinglePartTask):
+    """Run Shop alone."""
+
+    part = PARTS_BY_NAME["Shop"]
+    icon_name = "cart"
+
+
 class RunTasks(SinglePartTask):
     """Run Tasks alone."""
 

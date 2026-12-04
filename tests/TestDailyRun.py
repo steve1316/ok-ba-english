@@ -106,12 +106,14 @@ class TestDailyRun(BATestCase):
         self.assertEqual(self.task.info_get("C2"), "DONE")
 
     def test_run_order_offers_the_cafe_once_and_allows_repeats(self):
-        # Against the real `PARTS`: the Cafe's three parts are one pickable entry with their own switches, and no other part has a switch.
+        # Against the real `PARTS`: the Cafe's three parts are one pickable entry with their own switches, no other part has a switch,
+        # and the Shop's own settings get a section of their own.
+        shop = ["Normal items", "Tactical Challenge items", "Tactical Challenge refreshes"]
         run_order_type = self.task.config_type[RUN_ORDER]
-        self.assertEqual(run_order_type["options_available"], ["Cafe", "Lessons", "Mail", "Free Daily Pack", "Tasks"])
+        self.assertEqual(run_order_type["options_available"], ["Cafe", "Lessons", "Mail", "Free Daily Pack", "Shop", "Tasks"])
         self.assertTrue(run_order_type["allow_duplication"])
-        self.assertEqual(set(self.task.default_config), {RUN_ORDER, "Cafe Earnings", "Cafe Invite", "Cafe Headpat"})
-        self.assertEqual(self.task.config_sections, [("Cafe", ["Cafe Earnings", "Cafe Invite", "Cafe Headpat"])])
+        self.assertEqual(set(self.task.default_config), {RUN_ORDER, "Cafe Earnings", "Cafe Invite", "Cafe Headpat", *shop})
+        self.assertEqual(self.task.config_sections, [("Cafe", ["Cafe Earnings", "Cafe Invite", "Cafe Headpat"]), ("Shop", shop)])
 
     def test_wrong_android_display_stops_the_run_before_any_part(self):
         # MuMu reports its size portrait, and an override line beats the physical one.
