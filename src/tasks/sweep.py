@@ -21,6 +21,8 @@ from src.tasks.parts import Result
 # "Tickets Owned N/6", top left of Bounty's Location Select and Scrimmage's Academy Select. N can pass the daily cap.
 TICKETS_BOX = (0.04, 0.12, 0.24, 0.17)
 TICKETS = re.compile(r"(\d+)\s*/\s*\d+")
+# The top bar's AP, "139/240", which Commissions spends instead of tickets. N can pass the cap.
+AP_BOX = (0.37, 0.005, 0.47, 0.06)
 # The Stage List's Enter buttons, all at x 0.873.
 ENTER_BOX = (0.80, 0.18, 0.95, 0.95)
 # A Stage List row's three stars: their x, and how far below the row's Enter centre they sit, the same on Bounty and Scrimmage lists.
@@ -62,16 +64,17 @@ SUMMARY_CONFIRM = (0.50, 0.81)
 SWEEP_TIMEOUT = 60
 
 
-def tickets_owned(task: Any) -> int | None:
-    """Read how many tickets the player owns, from "Tickets Owned N/6".
+def owned(task: Any, box: tuple[float, float, float, float] = TICKETS_BOX) -> int | None:
+    """Read how many tickets or AP the player owns, from an "N/M" line.
 
     Args:
-        task: The running `BaseBATask`, on Bounty's Location Select or Scrimmage's Academy Select.
+        task: The running `BaseBATask`, on a part's select page.
+        box: Where the line is, `TICKETS_BOX` for "Tickets Owned N/6" or `AP_BOX` for the top bar's AP.
 
     Returns:
         N, or None when the line did not read.
     """
-    found = TICKETS.search(" ".join(task.read_texts(TICKETS_BOX)))
+    found = TICKETS.search(" ".join(task.read_texts(box)))
     return int(found.group(1)) if found else None
 
 
@@ -232,7 +235,10 @@ def sweep(task: Any, ticket: str, limit: int = 0, any_amount: bool = False) -> i
 
 
 class TicketSweepPart(Part):
-    """Sweep the day's tickets on the latest 3-starred stage of the place its first setting names. Subclasses set the four values below."""
+    """Sweep the latest 3-starred stage of the place its first setting names, as many times as Max allows or `limit` says.
+
+    Subclasses set the four values below, and may change the three after them.
+    """
 
     # The part's tile on Campaign.
     tile: tuple[float, float]
@@ -242,18 +248,33 @@ class TicketSweepPart(Part):
     places: dict[str, tuple[float, float]]
     # What a sweep spends, as its Notice names it.
     ticket: str
+    # Where the select page shows how much of `ticket` the player owns.
+    stock_box = TICKETS_BOX
+    # True when the Notice names the total cost rather than the sweep count.
+    any_amount = False
+
+    def limit(self, task) -> int:
+        """Say how many sweeps to run at most.
+
+        Args:
+            task: The running `DailyRunTask`, whose part settings a subclass may read.
+
+        Returns:
+            0, which sweeps as many times as Max allows.
+        """
+        return 0
 
     def run(self, task) -> Result:
-        """Open the picked place and sweep its latest 3-starred stage with every ticket. The part ends on the Stage List.
+        """Open the picked place and sweep its latest 3-starred stage. The part ends on the Stage List.
 
         Args:
             task: The running `DailyRunTask`.
 
         Returns:
-            DONE when anything was swept. SKIPPED when there were no tickets, or Max left nothing to sweep.
+            DONE when anything was swept. SKIPPED when there was none of `ticket`, or Max left nothing to sweep.
 
         Raises:
-            RuntimeError: The setting names an unknown place, the tickets did not read, no stage is 3-starred, or `sweep` refused the stage.
+            RuntimeError: The setting names an unknown place, the stock did not read, no stage is 3-starred, or `sweep` refused the stage.
         """
         setting = self.settings[0].key
         name = task.part_config()[setting]
@@ -261,17 +282,17 @@ class TicketSweepPart(Part):
             raise RuntimeError(f"unknown {setting} {name!r}")
         task.go(CAMPAIGN)
         task.click_through(self.tile, CAMPAIGN, {self.select_page})
-        owned = tickets_owned(task)
-        if owned is None:
+        stock = owned(task, self.stock_box)
+        if stock is None:
             raise RuntimeError(f"could not read {self.ticket}s")
-        if owned == 0:
-            task.log_info(f"{self.name}: no tickets")
+        if stock == 0:
+            task.log_info(f"{self.name}: no {self.ticket}")
             return Result.SKIPPED
         task.click_through(self.places[name], self.select_page, {STAGE_LIST})
         latest = latest_enter(task)
         if latest is None:
             raise RuntimeError("no 3-starred stage")
         task.click_through(latest, STAGE_LIST, {MISSION_INFO})
-        count = sweep(task, self.ticket)
+        count = sweep(task, self.ticket, self.limit(task), self.any_amount)
         task.log_info(f"{self.name}: swept {count} at {name}")
         return Result.DONE if count else Result.SKIPPED

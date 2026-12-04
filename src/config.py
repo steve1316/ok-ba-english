@@ -88,6 +88,7 @@ config = {
         ['src.tasks.single_parts', 'RunShop'],
         ['src.tasks.single_parts', 'RunBounty'],
         ['src.tasks.single_parts', 'RunScrimmage'],
+        ['src.tasks.single_parts', 'RunCommissions'],
         ['src.tasks.single_parts', 'RunTasks'],
     ],
     'trigger_tasks': [],

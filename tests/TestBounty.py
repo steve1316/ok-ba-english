@@ -1,4 +1,4 @@
-"""Checks the Bounty and Scrimmage parts and the sweep helper on saved Android frames, from the tickets read to the sweep's clicks.
+"""Checks the Bounty, Scrimmage and Commissions parts and the sweep helper on saved Android frames, from the stock read to the sweep's clicks.
 
 The frames are git-ignored under `captures/bounty/android/` and the Scrimmage and Commissions folders, so a machine without them skips these tests.
 """
@@ -15,8 +15,10 @@ from tests.ba_case import load_frame
 from src.tasks.DailyRunTask import DailyRunTask
 from src.tasks.bounty import BOUNTY_TILE
 from src.tasks.bounty import BountyPart
+from src.tasks.commissions import CommissionsPart
 from src.tasks.parts import Result
 from src.tasks.scrimmage import ScrimmagePart
+from src.tasks.sweep import AP_BOX
 from src.tasks.sweep import CLOSE_X
 from src.tasks.sweep import MAX
 from src.tasks.sweep import MINUS
@@ -25,11 +27,12 @@ from src.tasks.sweep import NOTICE_CANCEL
 from src.tasks.sweep import NOTICE_CONFIRM
 from src.tasks.sweep import START_SWEEP
 from src.tasks.sweep import SUMMARY_CONFIRM
+from src.tasks.sweep import TICKETS_BOX
 from src.tasks.sweep import latest_enter
 from src.tasks.sweep import notice_matches
 from src.tasks.sweep import skip_to_summary
 from src.tasks.sweep import sweep
-from src.tasks.sweep import tickets_owned
+from src.tasks.sweep import owned
 
 # Where the Bounty and Scrimmage frames are, under `captures/`.
 FRAMES = "bounty/android"
@@ -49,14 +52,15 @@ class TestBounty(BATestCase):
     task_class = DailyRunTask
 
     @contextmanager
-    def patched(self, place: str, setting: str = "Bounty location"):
+    def patched(self, place: str, setting: str = "Bounty location", extra: dict | None = None):
         """Run the part as if the lobby trip were done and the player had picked a place.
 
         Args:
             place: The setting's value for this test, such as "Overpass".
-            setting: The part's place setting, "Bounty location" unless the test runs Scrimmage.
+            setting: The part's place setting, "Bounty location" unless the test runs another part.
+            extra: The part's other settings, such as "Commissions sweeps".
         """
-        with mock.patch.object(self.task, "go"), mock.patch.object(self.task, "part_config", return_value={setting: place}):
+        with mock.patch.object(self.task, "go"), mock.patch.object(self.task, "part_config", return_value={setting: place, **(extra or {})}):
             yield
 
     def test_no_tickets_skips_without_entering(self):
@@ -69,18 +73,23 @@ class TestBounty(BATestCase):
     def test_the_set_place_is_entered_and_its_latest_stage_swept(self):
         # Trinity has 4 stages, so its latest is not at the list's bottom edge.
         bounty = ["01_campaign", "02_location_select"]
-        for part, place, shown, ticket, y in [
-            (BountyPart(), "Overpass", frames(FRAMES, *bounty, "03_stage_list", "04_mission_info"), "Bounty Ticket", 0.88),
-            (BountyPart(), "Desert Railroad", frames(FRAMES, *bounty, "15_desert_list", "04_mission_info"), "Bounty Ticket", 0.88),
-            (ScrimmagePart(), "Trinity", [f"{FRAMES}/01_campaign", *frames(SCRIMMAGE, "00_academy_select", "03_trinity_list", "04_mission_info")], "Scrimmage Ticket", 0.671),
-            (ScrimmagePart(), "Gehenna", [f"{FRAMES}/01_campaign", *frames(SCRIMMAGE, "00_academy_select", "01_gehenna_list", "04_mission_info")], "Scrimmage Ticket", 0.671),
+        # Commissions passes its sweeps setting as the limit, and lets the Notice name any AP total.
+        for part, place, shown, extra, ticket, y, limit, any_amount in [
+            (BountyPart(), "Overpass", frames(FRAMES, *bounty, "03_stage_list", "04_mission_info"), None, "Bounty Ticket", 0.88, 0, False),
+            (BountyPart(), "Desert Railroad", frames(FRAMES, *bounty, "15_desert_list", "04_mission_info"), None, "Bounty Ticket", 0.88, 0, False),
+            (ScrimmagePart(), "Trinity", [f"{FRAMES}/01_campaign", *frames(SCRIMMAGE, "00_academy_select", "03_trinity_list", "04_mission_info")], None,
+             "Scrimmage Ticket", 0.671, 0, False),
+            (ScrimmagePart(), "Gehenna", [f"{FRAMES}/01_campaign", *frames(SCRIMMAGE, "00_academy_select", "01_gehenna_list", "04_mission_info")], None,
+             "Scrimmage Ticket", 0.671, 0, False),
+            (CommissionsPart(), "Base Defense", [f"{FRAMES}/01_campaign", *frames(COMMISSIONS, "03_request_select", "04_base_defense_list", "05_mission_info")],
+             {"Commissions sweeps": 2}, "AP", 0.880, 2, True),
         ]:
             with self.subTest(part=part.name, place=place):
                 sent = self.record_inputs()
                 self.show_per_input(sent, *shown)
-                with self.patched(place, part.settings[0].key), mock.patch("src.tasks.sweep.sweep", return_value=15) as swept:
+                with self.patched(place, part.settings[0].key, extra), mock.patch("src.tasks.sweep.sweep", return_value=15) as swept:
                     self.assertEqual(part.run(self.task), Result.DONE)
-                swept.assert_called_once_with(self.task, ticket)
+                swept.assert_called_once_with(self.task, ticket, limit, any_amount)
                 self.assert_clicks(sent, [part.tile, part.places[place], (0.873, y)])
 
     def test_an_unknown_location_fails_without_clicking(self):
@@ -91,12 +100,14 @@ class TestBounty(BATestCase):
             self.assertRaisesRegex(RuntimeError, "Old Location", BountyPart().run, self.task)
         self.assertEqual(sent, [])
 
-    def test_tickets_owned(self):
-        for frame, owned in [(f"{FRAMES}/02_location_select", 15), (f"{FRAMES}/13_location_zero", 0), (f"{SCRIMMAGE}/00_academy_select", 15)]:
+    def test_stock_owned(self):
+        # Commissions has no tickets, so it reads the top bar's AP.
+        for frame, box, want in [(f"{FRAMES}/02_location_select", TICKETS_BOX, 15), (f"{FRAMES}/13_location_zero", TICKETS_BOX, 0),
+                                 (f"{SCRIMMAGE}/00_academy_select", TICKETS_BOX, 15), (f"{COMMISSIONS}/03_request_select", AP_BOX, 138)]:
             for size in (None, SMALL):
                 with self.subTest(frame=frame, size=size):
                     self.show(load_frame(frame, size))
-                    self.assertEqual(tickets_owned(self.task), owned)
+                    self.assertEqual(owned(self.task, box), want)
 
     def test_latest_enter_is_the_bottom_one(self):
         # Trinity has 4 stages, so its latest is not at the list's bottom edge.

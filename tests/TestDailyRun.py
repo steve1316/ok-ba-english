@@ -107,13 +107,15 @@ class TestDailyRun(BATestCase):
 
     def test_run_order_offers_the_cafe_once_and_allows_repeats(self):
         # Against the real `PARTS`: the Cafe's three parts are one pickable entry with their own switches, no other part has a switch,
-        # and the Shop's, Bounty's and Scrimmage's own settings each get a section of their own.
+        # and the Shop's, Bounty's, Scrimmage's and Commissions' own settings each get a section of their own.
         shop = ["Normal items", "Tactical Challenge items", "Tactical Challenge refreshes"]
         run_order_type = self.task.config_type[RUN_ORDER]
-        self.assertEqual(run_order_type["options_available"], ["Cafe", "Lessons", "Mail", "Free Daily Pack", "Shop", "Bounty", "Scrimmage", "Tasks"])
+        self.assertEqual(run_order_type["options_available"], ["Cafe", "Lessons", "Mail", "Free Daily Pack", "Shop", "Bounty", "Scrimmage", "Commissions", "Tasks"])
         self.assertTrue(run_order_type["allow_duplication"])
-        self.assertEqual(set(self.task.default_config), {RUN_ORDER, "Cafe Earnings", "Cafe Invite", "Cafe Headpat", *shop, "Bounty location", "Scrimmage academy"})
-        self.assertEqual(self.task.config_sections, [("Cafe", ["Cafe Earnings", "Cafe Invite", "Cafe Headpat"]), ("Shop", shop), ("Bounty", ["Bounty location"]), ("Scrimmage", ["Scrimmage academy"])])
+        self.assertEqual(set(self.task.default_config), {RUN_ORDER, "Cafe Earnings", "Cafe Invite", "Cafe Headpat", *shop, "Bounty location", "Scrimmage academy",
+                                                            "Commissions request", "Commissions sweeps"})
+        self.assertEqual(self.task.config_sections, [("Cafe", ["Cafe Earnings", "Cafe Invite", "Cafe Headpat"]), ("Shop", shop), ("Bounty", ["Bounty location"]), ("Scrimmage", ["Scrimmage academy"]),
+                                                       ("Commissions", ["Commissions request", "Commissions sweeps"])])
 
     def test_wrong_android_display_stops_the_run_before_any_part(self):
         # MuMu reports its size portrait, and an override line beats the physical one.
