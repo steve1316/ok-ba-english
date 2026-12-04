@@ -19,12 +19,14 @@ from src.tasks.parts import Result
 from src.tasks.scrimmage import ScrimmagePart
 from src.tasks.sweep import CLOSE_X
 from src.tasks.sweep import MAX
+from src.tasks.sweep import MINUS
 from src.tasks.sweep import NOTICE_BODY_BOX
 from src.tasks.sweep import NOTICE_CANCEL
 from src.tasks.sweep import NOTICE_CONFIRM
 from src.tasks.sweep import START_SWEEP
 from src.tasks.sweep import SUMMARY_CONFIRM
 from src.tasks.sweep import latest_enter
+from src.tasks.sweep import notice_matches
 from src.tasks.sweep import skip_to_summary
 from src.tasks.sweep import sweep
 from src.tasks.sweep import tickets_owned
@@ -32,6 +34,9 @@ from src.tasks.sweep import tickets_owned
 # Where the Bounty and Scrimmage frames are, under `captures/`.
 FRAMES = "bounty/android"
 SCRIMMAGE = "scrimmage/android"
+COMMISSIONS = "commissions/android"
+# The Bounty frames that follow a confirmed Notice, through to the Stage List.
+AFTER_CONFIRM = frames(FRAMES, "07_after_confirm_6", "08_skip_shown", "11_back_to_info", "12_stage_list_after")
 # The three objective stars on Mission Info. Blanked, none of them reads yellow.
 STAR_BOX = (0.115, 0.49, 0.145, 0.62)
 # Where OCR reads "Skip" on the captured Sweep Complete frames.
@@ -123,6 +128,39 @@ class TestBounty(BATestCase):
                             *frames(FRAMES, "07_after_confirm_6", "08_skip_shown", "11_back_to_info", "12_stage_list_after"))
         self.assertEqual(sweep(self.task, "Scrimmage Ticket"), 15)
         self.assert_clicks(sent, [MAX, START_SWEEP, NOTICE_CONFIRM, SKIP, SUMMARY_CONFIRM, CLOSE_X])
+
+    def test_a_commissions_sweep_stops_at_its_limit(self):
+        # Max sets 3 on these frames. A limit under it presses minus down to it, and a limit over it sweeps Max.
+        read = self.task.read_texts
+        for case, limit, shown, body, want, presses in [
+            ("max", 0, ["05_mission_info", "06_max", "07_sweep_notice"], None, 3, [MAX]),
+            ("above", 5, ["05_mission_info", "06_max", "07_sweep_notice"], None, 3, [MAX]),
+            ("two", 2, ["05_mission_info", "06_max", "09_minus", "07_sweep_notice"], "Use 80 AP to Sweep 2 time(s)?", 2, [MAX, MINUS]),
+            ("one", 1, ["05_mission_info", "06_max", "09_minus", "05_mission_info", "07_sweep_notice"], "Use 40 AP to Sweep 1 time(s)?", 1, [MAX, MINUS, MINUS]),
+        ]:
+            with self.subTest(case=case):
+                sent = self.record_inputs()
+                self.show_per_input(sent, *frames(COMMISSIONS, *shown), *AFTER_CONFIRM)
+                # The real Notice says "Sweep 3", so a smaller count's Notice is swapped in while it is up, after the presses and Start Sweep.
+                up = len(presses) + 1
+                texts = lambda box: [body] if body and box == NOTICE_BODY_BOX and len(sent) == up else read(box)
+                with mock.patch.object(self.task, "read_texts", side_effect=texts):
+                    self.assertEqual(sweep(self.task, "AP", limit, any_amount=True), want)
+                self.assert_clicks(sent, [*presses, START_SWEEP, NOTICE_CONFIRM, SKIP, SUMMARY_CONFIRM, CLOSE_X])
+
+    def test_a_minus_that_never_lands_stops_before_sweeping(self):
+        # The count stays at Max's 3, so sweeping now would spend more AP than the setting allows.
+        sent = self.record_inputs()
+        self.show_per_input(sent, *frames(COMMISSIONS, "05_mission_info", "06_max", "06_max", "06_max", "10_stage_list_after"))
+        self.assertRaisesRegex(RuntimeError, "sweep count stuck", sweep, self.task, "AP", 2, any_amount=True)
+        self.assertEqual(sent, [MAX, MINUS, MINUS, CLOSE_X])
+
+    def test_notice_matches_an_ap_amount(self):
+        # An AP Notice names the total cost, not the count, but the count after "Sweep" must still match. A ticket Notice stays exact.
+        for text, ticket, any_amount, want in [("Use 120 AP to Sweep 3 time(s)?", "AP", True, True), ("Use 120 Pyroxene to Sweep 3", "AP", True, False),
+                                               ("Use 120 AP to Sweep 30", "AP", True, False), ("Use 120 Bounty Ticket to Sweep 3", "Bounty Ticket", False, False)]:
+            with self.subTest(text=text):
+                self.assertEqual(notice_matches(text, 3, ticket, any_amount), want)
 
     def test_a_full_sweep_clicks_in_order(self):
         # The tooltip case: the summary's first Confirm only closes an item tooltip, so a second one must follow.
