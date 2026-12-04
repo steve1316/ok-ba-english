@@ -4,9 +4,6 @@ Players start the game themselves, since `start_exe` is off, so this only has to
 A run that finds the game already on a known page skips it. Adapted from BAAH's `EnterGame` (MIT).
 """
 
-from typing import Any
-
-from src.tasks.BaseBATask import BaseBATask
 from src.tasks.pages import LOBBY
 from src.tasks.pages import PAGES
 from src.tasks.parts import Part
@@ -22,6 +19,9 @@ class StartGamePart(Part):
     """Reach the lobby after a game start. First in `PARTS`, so every later part starts in a settled game."""
 
     name = "Start Game"
+    description = "Taps through the title screen and login popups to a settled Lobby."
+    info = "Skipped when the game is already past the Lobby. Start the game yourself first."
+    section = "Start"
 
     def can_start_here(self, task) -> bool:
         """Start wherever the game is, since a title or loading screen has no way back to the lobby.
@@ -38,7 +38,7 @@ class StartGamePart(Part):
         """Wait for a settled lobby, tapping the title screen and clearing login popups on the way.
 
         Args:
-            task: The running `DailyRunTask` or `StartGameTask`.
+            task: The running `DailyRunTask`, or a single-part task starting the game first.
 
         Returns:
             SKIPPED when the game was already on a page past the lobby. DONE once the lobby held, from a title screen or a lobby.
@@ -51,23 +51,3 @@ class StartGamePart(Part):
             return Result.SKIPPED
         task.wait_any({LOBBY}, START_TIMEOUT, hold=LOBBY_HOLD)
         return Result.DONE
-
-
-class StartGameTask(BaseBATask):
-
-    def __init__(self, *args: Any, **kwargs: Any):
-        """Name the task for the GUI.
-
-        Args:
-            *args: Passed through to `BaseTask` by the framework.
-            **kwargs: Passed through to `BaseTask` by the framework.
-        """
-        super().__init__(*args, **kwargs)
-        self.name = "Start Game"
-        self.description = "Wait for the running game to reach the Lobby"
-
-    def run(self):
-        """Check the emulator display, then bring the game to the lobby and log how it went."""
-        self.check_display()
-        self.lobby_seen = False
-        self.log_info(f"Start Game: {StartGamePart().run(self).value}")

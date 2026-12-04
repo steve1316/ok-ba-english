@@ -150,7 +150,7 @@ def _task(name: str) -> BaseTask:
     """Find a registered task by its class name.
 
     Args:
-        name: The class name a request gave, such as `StartGameTask`.
+        name: The class name a request gave, such as `DailyRunTask`.
 
     Returns:
         The registered task instance.
@@ -485,7 +485,7 @@ def set_running(task: str, running: bool) -> dict:
     """Start or stop a task, as its Start and Stop buttons would.
 
     Args:
-        task: The task's class name, such as `StartGameTask`.
+        task: The task's class name, such as `DailyRunTask`.
         running: True to start it, False to stop it.
 
     Returns:

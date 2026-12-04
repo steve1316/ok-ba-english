@@ -179,7 +179,7 @@ def settings(task: str) -> dict:
     """Read every setting a task carries.
 
     Args:
-        task: The task's class name, such as `StartGameTask`.
+        task: The task's class name, such as `DailyRunTask`.
 
     Returns:
         The task's settings by config key.

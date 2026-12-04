@@ -16,7 +16,7 @@ from src.tasks.BaseBATask import POPUP_ACTIONS
 from src.tasks.pages import REWARD
 from src.tasks.pages import TITLE
 from src.tasks.parts import Result
-from src.tasks.StartGameTask import StartGamePart
+from src.tasks.start_game import StartGamePart
 
 # Live captures of a game start on each client, and of the popups the lobby throws after a daily reset.
 START = "core_loop/start/"
@@ -84,7 +84,7 @@ class TestWait(BATestCase):
                 sent.clear()
                 self.task.lobby_seen = False
                 self.show(*frames)
-                with mock.patch("src.tasks.StartGameTask.LOBBY_HOLD", 0.5):
+                with mock.patch("src.tasks.start_game.LOBBY_HOLD", 0.5):
                     self.assertEqual(StartGamePart().run(self.task), Result.DONE)
                 self.assert_clicks(sent, clicks)
 

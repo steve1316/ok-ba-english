@@ -21,6 +21,12 @@ class Part:
 
     # Shown in the run summary and used as the part's on/off config key.
     name = ""
+    # One line under the part's switch, saying what it does.
+    description = ""
+    # The fine print on the switch's info icon.
+    info = ""
+    # The settings header the switch sits under.
+    section = ""
 
     def can_start_here(self, task: BaseBATask) -> bool:
         """Say whether the part can start from the current screen, which spares the trip to the lobby.

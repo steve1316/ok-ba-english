@@ -64,6 +64,9 @@ class MailPart(ClaimPart):
     """Claim everything in the mailbox."""
 
     name = "Mail"
+    description = "Claims everything in the Mailbox."
+    info = "Runs after the Cafe by default, since AP over the limit is sent to the Mailbox."
+    section = "Claims"
     page = "mailbox"
     buttons = (MAIL_CLAIM_ALL,)
 
@@ -72,5 +75,8 @@ class TasksPart(ClaimPart):
     """Claim finished tasks, then the daily completion reward."""
 
     name = "Tasks"
+    description = "Claims the finished tasks, then the daily completion reward."
+    info = "Runs last by default, so what the other parts finish counts toward it."
+    section = "Claims"
     page = "tasks"
     buttons = (TASKS_CLAIM_ALL, TASKS_COMPLETE)

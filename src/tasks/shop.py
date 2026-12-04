@@ -32,6 +32,9 @@ class FreePackPart(Part):
     """Buy the Free Daily Pack."""
 
     name = "Free Daily Pack"
+    description = "Takes the Cash Shop's free daily pack."
+    info = "Nothing is bought unless the price reads Free, on the card and again on the purchase dialog."
+    section = "Claims"
 
     def can_start_here(self, task) -> bool:
         """Start in the Cash Shop without going back to the lobby.
