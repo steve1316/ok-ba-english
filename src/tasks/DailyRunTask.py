@@ -36,7 +36,8 @@ class DailyRunTask(BaseBATask):
         self.results: dict[str, Result] = {}
 
     def run(self):
-        """Run each enabled part, then log one summary line."""
+        """Check the emulator display, run each enabled part, then log one summary line."""
+        self.check_display()
         self.results = {}
         self.lobby_seen = False
         for part in self.parts:

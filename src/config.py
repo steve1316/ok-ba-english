@@ -40,7 +40,7 @@ config = {
         'require_bg': True,
     },
     'adb': {
-        # The Global Android client. MuMu at 1280x720, DPI 240 matches the Steam client's layout.
+        # The Global Android client. Tasks refuse to start unless the emulator is at 1920x1080, 240 DPI.
         'packages': ['com.nexon.bluearchive'],
     },
     'supported_resolution': {

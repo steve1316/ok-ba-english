@@ -3,6 +3,7 @@
 Screen reads use fractions of a 16:9 frame, so one code path serves the Steam client and the emulator.
 """
 
+import re
 import time
 from collections.abc import Callable
 from collections.abc import Iterable
@@ -40,6 +41,9 @@ POPUP_ACTIONS = {
     # The restore button. A tap can be dropped, which the wait's retry covers.
     "lobby_idle": ICON,
 }
+# The one emulator display the templates and click points are measured on. `wm size` may report it either way round.
+ANDROID_SIZE = (1920, 1080)
+ANDROID_DPI = 240
 
 
 class DangerousPopup(RuntimeError):
@@ -149,6 +153,22 @@ class BaseBATask(BaseTask):
         else:
             self.click_relative(*action)
         return seen
+
+    def check_display(self):
+        """Stop when the emulator is not at `ANDROID_SIZE` and `ANDROID_DPI`. The Steam client has no such setting, so it always passes.
+
+        Raises:
+            RuntimeError: The emulator's display differs. The message says what to set and what it is now.
+        """
+        if not self.is_adb():
+            return
+        # An "Override" line, when there is one, follows the "Physical" one and is what the game draws at.
+        sizes = re.findall(r"(\d+)x(\d+)", self.adb_shell("wm size"))
+        # Longest side first, since MuMu reports its size portrait.
+        width, height = sorted(map(int, sizes[-1]), reverse=True)
+        dpi = int(re.findall(r"\d+", self.adb_shell("wm density"))[-1])
+        if (width, height) != ANDROID_SIZE or dpi != ANDROID_DPI:
+            raise RuntimeError(f"Set the emulator to {ANDROID_SIZE[0]}x{ANDROID_SIZE[1]} at {ANDROID_DPI} DPI. It is at {width}x{height}, {dpi} DPI.")
 
     def wait_any(self, names: Iterable[str], timeout: float = 10, on_miss: Callable[[], None] | None = None) -> str:
         """Wait for one of `names` to show and hold for `SETTLE`, checking every frame, and clear known popups on the way.
