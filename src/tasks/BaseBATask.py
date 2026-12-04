@@ -18,6 +18,7 @@ from src.tasks.pages import DANGEROUS
 from src.tasks.pages import DIALOGS
 from src.tasks.pages import ENTRY
 from src.tasks.pages import FULL
+from src.tasks.pages import GUIDE
 from src.tasks.pages import HOME
 from src.tasks.pages import LOADING
 from src.tasks.pages import LOBBY
@@ -60,6 +61,8 @@ POPUP_ACTIONS = {
     REWARD: (0.5, 0.878),
     # Confirm. The notice closes and leaves the claim unclaimed.
     FULL: (0.5, 0.732),
+    # The Cafe visitor Guide's Confirm.
+    GUIDE: (0.5, 0.638),
 }
 # The one emulator display the templates and click points are measured on. `wm size` may report it either way round.
 ANDROID_SIZE = (1920, 1080)

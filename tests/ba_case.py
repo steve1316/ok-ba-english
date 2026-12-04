@@ -58,6 +58,23 @@ def load_frame(name: str, size: tuple[int, int] | None = None) -> np.ndarray:
     return cv2.resize(frame, size, interpolation=cv2.INTER_AREA) if size else frame
 
 
+def blank(name: str, box: tuple[float, float, float, float]) -> np.ndarray:
+    """Load a frame and paint one box a flat colour, so OCR reads nothing there.
+
+    Args:
+        name: A frame stem or `captures/` path, as `load_frame` takes it.
+        box: `(x, y, to_x, to_y)` in frame fractions, such as `PRICE_BOX`.
+
+    Returns:
+        The frame with the box painted over in its median colour.
+    """
+    frame = load_frame(name)
+    height, width = frame.shape[:2]
+    x, y, to_x, to_y = int(box[0] * width), int(box[1] * height), int(box[2] * width), int(box[3] * height)
+    frame[y:to_y, x:to_x] = np.median(frame[y:to_y, x:to_x].reshape(-1, 3), axis=0)
+    return frame
+
+
 class BATestCase(TaskTestCase):
     """Run one task class against saved frames with no game attached."""
 

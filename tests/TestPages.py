@@ -45,6 +45,14 @@ SCREENS = {
     "core_loop/shop/04_general_daily_free_pack": "shop_daily",
     "core_loop/shop/07_general_daily_claimed": "shop_daily",
     "core_loop/shop/05_purchase_free_confirm": "purchase",
+    # Each Cafe is named by its "Move to Cafe No. N" button, which names the other one. Dialogs over a Cafe win over the Cafe.
+    "cafe/invite/00_cafe1_available": "cafe_1",
+    "cafe/02_cafe1_main": "cafe_1",
+    "cafe/13_cafe2_zoomed_out": "cafe_2",
+    "cafe/01_cafe1_visitor_guide": "guide",
+    "cafe/invite/01_list_pinned": "momotalk",
+    "cafe/invite/03_list_rank_lowest_first": "momotalk",
+    "cafe/invite/02_sort_panel": "sort",
 }
 # The smallest window `supported_resolution` allows.
 SMALL = (1280, 720)
