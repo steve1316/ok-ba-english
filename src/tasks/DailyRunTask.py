@@ -18,6 +18,7 @@ PARTS: list[Part] = []
 
 
 class DailyRunTask(BaseBATask):
+    """The one-time task that runs every enabled part of `PARTS` in order."""
 
     def __init__(self, *args: Any, **kwargs: Any):
         """Name the task for the GUI and give each part an on/off switch.

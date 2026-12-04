@@ -5,6 +5,8 @@ The runner in `DailyRunTask` calls each part in a fixed order and records its `R
 
 from enum import Enum
 
+from src.tasks.BaseBATask import BaseBATask
+
 
 class Result(Enum):
     """How a part ended."""
@@ -20,7 +22,7 @@ class Part:
     # Shown in the run summary and used as the part's on/off config key.
     name = ""
 
-    def can_start_here(self, task) -> bool:
+    def can_start_here(self, task: BaseBATask) -> bool:
         """Say whether the part can start from the current screen, which spares the trip to the lobby.
 
         Args:
@@ -31,7 +33,7 @@ class Part:
         """
         return False
 
-    def run(self, task) -> Result:
+    def run(self, task: BaseBATask) -> Result:
         """Do the part's work.
 
         Args:

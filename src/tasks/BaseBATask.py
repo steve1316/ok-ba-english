@@ -186,6 +186,7 @@ class BaseBATask(BaseTask):
         held_since = time.time()
 
         def retry_if_dropped():
+            """Click again once `source` has held for `RETRY_AFTER` since the last click."""
             nonlocal held_since
             if self.current_page({source}) != source:
                 held_since = None

@@ -98,6 +98,11 @@ class BATestCase(TaskTestCase):
         start = None
 
         def serve() -> np.ndarray:
+            """Pick the frame the clock is on, starting the clock at the first capture.
+
+            Returns:
+                The frame for the time since the first capture.
+            """
             nonlocal start
             start = start or time.time()
             elapsed = time.time() - start
@@ -135,6 +140,11 @@ class BATestCase(TaskTestCase):
         index, shown_at, seen = 0, 0.0, 0
 
         def serve() -> np.ndarray:
+            """Move to the next frame if an input arrived since the last capture and the current frame has settled.
+
+            Returns:
+                The current frame.
+            """
             nonlocal index, shown_at, seen
             if len(sent) > seen and time.time() - shown_at >= settle and index < len(loaded) - 1:
                 index, shown_at = index + 1, time.time()
