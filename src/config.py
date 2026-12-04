@@ -32,8 +32,8 @@ config = {
     'windows': {
         'exe': ['BlueArchive.exe'],
         'hwnd_class': 'UnityWndClass',
-        # PostMessage clicks in the background. Genshin is the fallback for a client that ignores posted input.
-        'interaction': ['PostMessage', 'Genshin'],
+        # The Steam client ignores a plain posted click. Genshin briefly moves the real cursor to the spot, which it accepts.
+        'interaction': ['Genshin'],
         'capture_method': ['WGC', 'BitBlt_RenderFull'],
         'check_hdr': False,
         'force_no_hdr': False,
