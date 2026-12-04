@@ -76,6 +76,7 @@ config = {
         'artifact_directory': str(ROOT / 'logs' / 'mcp'),
     },
     'onetime_tasks': [
+        ['src.tasks.DailyRunTask', 'DailyRunTask'],
         ['src.tasks.StartGameTask', 'StartGameTask'],
     ],
     'trigger_tasks': [],
