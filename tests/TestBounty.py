@@ -4,6 +4,7 @@ The frames are git-ignored under `captures/bounty/android/` and the Scrimmage an
 """
 
 import unittest
+from contextlib import contextmanager
 from unittest import mock
 
 from tests.ba_case import SMALL
@@ -11,6 +12,10 @@ from tests.ba_case import BATestCase
 from tests.ba_case import blank
 from tests.ba_case import load_frame
 from src.tasks.DailyRunTask import DailyRunTask
+from src.tasks.bounty import BOUNTY_TILE
+from src.tasks.bounty import LOCATIONS
+from src.tasks.bounty import BountyPart
+from src.tasks.parts import Result
 from src.tasks.sweep import CLOSE_X
 from src.tasks.sweep import MAX
 from src.tasks.sweep import NOTICE_BODY_BOX
@@ -45,6 +50,41 @@ def frames(*names: str) -> list[str]:
 
 class TestBounty(BATestCase):
     task_class = DailyRunTask
+
+    @contextmanager
+    def patched(self, location: str):
+        """Run the part as if the lobby trip were done and the player had picked a location.
+
+        Args:
+            location: The "Bounty location" setting's value for this test.
+        """
+        with mock.patch.object(self.task, "go"), mock.patch.object(self.task, "part_config", return_value={"Bounty location": location}):
+            yield
+
+    def test_no_tickets_skips_without_entering(self):
+        sent = self.record_inputs()
+        self.show_per_input(sent, *frames("01_campaign", "13_location_zero"))
+        with self.patched("Overpass"):
+            self.assertEqual(BountyPart().run(self.task), Result.SKIPPED)
+        self.assertEqual(sent, [BOUNTY_TILE])
+
+    def test_the_set_location_is_entered_and_its_latest_stage_swept(self):
+        for location, stage_list in [("Overpass", "03_stage_list"), ("Desert Railroad", "15_desert_list")]:
+            with self.subTest(location=location):
+                sent = self.record_inputs()
+                self.show_per_input(sent, *frames("01_campaign", "02_location_select", stage_list, "04_mission_info"))
+                with self.patched(location), mock.patch("src.tasks.bounty.sweep", return_value=15) as swept:
+                    self.assertEqual(BountyPart().run(self.task), Result.DONE)
+                swept.assert_called_once_with(self.task, "Bounty Ticket")
+                self.assert_clicks(sent, [BOUNTY_TILE, LOCATIONS[location], (0.873, 0.88)])
+
+    def test_an_unknown_location_fails_without_clicking(self):
+        # A setting saved before an option was renamed must not click a missing point.
+        sent = self.record_inputs()
+        self.show_per_input(sent, *frames("01_campaign"))
+        with self.patched("Old Location"):
+            self.assertRaisesRegex(RuntimeError, "Old Location", BountyPart().run, self.task)
+        self.assertEqual(sent, [])
 
     def test_tickets_owned(self):
         for frame, owned in [(f"{FRAMES}/02_location_select", 15), (f"{FRAMES}/13_location_zero", 0), ("scrimmage/android/00_academy_select", 15)]:
