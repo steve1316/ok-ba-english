@@ -211,18 +211,22 @@ def on_bot_thread(action: Callable[[BaseTask], Any]) -> Any:
 
 
 def _ensure_device():
-    """Connect the selected device if capture is not running yet, the way the Start button would.
+    """Connect the selected device if capture is not running yet, the way the Start button would, without launching the game.
 
     Raises:
-        RuntimeError: No device is selected, or it could not be started.
+        RuntimeError: No device is selected, the game is not running, or it could not be connected.
     """
     if _executor().connected():
         return
     og.device_manager.do_refresh(True)
-    if og.device_manager.get_preferred_device() is None:
+    device = og.device_manager.get_preferred_device()
+    if device is None:
         raise RuntimeError("no device selected - pick the game window or emulator in the GUI")
+    # `start_device` launches a device that is not running. The Start button skips it when `start_exe` is off, so the bridge refuses instead.
+    if not device["connected"] and not og.app.start_controller.start_exe:
+        raise RuntimeError("the game or its emulator is not running - start it, then connect again")
     if not og.app.start_controller.start_device(initial_refresh_done=True):
-        raise RuntimeError("the selected device could not be started - see the app log")
+        raise RuntimeError("the selected device could not be connected - see the app log")
 
 
 def status() -> dict:

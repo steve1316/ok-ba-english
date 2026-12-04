@@ -29,6 +29,18 @@ SCREENS = {
     f"{ANDROID_FRAMES}/notice": "notice",
     f"{ANDROID_FRAMES}/menu": "menu",
     f"{ANDROID_FRAMES}/quit": "quit",
+    # Live captures, skipped on a machine without them. "CLICK TO START" blinks, so the title must hold without it.
+    "core_loop/start/04_title": "title",
+    "core_loop/start/05_title_blink": "title",
+    "core_loop/start/01_unpacking": "unpacking",
+    "core_loop/start/03_loading": "loading",
+    "core_loop/start/08_black_loading": "loading",
+    # The lobby is drawn but still loading, so it does not count as the lobby yet.
+    "core_loop/reset/07_lobby_now_loading": "loading",
+    "core_loop/start/android/04_title": "title",
+    "core_loop/start/android/01_resetting": "unpacking",
+    "core_loop/start/android/06_loading": "loading",
+    "core_loop/start/android/08_loading_fade": "loading",
 }
 # The smallest window `supported_resolution` allows.
 SMALL = (1280, 720)

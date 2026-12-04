@@ -32,6 +32,8 @@ config = {
     'windows': {
         'exe': ['BlueArchive.exe'],
         'hwnd_class': 'UnityWndClass',
+        # Players start the game themselves. On, ok-script's Start would launch it, which also needs admin rights.
+        'start_exe': False,
         # The Steam client ignores a plain posted click. Genshin briefly moves the real cursor to the spot, which it accepts.
         'interaction': ['Genshin'],
         'capture_method': ['WGC', 'BitBlt_RenderFull'],
