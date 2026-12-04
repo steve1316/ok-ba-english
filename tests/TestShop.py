@@ -9,6 +9,7 @@ from unittest import mock
 from tests.ba_case import SMALL
 from tests.ba_case import BATestCase
 from tests.ba_case import blank
+from tests.ba_case import frames
 from tests.ba_case import load_frame
 from src.tasks.DailyRunTask import DailyRunTask
 from src.tasks.item_shop import BAR_BOX
@@ -40,18 +41,6 @@ DEFAULT_TC = ["Lesser Energy Drink (30 AP) x1", "Normal Energy Drink (60 AP) x1"
 DIALOG_NORMAL_LINE = (0.46, 0.30, 0.60, 0.335)
 
 
-def frames(*names: str) -> list[str]:
-    """Name Shop frames by their stems.
-
-    Args:
-        names: Stems under `FRAMES`, such as "tc_top".
-
-    Returns:
-        The `captures/` paths `load_frame` takes.
-    """
-    return [f"{FRAMES}/{name}" for name in names]
-
-
 class TestShop(BATestCase):
     task_class = DailyRunTask
 
@@ -79,19 +68,19 @@ class TestShop(BATestCase):
     def test_one_refresh_wanted_confirms_once_and_stops(self):
         # The dialog reads 3/3 left. Confirming a second time, or opening the dialog again, would spend coins the setting did not allow.
         sent = self.record_inputs()
-        self.show_per_input(sent, *frames("tc_sold_out", "tc_refresh_dialog", "tc_sold_out"))
+        self.show_per_input(sent, *frames(FRAMES, "tc_sold_out", "tc_refresh_dialog", "tc_sold_out"))
         self.assertFalse(refresh_tc(self.task, DEFAULT_TC, 1))
         self.assertEqual(sent, [REFRESH, REFRESH_CONFIRM])
 
     def test_default_picks_tick_both_drinks_and_buy_once(self):
         sent = self.record_inputs()
-        self.show_per_input(sent, *frames("tc_top", "tc_top", "tc_two_ticked", "tc_purchase_dialog", "tc_reward", "tc_sold_out"))
+        self.show_per_input(sent, *frames(FRAMES, "tc_top", "tc_top", "tc_two_ticked", "tc_purchase_dialog", "tc_reward", "tc_sold_out"))
         self.assertTrue(buy_tab(self.task, TC_ITEMS, DEFAULT_TC))
         self.assert_clicks(sent, [(0.506, 0.277), (0.623, 0.277), (0.909, 0.92), (0.599, 0.792), (0.5, 0.878)])
 
     def test_sold_out_picks_are_skipped_without_clicks(self):
         sent = self.record_inputs()
-        self.show_per_input(sent, *frames("tc_sold_out"))
+        self.show_per_input(sent, *frames(FRAMES, "tc_sold_out"))
         self.assertFalse(buy_tab(self.task, TC_ITEMS, DEFAULT_TC))
         self.assertEqual(sent, [])
 
@@ -105,7 +94,7 @@ class TestShop(BATestCase):
             with self.subTest(case=case):
                 sent = self.record_inputs()
                 screens = [shown] if case == "bar" else [ticked, shown]
-                self.show_per_input(sent, *frames("tc_top", "tc_top"), *screens, *frames("tc_top"))
+                self.show_per_input(sent, *frames(FRAMES, "tc_top", "tc_top"), *screens, *frames(FRAMES, "tc_top"))
                 with self.assertRaises(RuntimeError):
                     buy_tab(self.task, TC_ITEMS, DEFAULT_TC)
                 self.assertNotIn(never, sent)
@@ -114,7 +103,7 @@ class TestShop(BATestCase):
     def test_too_little_owned_cancels_without_failing(self):
         # Short funds are an ordinary day, so the tab is skipped rather than failing the part.
         sent = self.record_inputs()
-        self.show_per_input(sent, *frames("tc_top", "tc_top", "tc_two_ticked", "tc_purchase_dialog", "tc_top"))
+        self.show_per_input(sent, *frames(FRAMES, "tc_top", "tc_top", "tc_two_ticked", "tc_purchase_dialog", "tc_top"))
         read = self.task.read_texts
         with mock.patch.object(self.task, "read_texts", side_effect=lambda box: ["10"] if box == OWNED_BOX else read(box)):
             self.assertFalse(buy_tab(self.task, TC_ITEMS, DEFAULT_TC))
@@ -143,7 +132,7 @@ class TestShop(BATestCase):
     def test_normal_picks_scroll_and_tick_each_slot_once(self):
         # Aether Dust x1 sits in rows 4 and 5 of column 1. A drag that did not take shows row 4 again, which must not be ticked twice.
         sent = self.record_inputs()
-        self.show_per_input(sent, *frames("normal_top", "normal_scroll1", "normal_scroll3", "normal_scroll3", "normal_scroll3", "normal_bottom"))
+        self.show_per_input(sent, *frames(FRAMES, "normal_top", "normal_scroll1", "normal_scroll3", "normal_scroll3", "normal_scroll3", "normal_bottom"))
         self.assertEqual(tick_picks(self.task, NORMAL_ITEMS, ["Aether Dust x1"]), {(4, 1), (5, 1)})
         self.assertEqual(len([point for point in sent if point != "scroll"]), 2)
         self.assertIn("scroll", sent)

@@ -10,6 +10,7 @@ from unittest import mock
 from tests.ba_case import SMALL
 from tests.ba_case import BATestCase
 from tests.ba_case import blank
+from tests.ba_case import frames
 from tests.ba_case import load_frame
 from src.tasks.DailyRunTask import DailyRunTask
 from src.tasks.bounty import BOUNTY_TILE
@@ -36,18 +37,6 @@ STAR_BOX = (0.115, 0.49, 0.145, 0.62)
 SKIP = (0.498, 0.708)
 
 
-def frames(*names: str) -> list[str]:
-    """Name Bounty frames by their stems.
-
-    Args:
-        names: Stems under `FRAMES`, such as "05_max".
-
-    Returns:
-        The `captures/` paths `load_frame` takes.
-    """
-    return [f"{FRAMES}/{name}" for name in names]
-
-
 class TestBounty(BATestCase):
     task_class = DailyRunTask
 
@@ -63,7 +52,7 @@ class TestBounty(BATestCase):
 
     def test_no_tickets_skips_without_entering(self):
         sent = self.record_inputs()
-        self.show_per_input(sent, *frames("01_campaign", "13_location_zero"))
+        self.show_per_input(sent, *frames(FRAMES, "01_campaign", "13_location_zero"))
         with self.patched("Overpass"):
             self.assertEqual(BountyPart().run(self.task), Result.SKIPPED)
         self.assertEqual(sent, [BOUNTY_TILE])
@@ -72,7 +61,7 @@ class TestBounty(BATestCase):
         for location, stage_list in [("Overpass", "03_stage_list"), ("Desert Railroad", "15_desert_list")]:
             with self.subTest(location=location):
                 sent = self.record_inputs()
-                self.show_per_input(sent, *frames("01_campaign", "02_location_select", stage_list, "04_mission_info"))
+                self.show_per_input(sent, *frames(FRAMES, "01_campaign", "02_location_select", stage_list, "04_mission_info"))
                 with self.patched(location), mock.patch("src.tasks.bounty.sweep", return_value=15) as swept:
                     self.assertEqual(BountyPart().run(self.task), Result.DONE)
                 swept.assert_called_once_with(self.task, "Bounty Ticket")
@@ -81,7 +70,7 @@ class TestBounty(BATestCase):
     def test_an_unknown_location_fails_without_clicking(self):
         # A setting saved before an option was renamed must not click a missing point.
         sent = self.record_inputs()
-        self.show_per_input(sent, *frames("01_campaign"))
+        self.show_per_input(sent, *frames(FRAMES, "01_campaign"))
         with self.patched("Old Location"):
             self.assertRaisesRegex(RuntimeError, "Old Location", BountyPart().run, self.task)
         self.assertEqual(sent, [])
@@ -109,8 +98,7 @@ class TestBounty(BATestCase):
         for case, after_skip, confirms in [("clean", ["08_skip_shown"], 1), ("tooltip", ["09_summary_tooltip", "10_summary_clean"], 2)]:
             with self.subTest(case=case):
                 sent = self.record_inputs()
-                self.show_per_input(sent, *frames("04_mission_info", "05_max", "06_sweep_notice", "07_after_confirm_6", *after_skip,
-                                                  "11_back_to_info", "12_stage_list_after"))
+                self.show_per_input(sent, *frames(FRAMES, "04_mission_info", "05_max", "06_sweep_notice", "07_after_confirm_6", *after_skip, "11_back_to_info", "12_stage_list_after"))
                 self.assertEqual(sweep(self.task, "Bounty Ticket"), 15)
                 self.assert_clicks(sent, [MAX, START_SWEEP, NOTICE_CONFIRM, SKIP, *[SUMMARY_CONFIRM] * confirms, CLOSE_X])
 
@@ -123,7 +111,7 @@ class TestBounty(BATestCase):
 
     def test_a_stage_without_three_stars_is_not_swept(self):
         sent = self.record_inputs()
-        self.show_per_input(sent, blank(f"{FRAMES}/04_mission_info", STAR_BOX), *frames("12_stage_list_after"))
+        self.show_per_input(sent, blank(f"{FRAMES}/04_mission_info", STAR_BOX), *frames(FRAMES, "12_stage_list_after"))
         self.assertRaisesRegex(RuntimeError, "needs 3 stars to sweep", sweep, self.task, "Bounty Ticket")
         self.assertEqual(sent, [CLOSE_X])
 
@@ -133,7 +121,8 @@ class TestBounty(BATestCase):
         for case, body in [("ticket", "Use 15 Pyroxene to Sweep 15"), ("count", "Use 5 Bounty Ticket to Sweep 5")]:
             with self.subTest(case=case):
                 sent = self.record_inputs()
-                self.show_per_input(sent, *frames("04_mission_info", "05_max", "06_sweep_notice", "05_max", "12_stage_list_after"))
+                self.show_per_input(sent, *frames(FRAMES, "04_mission_info", "05_max", "06_sweep_notice", "05_max", "12_stage_list_after"))
+                # The body box is also the Notice's probe box, so the body is swapped in only while the Notice is up, after Max and Start Sweep.
                 texts = lambda box: [body, "time(s)?"] if box == NOTICE_BODY_BOX and len(sent) == 2 else read(box)
                 with mock.patch.object(self.task, "read_texts", side_effect=texts):
                     self.assertRaisesRegex(RuntimeError, "sweep notice read", sweep, self.task, "Bounty Ticket")
