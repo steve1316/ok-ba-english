@@ -73,6 +73,18 @@ class DangerousPopup(RuntimeError):
     """A popup from `DANGEROUS` is up, such as a purchase prompt. Nothing was clicked, and the whole run has to stop."""
 
 
+def upscaler(scale: float) -> Callable[[np.ndarray], np.ndarray]:
+    """Make an OCR `frame_processor` that enlarges each cropped box before it is read.
+
+    Args:
+        scale: How many times larger, from `read_texts`' frame height or a caller's own constant.
+
+    Returns:
+        The processor, for ok-script's `ocr`.
+    """
+    return lambda image: cv2.resize(image, None, fx=scale, fy=scale, interpolation=cv2.INTER_CUBIC)
+
+
 class BaseBATask(BaseTask):
     """Base class the Blue Archive tasks share: knowing which screen is up, and getting to another one."""
 
@@ -111,8 +123,7 @@ class BaseBATask(BaseTask):
             self.texts_frame, self.texts_seen = self.frame, {}
         if box not in self.texts_seen:
             scale = OCR_HEIGHT / self.frame.shape[0]
-            upscale = (lambda image: cv2.resize(image, None, fx=scale, fy=scale, interpolation=cv2.INTER_CUBIC)) if scale > 1 else None
-            self.texts_seen[box] = [text.name for text in self.ocr(*box, frame_processor=upscale)]
+            self.texts_seen[box] = [text.name for text in self.ocr(*box, frame_processor=upscaler(scale) if scale > 1 else None)]
         return self.texts_seen[box]
 
     def find_probe(self, probe: Probe) -> tuple[float, float] | None:
