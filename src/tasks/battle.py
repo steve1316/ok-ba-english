@@ -1,7 +1,8 @@
 """Fight a stage from its Mission Info: Quick Formation's Auto team, the fastest speed, AUTO on, then the screens back to the stage list.
 
 The user's rules for every battle the bot plays. Speed and AUTO are read by colour, never counted, since the game remembers the last battle's
-setting. The after-battle screens are pressed by what each one shows, so a battle without the event bonus panel still gets home.
+setting. The after-battle screens are pressed by what each one shows, so a battle without the event bonus panel still gets home, and a story
+played before or after the fight is skipped.
 """
 
 from typing import Any
@@ -14,6 +15,8 @@ from src.tasks.pages import MISSION_INFO
 from src.tasks.pages import QUICK_FORMATION
 from src.tasks.pages import REWARD
 from src.tasks.pages import REWARD_SKIP
+from src.tasks.pages import STORY
+from src.tasks.pages import STORY_SKIP
 from src.tasks.sweep import STAR_YELLOW
 from src.tasks.sweep import press_until
 from src.tasks.sweep import press_until_changed
@@ -56,6 +59,12 @@ BONUS_CONFIRM = (0.50, 0.93)
 SKIP = (0.93, 0.068)
 REWARD_CONFIRM = (0.60, 0.915)
 CHAIN = {BATTLE_DONE: DONE_CONFIRM, EVENT_BONUS: BONUS_CONFIRM, REWARD_SKIP: SKIP, REWARD: REWARD_CONFIRM}
+# The story player's Menu, the Skip at the end of the icon row it opens, and the "Skip this story?" dialog's Confirm.
+MENU = (0.94, 0.055)
+MENU_SKIP = (0.943, 0.165)
+SKIP_CONFIRM = (0.598, 0.725)
+# Left of the Menu label, white while the menu is shut. An open Menu goes dark (value 77-85 against 246), whatever the scene behind it.
+MENU_SWATCH = (0.91, 0.055)
 
 
 def button_colour(task: Any, point: tuple[float, float], colour: tuple[tuple[int, int, int], tuple[int, int, int]]) -> bool:
@@ -119,8 +128,39 @@ def set_battle(task: Any):
         raise RuntimeError("AUTO did not turn on")
 
 
+def menu_open(task: Any) -> bool:
+    """Say whether the story player's menu row is open, which Menu would shut again.
+
+    Args:
+        task: The running `BaseBATask`, on the story player.
+
+    Returns:
+        True when the Menu button is not white.
+    """
+    return not button_colour(task, MENU_SWATCH, WHITE)
+
+
+def skip_story(task: Any, targets: set[str]) -> str:
+    """Skip the story playing, through Menu, its Skip and the "Skip this story?" Confirm.
+
+    Args:
+        task: The running `BaseBATask`, on the story player.
+        targets: The pages that can show once the story is gone, from the caller.
+
+    Returns:
+        The one of `targets` that showed.
+
+    Raises:
+        RuntimeError: The menu did not open.
+    """
+    if not menu_open(task) and not press_until(task, MENU, lambda: menu_open(task), STORY):
+        raise RuntimeError("story menu did not open")
+    task.click_through(MENU_SKIP, STORY, {STORY_SKIP})
+    return task.click_through(SKIP_CONFIRM, STORY_SKIP, targets, MOBILIZE_TIMEOUT)
+
+
 def fight(task: Any, back_to: str):
-    """Fight the stage open on Mission Info with Quick Formation's Auto team, then press through the after-battle screens.
+    """Fight the stage open on Mission Info with Quick Formation's Auto team, then press through the after-battle screens, skipping any story.
 
     Args:
         task: The running `BaseBATask`, on Mission Info.
@@ -129,7 +169,8 @@ def fight(task: Any, back_to: str):
     Raises:
         RuntimeError: Auto formed no team, speed or AUTO would not set, or the battle did not finish within `BATTLE_TIMEOUT`.
     """
-    task.click_through(START_MISSION, MISSION_INFO, {FORMATION})
+    if task.click_through(START_MISSION, MISSION_INFO, {FORMATION, STORY}) == STORY:
+        skip_story(task, {FORMATION})
     task.click_through(QUICK, FORMATION, {QUICK_FORMATION})
     if not press_until(task, QUICK_AUTO, lambda: any("automatically formed" in text for text in task.read_texts(TOAST_BOX)), QUICK_FORMATION):
         raise RuntimeError("Quick Formation's Auto formed no team")
@@ -142,4 +183,7 @@ def fight(task: Any, back_to: str):
         raise RuntimeError("battle did not finish") from err
     steps = list(CHAIN)
     while shown != back_to:
-        shown = task.click_through(CHAIN[shown], shown, {*steps[steps.index(shown) + 1:], back_to})
+        later = {*steps[steps.index(shown) + 1:], back_to}
+        shown = task.click_through(CHAIN[shown], shown, later | {STORY})
+        if shown == STORY:
+            shown = skip_story(task, later)
