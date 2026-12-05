@@ -30,6 +30,7 @@ from src.tasks.mission import MULTI_SWEEP_BUTTON
 from src.tasks.mission import NORMAL_TAB
 from src.tasks.mission import MissionPart
 from src.tasks.mission import PREVIEW_BOX
+from src.tasks.mission import REMAINING_BOX
 from src.tasks.mission import StageEntry
 from src.tasks.mission import content_rounds
 from src.tasks.mission import go_area
@@ -98,8 +99,8 @@ class TestMission(BATestCase):
                 self.assertEqual(parse_stage(text), StageEntry(*want))
 
     def test_bad_stage_entries_raise(self):
-        # Hard has no A stage, and a stage past 5 does not exist, so neither may reach the game.
-        for text in ["Hard 24-A", "24-6", "24", "x5", "Normal 24-3"]:
+        # Hard has no A stage, and a stage past 5 does not exist, so neither may reach the game. "x0" would read as Max and spend all the AP.
+        for text in ["Hard 24-A", "24-6", "24", "x5", "Normal 24-3", "24-3 x0"]:
             with self.subTest(text=text):
                 self.assertRaisesRegex(ValueError, text, parse_stage, text)
 
@@ -121,6 +122,16 @@ class TestMission(BATestCase):
         self.assert_clicks(sent, [AREA_LEFT, NORMAL_TAB, (ENTER_X, 0.388), INFO_LEFT])
         self.assertEqual(self.task.current_page(), MISSION_INFO)
         self.assertEqual(info_title(self.task), "29-1")
+
+    def test_a_missed_remaining_read_does_not_pass_for_the_normal_tab(self):
+        # A dropped Normal click leaves the Hard rows up. With "Remaining" missed by OCR they look like Normal rows, and Hard 30-3's title also
+        # reads "30-3", so the Hard stage would be swept for a Normal entry.
+        read = self.task.read_texts
+        sent = self.record_inputs()
+        self.show_per_input(sent, *frames(M, "07_hard"))
+        with mock.patch.object(self.task, "read_texts", side_effect=lambda box: [] if box == REMAINING_BOX else read(box)):
+            self.assertRaisesRegex(RuntimeError, "the Normal tab did not open", open_tab, self.task, False)
+        self.assert_clicks(sent, [NORMAL_TAB, NORMAL_TAB])
 
     def test_an_area_past_the_latest_fails(self):
         # The latest area has no right arrow, so the number never moves and the part must stop rather than loop.

@@ -28,8 +28,8 @@ from src.tasks.sweep import press_until_changed
 from src.tasks.sweep import skip_to_summary
 from src.tasks.sweep import sweep
 
-# A stage entry: an optional "Hard" or "H", the area, a dash, the stage 1-5 or A, and an optional "x" with the runs.
-STAGE_ENTRY = re.compile(r"^(?:(hard|h)\s*)?(\d+)\s*-\s*([1-5a])\s*(?:x\s*(\d+))?$", re.IGNORECASE)
+# A stage entry: an optional "Hard" or "H", the area, a dash, the stage 1-5 or A, and an optional "x" with the runs. "x0" is refused, not Max.
+STAGE_ENTRY = re.compile(r"^(?:(hard|h)\s*)?(\d+)\s*-\s*([1-5a])\s*(?:x\s*([1-9]\d*))?$", re.IGNORECASE)
 # A stage label as the game shows it, "30-3" on the area page and "30-3 | Lorenzini Plaza Street" as Mission Info's title.
 STAGE_LABEL = re.compile(r"^\d+-[1-5A]\b")
 # Campaign's Mission tile, which opens the latest area.
@@ -42,6 +42,11 @@ AREA_RIGHT = (0.97, 0.50)
 # The area page's Normal and Hard tabs.
 NORMAL_TAB = (0.627, 0.217)
 HARD_TAB = (0.831, 0.218)
+# Left of each tab's word, clear of its icon. The open Normal tab is filled dark blue there, HSV ~(105, 115, 95), the open Hard tab red,
+# ~(0, 171, 198). A closed tab is white.
+NORMAL_FILL = (0.58, 0.217)
+HARD_FILL = (0.78, 0.217)
+HARD_RED = (((0, 120, 150), (8, 255, 255)), ((170, 120, 150), (180, 255, 255)))
 # The column of stage labels on the area page. Normal shows 4 rows scrolled to the bottom, Hard all 3.
 LABEL_BOX = (0.53, 0.30, 0.60, 0.86)
 # Where each Hard row shows "Remaining: N/3". Normal rows show nothing there.
@@ -67,7 +72,7 @@ TAB_SWATCH_LEFT = 0.03
 TAB_HALF = 0.005
 # Share of the swatch that must be the active blue.
 TAB_SHARE = 0.5
-# HSV bounds of the active tab's blue.
+# HSV bounds of the active tab's blue, which the area page's open Normal tab shares.
 TAB_BLUE = ((95, 100, 60), (120, 255, 180))
 # Multi-Sweep's round buttons, all at y 0.821. The count between them is a thin digit OCR misses or reads as 7, so presses are
 # checked on the AP preview instead.
@@ -167,17 +172,20 @@ def go_area(task: Any, area: int):
 
 
 def open_tab(task: Any, hard: bool):
-    """Click the Normal or Hard tab and wait until the rows show it, Hard rows being the ones with "Remaining".
+    """Click the Normal or Hard tab and wait until it is filled and the rows show it, Hard rows being the ones with "Remaining".
 
     Args:
         task: The running `BaseBATask`, on the Mission area page.
         hard: True for the Hard tab, from a stage entry.
 
     Raises:
-        RuntimeError: The rows still showed the other tab after two clicks.
+        RuntimeError: The tab or the rows still showed the other tab after two clicks.
     """
+    # The fill is the proof for Normal, since a Normal row is only told apart by a "Remaining" that OCR did not read.
+    fill, ranges = (HARD_FILL, HARD_RED) if hard else (NORMAL_FILL, (TAB_BLUE,))
+    filled = lambda: task.colour_share(*fill, int(TAB_HALF * task.frame.shape[1]), *ranges) >= TAB_SHARE
     shows_hard = lambda: any("Remaining" in text for text in task.read_texts(REMAINING_BOX))
-    if not press_until(task, HARD_TAB if hard else NORMAL_TAB, lambda: shows_hard() == hard, MISSION_AREA):
+    if not press_until(task, HARD_TAB if hard else NORMAL_TAB, lambda: filled() and shows_hard() == hard, MISSION_AREA):
         raise RuntimeError(f"the {'Hard' if hard else 'Normal'} tab did not open")
 
 
