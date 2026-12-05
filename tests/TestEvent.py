@@ -176,21 +176,18 @@ class TestEvent(BATestCase):
         self.assertEqual(ap_tag(self.task, 193, EPISODE_TAG_BOX), (193, 183))
 
     def test_next_row_is_the_topmost_tagged_row(self):
-        # On s47 rows 01 and 02 are played and have lost their tag, so 03 is next. Row numbers do not always read, such as 02 on s11.
-        for name, title, enter in [("s11_dt_list", "Ha Dong Jung", (0.882, 0.266)), ("s20_list_after", "Black Tortoise", (0.882, 0.266)),
-                                   ("s47_list_cleared", "Cheo Mae", (0.882, 0.538))]:
+        # On s47 rows 01 and 02 are played and have lost their tag, so 03 is next.
+        for name, number, enter in [("s11_dt_list", "01", (0.882, 0.266)), ("s20_list_after", "02", (0.882, 0.266)), ("s47_list_cleared", "03", (0.882, 0.538))]:
             with self.subTest(name):
                 self.show(f"{S}/{name}")
                 row = next_row(self.task)
-                self.assertIn(title, row.name)
+                self.assertEqual(row.number, number)
                 self.assertAlmostEqual(row.enter[0], enter[0], delta=0.02)
                 self.assertAlmostEqual(row.enter[1], enter[1], delta=0.02)
 
     def test_a_locked_next_row_has_no_enter(self):
-        self.show(blank(f"{S}/s47_list_cleared", (0.84, 0.50, 0.93, 0.58)))
-        row = next_row(self.task)
-        self.assertIn("Cheo Mae", row.name)
-        self.assertIsNone(row.enter)
+        self.show(f"{S}/s45_back")
+        self.assertEqual(next_row(self.task), StoryRow("03", None))
 
     def test_no_tag_means_all_played(self):
         self.show(blank(f"{S}/s47_list_cleared", (0.60, 0.18, 0.70, 0.97)))
@@ -242,7 +239,7 @@ class TestEvent(BATestCase):
             The mocks by name, with "result" holding the count or the error raised.
         """
         mocks = {"play_row": mock.Mock(return_value=can_play), "log_info": mock.Mock()}
-        with mock.patch.multiple("src.tasks.event", story_tab=mock.Mock(), next_row=mock.Mock(side_effect=rows), play_row=mocks["play_row"]), \
+        with mock.patch.multiple("src.tasks.event", story_tab=mock.Mock(), next_row=mock.Mock(side_effect=rows), play_row=mocks["play_row"], UNLOCK_WAIT=0), \
                 mock.patch.object(self.task, "log_info", mocks["log_info"]):
             try:
                 mocks["result"] = clear_event_story(self.task)
@@ -251,9 +248,10 @@ class TestEvent(BATestCase):
         return mocks
 
     def test_clear_event_story_stops(self):
-        first, second = StoryRow("01 Ha Dong", ENTER_02), StoryRow("02 Black Tortoise", ENTER_02)
+        first, second = StoryRow("01", ENTER_02), StoryRow("02", ENTER_02)
         for case, rows, can_play, count, line in [("all played", [first, second, None], True, 2, "Event: Story all played"),
-                                                  ("locked", [StoryRow("03 Cheo Mae", None)], True, 0, "Event: next Story entry is locked"),
+                                                  ("locked", [StoryRow("03", None)], True, 0, "Event: next Story entry is locked"),
+                                                  ("number unread", [StoryRow("", ENTER_02)], True, 0, "Event: could not read the next Story row"),
                                                   ("short on AP", [first], False, 0, "Event: not enough AP for the Story")]:
             with self.subTest(case):
                 mocks = self.run_story(rows, can_play)
@@ -262,10 +260,22 @@ class TestEvent(BATestCase):
 
     def test_a_row_that_stays_next_raises(self):
         # The skip did not register, so the same row is next again. Playing it again would spend AP on it forever.
-        row = StoryRow("01 Ha Dong", ENTER_02)
+        row = StoryRow("01", ENTER_02)
         mocks = self.run_story([row, row])
-        self.assertEqual(str(mocks["result"]), "Story 01 Ha Dong did not clear")
+        self.assertEqual(str(mocks["result"]), "Story 01 did not clear")
         self.assertEqual(mocks["play_row"].call_count, 1)
+
+    def test_a_row_a_battle_just_unlocked_is_waited_for(self):
+        # Back from a Story battle, row 03 keeps its padlock on s45 and opens on s46 2.5 s later. A row locked for good still stops the pass.
+        for case, shown, played in [("opens", [(f"{S}/s45_back", 1), (f"{S}/s46_back_b", 1)], True), ("stays locked", [(f"{S}/s45_back", 1)], False)]:
+            with self.subTest(case):
+                self.show_timed(*shown)
+                can_play = mock.Mock(return_value=False)
+                with mock.patch.multiple("src.tasks.event", story_tab=mock.Mock(), play_row=can_play, UNLOCK_WAIT=2), mock.patch.object(self.task, "log_info"):
+                    clear_event_story(self.task)
+                self.assertEqual(can_play.called, played)
+                if played:
+                    self.assertAlmostEqual(can_play.call_args.args[1][1], 0.266, delta=0.02)
 
     def test_story_runs_before_quest(self):
         # Story clears unlock Quest stages, so it runs first. Story off leaves a Quest-only run as it was.

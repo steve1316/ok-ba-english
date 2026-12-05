@@ -73,14 +73,16 @@ EPISODE_TAG_BOX = (0.518, 0.63, 0.62, 0.68)
 STORY_TAB = (0.60, 0.152)
 # The Story list: row numbers, names, "Story" tags and Enter buttons. Below the panel's own "Story" title and right of the bottom bar's.
 STORY_LIST_BOX = (0.53, 0.18, 0.93, 0.97)
-# The tag a row keeps until it is played, read as "Story", "Storv" or "- Story", left of x 0.70. Names sit right of x 0.62, Enter right of x 0.84.
+# The tag a row keeps until it is played, read as "Story", "Storv" or "- Story", left of x 0.70. Row numbers sit left of x 0.62, Enter right of x 0.84.
 STORY_TAG = re.compile(r"\W*[Ss]tor\w?")
 TAG_RIGHT = 0.70
-NAME_LEFT = 0.62
+NUMBER_RIGHT = 0.62
 ENTER_LEFT = 0.84
-# How far above its tag a row's name and Enter read, as a share of frame height. Measured 0.04 and 0.023 on every row.
-NAME_ABOVE = (0.01, 0.07)
+# How far above its tag a row's number and Enter read, as a share of frame height. Measured 0.04 and 0.023 on every row.
+NUMBER_ABOVE = (0.01, 0.07)
 ENTER_ABOVE = (-0.01, 0.06)
+# Seconds a locked next row gets to open. The row a Story battle unlocks keeps its padlock for 2-3 s after the list comes back.
+UNLOCK_WAIT = 5
 # Episode Info's Enter Episode and close X.
 ENTER_EPISODE = (0.50, 0.72)
 EPISODE_CLOSE = (0.715, 0.225)
@@ -95,8 +97,8 @@ MOST_ROWS = 40
 class StoryRow(NamedTuple):
     """The next row to play on an Event Story list."""
 
-    # The row's title as OCR reads it, cut short by the game, such as "Ha Dong Jung Road Exi..".
-    name: str
+    # The row's number as OCR reads it, such as "03", or "" when it did not read. Names are cut short and split unevenly, so they are not used.
+    number: str
     # The centre of the row's Enter button in frame fractions, or None when the row is locked and shows a padlock there.
     enter: tuple[float, float] | None
 
@@ -342,9 +344,25 @@ def next_row(task: Any) -> StoryRow | None:
         return None
     top = tags[0]
     near = lambda y, above: above[0] <= top - y <= above[1]
-    names = [text for text, x, y in boxes if NAME_LEFT < x < ENTER_LEFT and near(y, NAME_ABOVE) and not STORY_TAG.fullmatch(text.strip())]
+    numbers = [text for text, x, y in boxes if x < NUMBER_RIGHT and QUEST_NUMBER.fullmatch(text) and near(y, NUMBER_ABOVE)]
     enters = [(x, y) for text, x, y in boxes if x > ENTER_LEFT and text == "Enter" and near(y, ENTER_ABOVE)]
-    return StoryRow(names[0] if names else "", enters[0] if enters else None)
+    return StoryRow(numbers[0] if numbers else "", enters[0] if enters else None)
+
+
+def open_row(task: Any) -> StoryRow | None:
+    """Read the next row with `next_row`, giving a locked one `UNLOCK_WAIT` to open before it counts as locked.
+
+    Args:
+        task: The running `BaseBATask`, on the Event page's Story list.
+
+    Returns:
+        The row as last read, or None when every row is played.
+    """
+    row, start = next_row(task), time.time()
+    while row and row.enter is None and time.time() - start < UNLOCK_WAIT:
+        task.next_frame()
+        row = next_row(task)
+    return row
 
 
 def play_row(task: Any, enter: tuple[float, float]) -> bool:
@@ -388,19 +406,23 @@ def clear_event_story(task: Any) -> int:
     story_tab(task)
     played, last = 0, None
     for _ in range(MOST_ROWS):
-        row = next_row(task)
+        row = open_row(task)
         if row is None:
             task.log_info("Event: Story all played")
             break
         if row.enter is None:
             task.log_info("Event: next Story entry is locked")
             break
-        if row.name and row.name == last:
-            raise RuntimeError(f"Story {row.name} did not clear")
+        # Without its number a replayed row cannot be told apart, and playing it again could spend AP on it.
+        if not row.number:
+            task.log_info("Event: could not read the next Story row")
+            break
+        if row.number == last:
+            raise RuntimeError(f"Story {row.number} did not clear")
         if not play_row(task, row.enter):
             task.log_info("Event: not enough AP for the Story")
             break
-        played, last = played + 1, row.name
+        played, last = played + 1, row.number
     return played
 
 
