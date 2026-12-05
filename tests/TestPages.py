@@ -100,6 +100,13 @@ SCREENS = {
     "commissions/android/08_after_cancel": "mission_info",
     "commissions/android/09_minus": "mission_info",
     "commissions/android/07_sweep_notice": "sweep_notice",
+    # Mission. Stages with Concentrated Command tabs open a taller Mission Info, whose title sits higher.
+    "mission/android/03_area_latest": "mission_area",
+    "mission/android/07_hard": "mission_area",
+    "mission/android/21_area29": "mission_area",
+    "mission/android/04_info_30-5": "mission_info",
+    "mission/android/05_info_next": "mission_info",
+    "mission/android/08_info_hard_30-3": "mission_info",
 }
 
 
