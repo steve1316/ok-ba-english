@@ -142,18 +142,17 @@ def skip_to_summary(task: Any):
         task.next_frame()
 
 
-def press_count(task: Any, point: tuple[float, float], before: int | None) -> int | None:
+def press_count(task: Any, point: tuple[float, float]) -> int | None:
     """Click a sweep count button and read the count it sets, clicking once more if the count has not moved within `RETRY_AFTER`.
 
     Args:
         task: The running `BaseBATask`, on Mission Info.
         point: The button, `MAX` or `MINUS`.
-        before: The count read before the click.
 
     Returns:
-        The count after the clicks, or None when it did not read. Equal to `before` when neither click moved it.
+        The count after the clicks, or None when it did not read. The count from before when neither click moved it.
     """
-    count = before
+    before = count = number(task.read_texts(COUNT_BOX))
     for _ in range(2):
         task.click_relative(*point)
         clicked_at = time.time()
@@ -211,9 +210,9 @@ def sweep(task: Any, ticket: str, limit: int = 0, any_amount: bool = False) -> i
     if stars_earned(task) < 3:
         close_info(task)
         raise RuntimeError("needs 3 stars to sweep")
-    count = press_count(task, MAX, number(task.read_texts(COUNT_BOX)))
+    count = press_count(task, MAX)
     while count and limit and count > limit:
-        lowered = press_count(task, MINUS, count)
+        lowered = press_count(task, MINUS)
         if lowered == count:
             close_info(task)
             raise RuntimeError(f"sweep count stuck at {count}")
@@ -235,7 +234,7 @@ def sweep(task: Any, ticket: str, limit: int = 0, any_amount: bool = False) -> i
 
 
 class TicketSweepPart(Part):
-    """Sweep the latest 3-starred stage of the place its first setting names, as many times as Max allows or `limit` says.
+    """Sweep the latest 3-starred stage of the place its first setting names, as many times as Max allows or `limit_setting` says.
 
     Subclasses set the four values below, and may change the three after them.
     """
@@ -252,17 +251,8 @@ class TicketSweepPart(Part):
     stock_box = TICKETS_BOX
     # True when the Notice names the total cost rather than the sweep count.
     any_amount = False
-
-    def limit(self, task) -> int:
-        """Say how many sweeps to run at most.
-
-        Args:
-            task: The running `DailyRunTask`, whose part settings a subclass may read.
-
-        Returns:
-            0, which sweeps as many times as Max allows.
-        """
-        return 0
+    # The setting that caps the sweeps, 0 meaning Max. None sweeps as many times as Max allows.
+    limit_setting: str | None = None
 
     def run(self, task) -> Result:
         """Open the picked place and sweep its latest 3-starred stage. The part ends on the Stage List.
@@ -293,6 +283,7 @@ class TicketSweepPart(Part):
         if latest is None:
             raise RuntimeError("no 3-starred stage")
         task.click_through(latest, STAGE_LIST, {MISSION_INFO})
-        count = sweep(task, self.ticket, self.limit(task), self.any_amount)
+        limit = task.part_config()[self.limit_setting] if self.limit_setting else 0
+        count = sweep(task, self.ticket, limit, self.any_amount)
         task.log_info(f"{self.name}: swept {count} at {name}")
         return Result.DONE if count else Result.SKIPPED

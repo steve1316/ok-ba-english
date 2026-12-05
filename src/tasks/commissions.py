@@ -36,14 +36,4 @@ class CommissionsPart(TicketSweepPart):
     ticket = "AP"
     stock_box = AP_BOX
     any_amount = True
-
-    def limit(self, task) -> int:
-        """Say how many sweeps to run at most, from the "Commissions sweeps" setting.
-
-        Args:
-            task: The running `DailyRunTask`.
-
-        Returns:
-            The setting's value. 0 sweeps as many times as Max allows.
-        """
-        return task.part_config()["Commissions sweeps"]
+    limit_setting = "Commissions sweeps"

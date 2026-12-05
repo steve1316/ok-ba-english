@@ -135,8 +135,7 @@ class TestBounty(BATestCase):
     def test_a_scrimmage_sweep_confirms_its_notice(self):
         # Scrimmage's Notice names the count after the ticket: "Use Scrimmage Ticket 15, AP 0 to Sweep 15 time(s)?".
         sent = self.record_inputs()
-        self.show_per_input(sent, *frames(SCRIMMAGE, "04_mission_info", "05_max", "06_sweep_notice"),
-                            *frames(FRAMES, "07_after_confirm_6", "08_skip_shown", "11_back_to_info", "12_stage_list_after"))
+        self.show_per_input(sent, *frames(SCRIMMAGE, "04_mission_info", "05_max", "06_sweep_notice"), *AFTER_CONFIRM)
         self.assertEqual(sweep(self.task, "Scrimmage Ticket"), 15)
         self.assert_clicks(sent, [MAX, START_SWEEP, NOTICE_CONFIRM, SKIP, SUMMARY_CONFIRM, CLOSE_X])
 
@@ -184,12 +183,11 @@ class TestBounty(BATestCase):
 
     def test_a_dropped_click_is_sent_again(self):
         # A dropped Max would sweep the default count of 1. A dropped Notice Confirm would leave the Notice up until the sweep timed out.
-        rest = ["07_after_confirm_6", "08_skip_shown", "11_back_to_info", "12_stage_list_after"]
         for case, shown, clicks in [("max", ["04_mission_info", "04_mission_info", "05_max", "06_sweep_notice"], [MAX, MAX, START_SWEEP, NOTICE_CONFIRM]),
                                     ("notice", ["04_mission_info", "05_max", "06_sweep_notice", "06_sweep_notice"], [MAX, START_SWEEP, NOTICE_CONFIRM, NOTICE_CONFIRM])]:
             with self.subTest(case=case):
                 sent = self.record_inputs()
-                self.show_per_input(sent, *frames(FRAMES, *shown, *rest))
+                self.show_per_input(sent, *frames(FRAMES, *shown), *AFTER_CONFIRM)
                 self.assertEqual(sweep(self.task, "Bounty Ticket"), 15)
                 self.assert_clicks(sent, [*clicks, SKIP, SUMMARY_CONFIRM, CLOSE_X])
 
