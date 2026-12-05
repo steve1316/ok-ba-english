@@ -380,7 +380,7 @@ class BaseBATask(BaseTask):
         if (width, height) != ANDROID_SIZE or dpi != ANDROID_DPI:
             raise RuntimeError(f"Set the emulator to {ANDROID_SIZE[0]}x{ANDROID_SIZE[1]} at {ANDROID_DPI} DPI. It is at {width}x{height}, {dpi} DPI.")
 
-    def wait_any(self, names: Iterable[str], timeout: float = 10, on_miss: Callable[[], None] | None = None, hold: float | None = None) -> str:
+    def wait_any(self, names: Iterable[str], timeout: float = 10, on_miss: Callable[[], None] | None = None, hold: float | None = None, keep: str | None = None) -> str:
         """Wait for one of `names` to show and hold, checking every frame, and clear known popups on the way.
 
         A popup that is still up after its click is left alone for `RETRY_AFTER`, so a fading popup is not clicked again. A popup named in
@@ -391,6 +391,7 @@ class BaseBATask(BaseTask):
             timeout: Seconds before giving up, loading screens not counted.
             on_miss: Called on each frame that shows neither a target, a popup nor a loading screen, such as a tap to skip an animation.
             hold: Seconds a target must keep showing before it counts, and a dialog over it then starts the hold again. None holds for `SETTLE`.
+            keep: A popup this wait leaves to `on_miss` instead of clearing, such as the one the caller's own click is moving on.
 
         Returns:
             The name that showed.
@@ -408,7 +409,7 @@ class BaseBATask(BaseTask):
         # What the last probe named, and when that began showing on an unbroken run of frames.
         shown, shown_at = None, 0.0
         while True:
-            popups = self.popups()
+            popups = self.popups() - {keep}
             last = self.current_page(targets | popups | set(DANGEROUS) | set(LOADING))
             now = time.time()
             if last != shown:
@@ -464,7 +465,8 @@ class BaseBATask(BaseTask):
                 self.click_relative(*point)
                 held_since = time.time()
 
-        return self.wait_any(targets, timeout, on_miss=retry_if_dropped)
+        # A popup `source` is left to the retry, since its own clear lands elsewhere, such as between a reward's Go to Lobby and Confirm.
+        return self.wait_any(targets, timeout, on_miss=retry_if_dropped, keep=source)
 
     def scroll_list(self, start: tuple[float, float], end: tuple[float, float]):
         """Scroll a list by dragging across it: a slow swipe on the emulator, a real-cursor drag on Steam, which ignores posted drags.

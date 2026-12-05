@@ -1,0 +1,317 @@
+"""The Event part: spend AP on the player's pick of the running event's Quest stages, sweeping it once it has 3 stars.
+
+Campaign's top-left banner cycles through the running events, and only some have a Quest tab, so the bot opens each in turn and tells
+them apart by their schedule line. A stage not yet cleared is fought once with `fight`, and so is each one before it that blocks the way.
+"""
+
+import re
+import time
+from typing import Any
+
+from src.tasks.battle import fight
+from src.tasks.mission import preview
+from src.tasks.mission import tab_filled
+from src.tasks.pages import CAMPAIGN
+from src.tasks.pages import EVENT
+from src.tasks.pages import MISSION_INFO
+from src.tasks.parts import Part
+from src.tasks.parts import Result
+from src.tasks.parts import Setting
+from src.tasks.sweep import AP_BOX
+from src.tasks.sweep import SHORT
+from src.tasks.sweep import close_info
+from src.tasks.sweep import owned
+from src.tasks.sweep import press_until
+from src.tasks.sweep import press_until_changed
+from src.tasks.sweep import stars_earned
+from src.tasks.sweep import sweep
+
+# Campaign's event banner, top left, which opens the Event page.
+BANNER = (0.08, 0.235)
+# Half the banner square compared to see the banner change, as a share of frame width.
+BANNER_HALF = 0.03
+# Mean difference per HSV channel, 0-255, that counts as a new banner. A different event's art moves it far more than this.
+BANNER_DIFF = 25
+# Seconds to wait for the banner to move on to the next event. It cycles on its own, so no change means one event is running.
+BANNER_WAIT = 15
+# Events tried before giving up, so a schedule that never reads cannot cycle forever.
+MOST_EVENTS = 5
+# Above the banner, "3 day(s) remaining", shown only while an event runs.
+REMAINING_BOX = (0.02, 0.13, 0.15, 0.17)
+# The Event page's "Schedule: 11/23/2026 19:00 - 12/07/2026 18:59" line, which tells events apart.
+SCHEDULE_BOX = (0.08, 0.79, 0.47, 0.83)
+# The Event page's Quest tab, and the box its label reads in. An event without Quest stages has no such tab.
+QUEST_TAB = (0.74, 0.152)
+QUEST_LABEL_BOX = (0.68, 0.13, 0.80, 0.18)
+# The Event page's back arrow, top left, which returns to Campaign.
+BACK = (0.043, 0.05)
+# Every event has this many Quest stages.
+QUESTS = 12
+# The Quest tab's column of stage numbers, "08" to "12" as it opens scrolled to the bottom.
+QUEST_NUMBER_BOX = (0.53, 0.18, 0.61, 0.93)
+QUEST_NUMBER = re.compile(r"\d{1,2}")
+# A row's Enter button: its x, and how far below the row's number it sits.
+QUEST_ENTER_X = 0.882
+QUEST_ENTER_BELOW = 0.016
+# Mission Info's "01 | Street in Front of ..." title. OCR sometimes drops the bar or splits the number off on its own.
+INFO_TITLE_BOX = (0.10, 0.27, 0.50, 0.37)
+INFO_TITLE = re.compile(r"^(\d{1,2})\s*(?:\||$)")
+# Mission Info's arrows, to the stage before and after. Quest 12 has no right arrow.
+INFO_LEFT = (0.068, 0.50)
+INFO_RIGHT = (0.93, 0.50)
+# The "182 -> 172" tag above Start Mission: the AP now and after one fight.
+TAG_BOX = (0.77, 0.66, 0.88, 0.71)
+
+
+def schedule(task: Any) -> str | None:
+    """Read the Event page's schedule line.
+
+    Args:
+        task: The running `BaseBATask`, on the Event page.
+
+    Returns:
+        The line, or None when it does not read.
+    """
+    return next((text for text in task.read_texts(SCHEDULE_BOX) if "Schedule" in text), None)
+
+
+def has_quest(task: Any) -> bool:
+    """Say whether the open event has a Quest tab.
+
+    Args:
+        task: The running `BaseBATask`, on the Event page.
+
+    Returns:
+        True when "Quest" reads where the tab's label goes.
+    """
+    return any("Quest" in text for text in task.read_texts(QUEST_LABEL_BOX))
+
+
+def quest_tab_open(task: Any) -> bool:
+    """Say whether the Quest tab is the open one, from the dark blue fill the open tab has, as Mission's tabs do.
+
+    Args:
+        task: The running `BaseBATask`, on the Event page.
+
+    Returns:
+        True when `tab_filled` says so at `QUEST_TAB`.
+    """
+    return tab_filled(task, *QUEST_TAB)
+
+
+def banner_patch(task: Any) -> Any:
+    """Take the HSV patch of Campaign's banner, which tells apart the events it cycles through.
+
+    Args:
+        task: The running `BaseBATask`, on Campaign.
+
+    Returns:
+        The patch from `hsv_patch`, as ints so two patches subtract without wrapping.
+    """
+    return task.hsv_patch(*BANNER, int(BANNER_HALF * task.frame.shape[1])).astype(int)
+
+
+def banner_changed(task: Any, before: Any) -> bool:
+    """Wait for Campaign's banner to move on from the event just opened.
+
+    Args:
+        task: The running `BaseBATask`, on Campaign.
+        before: The banner's patch from before that event was opened, from `banner_patch`.
+
+    Returns:
+        True once the banner differs by `BANNER_DIFF`, False when it did not within `BANNER_WAIT`.
+    """
+    start = time.time()
+    while time.time() - start < BANNER_WAIT:
+        if abs(banner_patch(task) - before).mean() >= BANNER_DIFF:
+            return True
+        task.next_frame()
+    return False
+
+
+def open_quest_event(task: Any) -> bool:
+    """Open the running event that has a Quest tab, on that tab, trying each event the banner cycles through.
+
+    Args:
+        task: The running `BaseBATask`, on Campaign.
+
+    Returns:
+        True on the Event page with the Quest tab open. False on Campaign when no event runs or none has a Quest tab.
+
+    Raises:
+        RuntimeError: The Quest tab did not open.
+    """
+    if not any("remaining" in text for text in task.read_texts(REMAINING_BOX)):
+        task.log_info("Event: no event")
+        return False
+    seen = set()
+    for _ in range(MOST_EVENTS):
+        before = banner_patch(task)
+        task.click_through(BANNER, CAMPAIGN, {EVENT})
+        line = schedule(task)
+        # An unread schedule never matches, so a misread costs a try but cannot end the search early.
+        repeat = line is not None and line in seen
+        if not repeat and has_quest(task):
+            if not quest_tab_open(task) and not press_until(task, QUEST_TAB, lambda: quest_tab_open(task), EVENT):
+                raise RuntimeError("the Quest tab did not open")
+            return True
+        seen.add(line)
+        task.click_through(BACK, EVENT, {CAMPAIGN})
+        if repeat or not banner_changed(task, before):
+            break
+    task.log_info("Event: no event with a Quest tab")
+    return False
+
+
+def quest_shown(task: Any) -> int | None:
+    """Read which Quest stage Mission Info is open on.
+
+    Args:
+        task: The running `BaseBATask`, on Mission Info.
+
+    Returns:
+        The stage number, 1 to `QUESTS`, or None when the title did not read.
+    """
+    found = (INFO_TITLE.match(text) for text in task.read_texts(INFO_TITLE_BOX))
+    return next((int(match.group(1)) for match in found if match and 1 <= int(match.group(1)) <= QUESTS), None)
+
+
+def open_toward(task: Any, pick: int) -> int:
+    """Open Mission Info on the Quest stage `pick`, or as near as the arrows go, from the visible row nearest below it.
+
+    Args:
+        task: The running `BaseBATask`, on the Event page's Quest tab.
+        pick: The stage wanted, from the "Event Quest stage" setting.
+
+    Returns:
+        The stage Mission Info is open on. Less than `pick` when the right arrow would not pass it.
+
+    Raises:
+        RuntimeError: No row number read, Mission Info did not open, or its title did not read.
+    """
+    rows = {int(box.name): task.box_centre(box)[1] for box in task.read_boxes(QUEST_NUMBER_BOX) if QUEST_NUMBER.fullmatch(box.name)}
+    if not rows:
+        raise RuntimeError("no open Quest row")
+    start = max((n for n in rows if n <= pick), default=min(rows))
+    try:
+        task.click_through((QUEST_ENTER_X, rows[start] + QUEST_ENTER_BELOW), EVENT, {MISSION_INFO})
+    except TimeoutError as err:
+        raise RuntimeError("no open Quest row") from err
+    shown = quest_shown(task)
+    for _ in range(QUESTS):
+        if shown is None:
+            raise RuntimeError("could not read the Quest number")
+        if shown == pick:
+            break
+        stepped = press_until_changed(task, INFO_RIGHT if pick > shown else INFO_LEFT, lambda: quest_shown(task), MISSION_INFO)
+        if stepped in (None, shown):
+            break
+        shown = stepped
+    return shown
+
+
+def ap_tag(task: Any, now: int | None) -> tuple[int, int] | None:
+    """Read the AP tag above Start Mission.
+
+    Args:
+        task: The running `BaseBATask`, on Mission Info.
+        now: The AP the top bar shows, from `owned`. It splits a tag whose arrow OCR dropped.
+
+    Returns:
+        The AP now and after one fight, or None when the tag did not read.
+    """
+    numbers = re.findall(r"-?\d+", " ".join(task.read_texts(TAG_BOX)))
+    if len(numbers) == 2:
+        return int(numbers[0]), int(numbers[1])
+    # OCR often drops the arrow, "182167", which Multi-Sweep's preview splits the same way.
+    return preview(task, now, TAG_BOX)
+
+
+def affordable(task: Any) -> bool:
+    """Say whether the AP shown covers one fight of the open stage, so Start Mission cannot open an AP refill prompt.
+
+    Args:
+        task: The running `BaseBATask`, on Mission Info.
+
+    Returns:
+        True when the tag reads, the AP after is not below 0, and the cost is no more than the AP the top bar shows.
+    """
+    now = owned(task, AP_BOX)
+    tag = ap_tag(task, now)
+    return tag is not None and now is not None and tag[1] >= 0 and 0 < tag[0] - tag[1] <= now
+
+
+def give_up(task: Any, message: str):
+    """Close Mission Info back to the Event page, then fail the part.
+
+    Args:
+        task: The running `BaseBATask`, on Mission Info.
+        message: The error to raise, naming the Quest stage.
+
+    Raises:
+        RuntimeError: Always, with `message`.
+    """
+    close_info(task, SHORT, EVENT)
+    raise RuntimeError(message)
+
+
+class EventPart(Part):
+    """Run the player's pick of the running event's Quest stages with AP, fighting it and any uncleared stage before it first."""
+
+    name = "Event"
+    description = "Runs the Quest stage you pick on the running event with AP."
+    info = "A stage with 3 stars is swept. One not cleared yet is fought with Quick Formation's Auto team, and so is each one before it."
+    settings = (
+        Setting("Event Quest stage", "Off", "Which Quest stage to run on the event.", "Only an event with a Quest tab is used.",
+                {"type": "drop_down", "options": ["Off", *map(str, range(1, QUESTS + 1))]}),
+        Setting("Event Quest runs", 0, "How many times to run it. 0 runs as many as your AP allows.",
+                "A stage not cleared yet is fought once first, and that counts as a run.", {"min": 0, "max": 99}),
+    )
+
+    def run(self, task) -> Result:
+        """Open the event with a Quest tab, fight each uncleared stage up to the pick, then sweep the pick. The part ends on the Event page.
+
+        Args:
+            task: The running `DailyRunTask`.
+
+        Returns:
+            DONE when anything was fought or swept. SKIPPED when nothing was set, no event has a Quest tab, or the AP covered nothing.
+
+        Raises:
+            RuntimeError: The pick is locked, out of reach or has 1-2 stars, with Mission Info closed first, or a fight or sweep failed.
+        """
+        config = task.part_config()
+        if config["Event Quest stage"] == "Off":
+            task.log_info("Event: nothing set")
+            return Result.SKIPPED
+        pick, runs = int(config["Event Quest stage"]), config["Event Quest runs"]
+        task.go(CAMPAIGN)
+        if not open_quest_event(task):
+            return Result.SKIPPED
+        fought = False
+        # One pass per stage fought, plus the pick's sweep.
+        for _ in range(QUESTS + 1):
+            shown = open_toward(task, pick)
+            stars = stars_earned(task, SHORT)
+            # The walk only ends above the pick when an arrow was dropped or misread, and running that stage would spend AP on the wrong one.
+            if shown > pick:
+                give_up(task, f"could not reach Quest {pick}")
+            if shown < pick and stars:
+                give_up(task, f"Quest {pick} is locked. Play more of the Event Story.")
+            if not stars:
+                if not affordable(task):
+                    close_info(task, SHORT, EVENT)
+                    task.log_info(f"Event: not enough AP for Quest {shown}")
+                    return Result.DONE if fought else Result.SKIPPED
+                fight(task, EVENT)
+                fought = True
+                if shown == pick:
+                    if runs == 1:
+                        return Result.DONE
+                    runs = max(runs - 1, 0)
+                continue
+            if stars < 3:
+                give_up(task, f"Quest {pick} needs 3 stars to sweep")
+            swept = sweep(task, "AP", runs, any_amount=True, closes_to=EVENT)
+            return Result.DONE if swept or fought else Result.SKIPPED
+        raise RuntimeError(f"Quest {pick} was not reached")

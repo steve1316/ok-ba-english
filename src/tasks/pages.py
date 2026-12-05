@@ -61,6 +61,13 @@ MULTI_SWEEP = "multi_sweep"
 SWEEP_CONTENT = "sweep_content"
 SWEEP_NOTICE = "sweep_notice"
 SWEEP_DONE = "sweep_done"
+FORMATION = "formation"
+QUICK_FORMATION = "quick_formation"
+BATTLE = "battle"
+BATTLE_DONE = "battle_done"
+EVENT_BONUS = "event_bonus"
+REWARD_SKIP = "reward_skip"
+EVENT = "event"
 # The Cafe's "Move to Cafe No. N" button, top left. It names the other Cafe, so it tells the two apart.
 MOVE_BOX = (0.04, 0.11, 0.18, 0.17)
 # Mission Info's title. The tall dialog of a stage with Concentrated Command tabs puts it at y 0.149, the short one at 0.191.
@@ -82,6 +89,7 @@ PAGES = {probe.name: probe for probe in [
     Probe(LOCATION, title=re.compile(r"^Select Location$")),
     Probe(SHOP, title=re.compile(r"^Shop$")),
     Probe(CAMPAIGN, title=re.compile(r"^Campaign$")),
+    Probe(EVENT, title=re.compile(r"^Event$")),
     # Bounty's two screens both title the header "Bounty", so each is known by its own heading. Not Lessons' "Select Location".
     Probe(BOUNTY_SELECT, title=re.compile(r"^Location Select$"), box=(0.50, 0.11, 0.70, 0.19)),
     Probe(SCRIMMAGE_SELECT, title=re.compile(r"^Academy Select$"), box=(0.50, 0.11, 0.70, 0.19)),
@@ -89,6 +97,13 @@ PAGES = {probe.name: probe for probe in [
     Probe(STAGE_LIST, title=re.compile(r"^Stage List$"), box=(0.66, 0.12, 0.80, 0.19)),
     # The Mission area page, titled "30th Mission".
     Probe(MISSION_AREA, title=re.compile(r"^\d+(st|nd|rd|th) Mission$"), box=(0.15, 0.20, 0.30, 0.26)),
+    Probe(FORMATION, title=re.compile(r"^Formation$")),
+    # A battle, known by its AUTO button's label. A full-screen EX cutscene hides it for a moment.
+    Probe(BATTLE, title=re.compile(r"^AUTO$"), box=(0.92, 0.91, 0.99, 0.97)),
+    # The after-battle screens, each over a dimmed "Battle Complete", so they come before it, in the order `battle.CHAIN` presses them.
+    Probe(EVENT_BONUS, title=re.compile(r"Final Rewards Earned"), box=(0.20, 0.55, 0.80, 0.63)),
+    Probe(REWARD_SKIP, title=re.compile(r"^Skip"), box=(0.86, 0.03, 0.99, 0.11)),
+    Probe(BATTLE_DONE, title=re.compile(r"^Battle Complete$"), box=(0.03, 0.02, 0.37, 0.10)),
 ]}
 # Where to click on the lobby to open each page, in frame fractions.
 ENTRY = {
@@ -126,6 +141,8 @@ LOADING = {probe.name: probe for probe in [
 # Dialogs a part waits for on purpose. Waits never clear one, and `go_lobby` reads the page under it, so the part that opens one closes it.
 # Listed topmost first. `dialog_over` takes a dialog to cover only those listed after it, so reordering changes what a wait accepts.
 DIALOGS = {probe.name: probe for probe in [
+    # Over Formation, whose header still reads through its dim overlay.
+    Probe(QUICK_FORMATION, title=re.compile(r"^Quick Formation$"), box=(0.38, 0.09, 0.62, 0.17)),
     # The Shop's purchase ("Notice") and refresh ("Guide") dialogs share their titles with other popups, so each is known by its body.
     Probe(SHOP_BUY, title=re.compile(r"purchase the selected"), box=(0.25, 0.19, 0.75, 0.27)),
     Probe(SHOP_REFRESH, title=re.compile(r"Refresh purchase"), box=(0.3, 0.31, 0.7, 0.37)),

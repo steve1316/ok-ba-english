@@ -115,6 +115,13 @@ class RunMission(SinglePartTask):
     icon_name = "flag"
 
 
+class RunEvent(SinglePartTask):
+    """Run Event alone."""
+
+    part = PARTS_BY_NAME["Event"]
+    icon_name = "star"
+
+
 class RunBounty(SinglePartTask):
     """Run Bounty alone."""
 
