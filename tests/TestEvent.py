@@ -1,6 +1,7 @@
-"""Checks the Event part on saved Android frames: finding the event with a Quest tab, and the Quest tab itself.
+"""Checks the Event part on saved Android frames: finding the event with a Quest tab, the Quest tab itself, and the Story list.
 
-The frames are git-ignored under `captures/event/android/`, from one running event, so a machine without them skips these tests.
+The frames are git-ignored under `captures/event/android/`, from one running event and one archived event's Story, so a machine without them
+skips these tests.
 """
 
 import unittest
@@ -12,27 +13,32 @@ from tests.ba_case import frames
 from src.tasks.DailyRunTask import DailyRunTask
 from src.tasks.event import BACK
 from src.tasks.event import BANNER
+from src.tasks.event import EPISODE_TAG_BOX
 from src.tasks.event import INFO_LEFT
 from src.tasks.event import INFO_RIGHT
 from src.tasks.event import QUEST_TAB
 from src.tasks.event import REMAINING_BOX
+from src.tasks.event import STORY_TAB
 from src.tasks.event import EventPart
 from src.tasks.event import affordable
 from src.tasks.event import ap_tag
 from src.tasks.event import has_quest
+from src.tasks.event import next_row
 from src.tasks.event import open_quest_event
 from src.tasks.event import open_toward
 from src.tasks.event import quest_shown
 from src.tasks.event import quest_tab_open
 from src.tasks.event import schedule
+from src.tasks.event import story_tab
 from src.tasks.pages import EVENT
 from src.tasks.parts import Result
 from src.tasks.sweep import AP_BOX
 from src.tasks.sweep import NOTICE_CONFIRM
 from src.tasks.sweep import owned
 
-# Where the Event frames are, under `captures/`.
+# Where the Event frames are, under `captures/`, and the Story frames from an archived event.
 E = "event/android"
+S = "event/android/story"
 # Mission Info on each Quest stage, 01 to 12.
 INFO = [f"info_q{n:02}" for n in range(1, 11)] + ["07_info_q11", "06_info_q12"]
 # Each row's Enter on the Quest tab as captured, scrolled to the bottom: rows 08 to 12.
@@ -150,6 +156,40 @@ class TestEvent(BATestCase):
         self.show(f"{E}/info_q01")
         with mock.patch("src.tasks.event.owned", return_value=5):
             self.assertFalse(affordable(self.task))
+
+    def test_episode_tag(self):
+        self.show(f"{S}/s12_episode_info")
+        self.assertEqual(ap_tag(self.task, 193, EPISODE_TAG_BOX), (193, 183))
+
+    def test_next_row_is_the_topmost_tagged_row(self):
+        # On s47 rows 01 and 02 are played and have lost their tag, so 03 is next. Row numbers do not always read, such as 02 on s11.
+        for name, title, enter in [("s11_dt_list", "Ha Dong Jung", (0.882, 0.266)), ("s20_list_after", "Black Tortoise", (0.882, 0.266)),
+                                   ("s47_list_cleared", "Cheo Mae", (0.882, 0.538))]:
+            with self.subTest(name):
+                self.show(f"{S}/{name}")
+                row = next_row(self.task)
+                self.assertIn(title, row.name)
+                self.assertAlmostEqual(row.enter[0], enter[0], delta=0.02)
+                self.assertAlmostEqual(row.enter[1], enter[1], delta=0.02)
+
+    def test_a_locked_next_row_has_no_enter(self):
+        self.show(blank(f"{S}/s47_list_cleared", (0.84, 0.50, 0.93, 0.58)))
+        row = next_row(self.task)
+        self.assertIn("Cheo Mae", row.name)
+        self.assertIsNone(row.enter)
+
+    def test_no_tag_means_all_played(self):
+        self.show(blank(f"{S}/s47_list_cleared", (0.60, 0.18, 0.70, 0.97)))
+        self.assertIsNone(next_row(self.task))
+
+    def test_story_tab_opens_from_the_quest_tab(self):
+        # An event with no tabs is already on its Story list.
+        for shown, clicks in [([f"{E}/02_event", f"{E}/03_story_tab"], [STORY_TAB]), ([f"{S}/s47_list_cleared"], [])]:
+            with self.subTest(shown[0]):
+                sent = self.record_inputs()
+                self.show_per_input(sent, *shown)
+                story_tab(self.task)
+                self.assert_clicks(sent, clicks)
 
     def test_a_quest_opens_from_its_row_or_the_lowest_row_shown(self):
         # Rows 01-07 are scrolled off, so 3 starts on row 08 and steps left. Row 12 shows, so 12 opens from it.

@@ -7,6 +7,7 @@ them apart by their schedule line. A stage not yet cleared is fought once with `
 import re
 import time
 from typing import Any
+from typing import NamedTuple
 
 from src.tasks.battle import fight
 from src.tasks.mission import preview
@@ -61,6 +62,29 @@ INFO_LEFT = (0.068, 0.50)
 INFO_RIGHT = (0.93, 0.50)
 # The "182 -> 172" tag above Start Mission: the AP now and after one fight.
 TAG_BOX = (0.77, 0.66, 0.88, 0.71)
+# Episode Info's "193 -> 183" tag above Enter Episode, right of its AP bolt, which OCR reads as a 4.
+EPISODE_TAG_BOX = (0.518, 0.63, 0.62, 0.68)
+# The Event page's Story tab, on an event with Story / Quest / Challenge tabs. An event with only a Story has no tabs.
+STORY_TAB = (0.60, 0.152)
+# The Story list: row numbers, names, "Story" tags and Enter buttons. Below the panel's own "Story" title and right of the bottom bar's.
+STORY_LIST_BOX = (0.53, 0.18, 0.93, 0.97)
+# The tag a row keeps until it is played, read as "Story", "Storv" or "- Story", left of x 0.70. Names sit right of x 0.62, Enter right of x 0.84.
+STORY_TAG = re.compile(r"\W*[Ss]tor\w?")
+TAG_RIGHT = 0.70
+NAME_LEFT = 0.62
+ENTER_LEFT = 0.84
+# How far above its tag a row's name and Enter read, as a share of frame height. Measured 0.04 and 0.023 on every row.
+NAME_ABOVE = (0.01, 0.07)
+ENTER_ABOVE = (-0.01, 0.06)
+
+
+class StoryRow(NamedTuple):
+    """The next row to play on an Event Story list."""
+
+    # The row's title as OCR reads it, cut short by the game, such as "Ha Dong Jung Road Exi..".
+    name: str
+    # The centre of the row's Enter button in frame fractions, or None when the row is locked and shows a padlock there.
+    enter: tuple[float, float] | None
 
 
 def schedule(task: Any) -> str | None:
@@ -210,35 +234,71 @@ def open_toward(task: Any, pick: int) -> int:
     return shown
 
 
-def ap_tag(task: Any, now: int | None) -> tuple[int, int] | None:
-    """Read the AP tag above Start Mission.
+def ap_tag(task: Any, now: int | None, box: tuple[float, float, float, float] = TAG_BOX) -> tuple[int, int] | None:
+    """Read the AP tag above Start Mission, or above Enter Episode.
 
     Args:
-        task: The running `BaseBATask`, on Mission Info.
+        task: The running `BaseBATask`, on Mission Info or Episode Info.
         now: The AP the top bar shows, from `owned`. It splits a tag whose arrow OCR dropped.
+        box: Where the tag reads, `TAG_BOX` or `EPISODE_TAG_BOX`.
 
     Returns:
         The AP now and after one fight, or None when the tag did not read.
     """
-    numbers = re.findall(r"-?\d+", " ".join(task.read_texts(TAG_BOX)))
+    numbers = re.findall(r"-?\d+", " ".join(task.read_texts(box)))
     if len(numbers) == 2:
         return int(numbers[0]), int(numbers[1])
     # OCR often drops the arrow, "182167", which Multi-Sweep's preview splits the same way.
-    return preview(task, now, TAG_BOX)
+    return preview(task, now, box)
 
 
-def affordable(task: Any) -> bool:
-    """Say whether the AP shown covers one fight of the open stage, so Start Mission cannot open an AP refill prompt.
+def affordable(task: Any, box: tuple[float, float, float, float] = TAG_BOX) -> bool:
+    """Say whether the AP shown covers one run of the open stage or episode, so starting it cannot open an AP refill prompt.
 
     Args:
-        task: The running `BaseBATask`, on Mission Info.
+        task: The running `BaseBATask`, on Mission Info or Episode Info.
+        box: Where the AP tag reads, `TAG_BOX` or `EPISODE_TAG_BOX`.
 
     Returns:
         True when the tag reads, the AP after is not below 0, and the cost is no more than the AP the top bar shows.
     """
     now = owned(task, AP_BOX)
-    tag = ap_tag(task, now)
+    tag = ap_tag(task, now, box)
     return tag is not None and now is not None and tag[1] >= 0 and 0 < tag[0] - tag[1] <= now
+
+
+def story_tab(task: Any):
+    """Open the Story tab on an event with tabs. An event without a Quest tab shows only its Story list, so nothing is pressed there.
+
+    Args:
+        task: The running `BaseBATask`, on the Event page.
+
+    Raises:
+        RuntimeError: The Story tab did not open.
+    """
+    filled = lambda: tab_filled(task, *STORY_TAB)
+    if has_quest(task) and not filled() and not press_until(task, STORY_TAB, filled, EVENT):
+        raise RuntimeError("the Story tab did not open")
+
+
+def next_row(task: Any) -> StoryRow | None:
+    """Find the next row to play on the Story list: the topmost row still showing its "Story" tag, since a played row loses it.
+
+    Args:
+        task: The running `BaseBATask`, on the Event page's Story list.
+
+    Returns:
+        That row, with no Enter when it is locked, or None when no row on screen has a tag.
+    """
+    boxes = [(box.name, *task.box_centre(box)) for box in task.read_boxes(STORY_LIST_BOX)]
+    tags = sorted(y for text, x, y in boxes if x < TAG_RIGHT and STORY_TAG.fullmatch(text.strip()))
+    if not tags:
+        return None
+    top = tags[0]
+    near = lambda y, above: above[0] <= top - y <= above[1]
+    names = [text for text, x, y in boxes if NAME_LEFT < x < ENTER_LEFT and near(y, NAME_ABOVE) and not STORY_TAG.fullmatch(text.strip())]
+    enters = [(x, y) for text, x, y in boxes if x > ENTER_LEFT and text == "Enter" and near(y, ENTER_ABOVE)]
+    return StoryRow(names[0] if names else "", enters[0] if enters else None)
 
 
 def give_up(task: Any, message: str):
