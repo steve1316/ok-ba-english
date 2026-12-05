@@ -177,7 +177,7 @@ class TestEvent(BATestCase):
 
     def test_next_row_is_the_topmost_tagged_row(self):
         # On s47 rows 01 and 02 are played and have lost their tag, so 03 is next.
-        for name, number, enter in [("s11_dt_list", "01", (0.882, 0.266)), ("s20_list_after", "02", (0.882, 0.266)), ("s47_list_cleared", "03", (0.882, 0.538))]:
+        for name, number, enter in [("s11_dt_list", "01", ENTER_02), ("s20_list_after", "02", ENTER_02), ("s47_list_cleared", "03", ENTER_03)]:
             with self.subTest(name):
                 self.show(f"{S}/{name}")
                 row = next_row(self.task)
@@ -267,15 +267,15 @@ class TestEvent(BATestCase):
 
     def test_a_row_a_battle_just_unlocked_is_waited_for(self):
         # Back from a Story battle, row 03 keeps its padlock on s45 and opens on s46 2.5 s later. A row locked for good still stops the pass.
-        for case, shown, played in [("opens", [(f"{S}/s45_back", 1), (f"{S}/s46_back_b", 1)], True), ("stays locked", [(f"{S}/s45_back", 1)], False)]:
+        for case, shown, played in [("opens", [(f"{S}/s45_back", 0.3), (f"{S}/s46_back_b", 1)], True), ("stays locked", [(f"{S}/s45_back", 1)], False)]:
             with self.subTest(case):
                 self.show_timed(*shown)
                 can_play = mock.Mock(return_value=False)
-                with mock.patch.multiple("src.tasks.event", story_tab=mock.Mock(), play_row=can_play, UNLOCK_WAIT=2), mock.patch.object(self.task, "log_info"):
+                with mock.patch.multiple("src.tasks.event", story_tab=mock.Mock(), play_row=can_play, UNLOCK_WAIT=1), mock.patch.object(self.task, "log_info"):
                     clear_event_story(self.task)
                 self.assertEqual(can_play.called, played)
                 if played:
-                    self.assertAlmostEqual(can_play.call_args.args[1][1], 0.266, delta=0.02)
+                    self.assertAlmostEqual(can_play.call_args.args[1][1], ENTER_02[1], delta=0.02)
 
     def test_story_runs_before_quest(self):
         # Story clears unlock Quest stages, so it runs first. Story off leaves a Quest-only run as it was.
