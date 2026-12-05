@@ -1,0 +1,143 @@
+"""Fight a stage from its Mission Info: Quick Formation's Auto team, the fastest speed, AUTO on, then the screens back to the stage list.
+
+The user's rules for every battle the bot plays. Speed and AUTO are read by colour, never counted, since the game remembers the last battle's
+setting. The after-battle screens are pressed by what each one shows, so a battle without the event bonus panel still gets home.
+"""
+
+from typing import Any
+
+from src.tasks.pages import BATTLE
+from src.tasks.pages import BATTLE_DONE
+from src.tasks.pages import EVENT_BONUS
+from src.tasks.pages import FORMATION
+from src.tasks.pages import MISSION_INFO
+from src.tasks.pages import QUICK_FORMATION
+from src.tasks.pages import REWARD
+from src.tasks.pages import REWARD_SKIP
+from src.tasks.sweep import STAR_YELLOW
+from src.tasks.sweep import press_until
+from src.tasks.sweep import press_until_changed
+
+# Mission Info's Start Mission, which opens Formation.
+START_MISSION = (0.73, 0.75)
+# Formation's Quick Formation button, and that dialog's Auto and Confirm.
+QUICK = (0.938, 0.25)
+QUICK_AUTO = (0.485, 0.824)
+QUICK_CONFIRM = (0.913, 0.824)
+# The toast Auto shows: "The unit was automatically formed."
+TOAST_BOX = (0.30, 0.46, 0.70, 0.54)
+# Formation's Mobilize, which starts the battle.
+MOBILIZE = (0.92, 0.915)
+# The battle's speed and AUTO buttons, bottom right.
+SPEED = (0.955, 0.865)
+AUTO = (0.955, 0.94)
+# Half the square read around each button, as a share of the frame width.
+BUTTON_HALF = 0.012
+# The share of that square a colour must fill. Frames 16-21 read 0.77-1.0 for the colour shown and 0.0-0.01 for the others.
+BUTTON_SHARE = 0.5
+# x1 is white (median saturation 1-4, value 210), x2 blue (hue 93), x3 yellow. AUTO is the same white when off and yellow when on.
+WHITE = ((0, 0, 180), (180, 40, 255))
+BLUE = ((85, 80, 150), (110, 255, 255))
+# The fastest speed.
+TOP_SPEED = 3
+# Speed presses before giving up. One more than a full cycle, so a dropped read cannot stop it short.
+SPEED_PRESSES = 4
+# Mobilize to the battle, loading screens not counted.
+MOBILIZE_TIMEOUT = 30
+# The battle itself, in seconds. A stage's own timer is 3:00, so a battle past this is lost or stuck.
+BATTLE_TIMEOUT = 300
+# The after-battle screens in the order they show, and the button that moves each on: Battle Complete's Confirm, the event bonus panel's
+# Confirm, the rewards animation's Skip, then REWARD ACQUIRED's Confirm. The last is pressed here, since the REWARD popup's own click lands
+# beside Go to Lobby. The later screens are drawn over a dimmed "Battle Complete", so each wait looks only for the screens after it.
+DONE_CONFIRM = (0.913, 0.925)
+BONUS_CONFIRM = (0.50, 0.93)
+SKIP = (0.93, 0.068)
+REWARD_CONFIRM = (0.60, 0.915)
+CHAIN = {BATTLE_DONE: DONE_CONFIRM, EVENT_BONUS: BONUS_CONFIRM, REWARD_SKIP: SKIP, REWARD: REWARD_CONFIRM}
+
+
+def button_colour(task: Any, point: tuple[float, float], colour: tuple[tuple[int, int, int], tuple[int, int, int]]) -> bool:
+    """Say whether a battle button is filled with `colour`.
+
+    Args:
+        task: The running `BaseBATask`, in a battle.
+        point: The button, `SPEED` or `AUTO`.
+        colour: The HSV range, from the constants above.
+
+    Returns:
+        True when at least `BUTTON_SHARE` of the square around the button is that colour.
+    """
+    return task.colour_share(*point, int(BUTTON_HALF * task.frame.shape[1]), colour) >= BUTTON_SHARE
+
+
+def speed_level(task: Any) -> int | None:
+    """Read the battle speed from the speed button's colour.
+
+    Args:
+        task: The running `BaseBATask`, in a battle.
+
+    Returns:
+        1 for white, 2 for blue, 3 for yellow. None when the button is hidden, such as under an EX cutscene.
+    """
+    for level, colour in [(3, STAR_YELLOW), (2, BLUE), (1, WHITE)]:
+        if button_colour(task, SPEED, colour):
+            return level
+    return None
+
+
+def auto_on(task: Any) -> bool:
+    """Say whether AUTO is on.
+
+    Args:
+        task: The running `BaseBATask`, in a battle.
+
+    Returns:
+        True when the AUTO button is yellow.
+    """
+    return button_colour(task, AUTO, STAR_YELLOW)
+
+
+def set_battle(task: Any):
+    """Put the battle at the fastest speed with AUTO on, pressing only what is not set.
+
+    Args:
+        task: The running `BaseBATask`, in a battle.
+
+    Raises:
+        RuntimeError: The speed did not reach `TOP_SPEED`, or AUTO did not turn on.
+    """
+    level = speed_level(task)
+    for _ in range(SPEED_PRESSES):
+        if level == TOP_SPEED:
+            break
+        level = press_until_changed(task, SPEED, lambda: speed_level(task), BATTLE)
+    if level != TOP_SPEED:
+        raise RuntimeError("battle speed stuck")
+    if not auto_on(task) and not press_until(task, AUTO, lambda: auto_on(task), BATTLE):
+        raise RuntimeError("AUTO did not turn on")
+
+
+def fight(task: Any, back_to: str):
+    """Fight the stage open on Mission Info with Quick Formation's Auto team, then press through the after-battle screens.
+
+    Args:
+        task: The running `BaseBATask`, on Mission Info.
+        back_to: The page the game returns to after the battle, such as the Event page.
+
+    Raises:
+        RuntimeError: Auto formed no team, speed or AUTO would not set, or the battle did not finish within `BATTLE_TIMEOUT`.
+    """
+    task.click_through(START_MISSION, MISSION_INFO, {FORMATION})
+    task.click_through(QUICK, FORMATION, {QUICK_FORMATION})
+    if not press_until(task, QUICK_AUTO, lambda: any("automatically formed" in text for text in task.read_texts(TOAST_BOX)), QUICK_FORMATION):
+        raise RuntimeError("Quick Formation's Auto formed no team")
+    task.click_through(QUICK_CONFIRM, QUICK_FORMATION, {FORMATION})
+    task.click_through(MOBILIZE, FORMATION, {BATTLE}, MOBILIZE_TIMEOUT)
+    set_battle(task)
+    try:
+        shown = task.wait_any({BATTLE_DONE}, BATTLE_TIMEOUT)
+    except TimeoutError as err:
+        raise RuntimeError("battle did not finish") from err
+    steps = list(CHAIN)
+    while shown != back_to:
+        shown = task.click_through(CHAIN[shown], shown, {*steps[steps.index(shown) + 1:], back_to})
