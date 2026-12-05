@@ -257,7 +257,7 @@ class EventPart(Part):
             DONE when anything was fought or swept. SKIPPED when nothing was set, no event has a Quest tab, or the AP covered nothing.
 
         Raises:
-            RuntimeError: The pick is locked behind the Event Story or has 1-2 stars, with Mission Info closed first, or a fight or sweep failed.
+            RuntimeError: The pick is locked, out of reach or has 1-2 stars, with Mission Info closed first, or a fight or sweep failed.
         """
         config = task.part_config()
         if config["Event Quest stage"] == "Off":
@@ -272,6 +272,10 @@ class EventPart(Part):
         for _ in range(QUESTS + 1):
             shown = open_toward(task, pick)
             stars = stars_earned(task, SHORT)
+            # The walk only ends above the pick when an arrow was dropped or misread, and running that stage would spend AP on the wrong one.
+            if shown > pick:
+                close_info(task, SHORT, EVENT)
+                raise RuntimeError(f"could not reach Quest {pick}")
             if shown < pick and stars:
                 close_info(task, SHORT, EVENT)
                 raise RuntimeError(f"Quest {pick} is locked. Play more of the Event Story.")

@@ -212,6 +212,16 @@ class TestEvent(BATestCase):
         mocks["close_info"].assert_called_once()
         mocks["fight"].assert_not_called()
 
+    def test_a_walk_that_stops_above_the_pick_runs_nothing(self):
+        # A dropped left arrow leaves Mission Info on 6 when 3 was picked. Sweeping or fighting 6 would spend the AP on the wrong stage.
+        for stars in (0, 3):
+            with self.subTest(stars=stars):
+                mocks = self.run_on_info("3", 0, [6], [stars])
+                self.assertEqual(str(mocks["result"]), "could not reach Quest 3")
+                mocks["close_info"].assert_called_once()
+                mocks["fight"].assert_not_called()
+                mocks["sweep"].assert_not_called()
+
     def test_short_ap_skips_the_fight(self):
         mocks = self.run_on_info("12", 0, [12], [0], can_afford=False)
         self.assertEqual(mocks["result"], Result.SKIPPED)
