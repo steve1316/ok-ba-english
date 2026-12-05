@@ -10,13 +10,13 @@ from typing import Any
 
 from src.tasks.battle import MOBILIZE
 from src.tasks.battle import MOBILIZE_TIMEOUT
+from src.tasks.claims import press_lit
 from src.tasks.pages import CAMPAIGN
-from src.tasks.pages import FULL
-from src.tasks.pages import REWARD
 from src.tasks.pages import TACTICAL
 from src.tasks.pages import TC_FORMATION
 from src.tasks.pages import TC_OPPONENT
 from src.tasks.pages import TC_RESULT
+from src.tasks.pages import Probe
 from src.tasks.parts import Part
 from src.tasks.parts import Result
 from src.tasks.parts import Setting
@@ -27,6 +27,7 @@ TC_TILE = (0.68, 0.80)
 # The claim buttons on the page's left panel. OCR reads "Claim" lit or grey, so `button_lit` tells them apart.
 TIME_CLAIM = (0.276, 0.537)
 DAILY_CLAIM = (0.276, 0.647)
+CLAIMS = (TIME_CLAIM, DAILY_CLAIM)
 # "Tickets Owned 5/5", read as one box or two.
 TICKETS_BOX = (0.04, 0.65, 0.22, 0.70)
 # "Standby Time 00:23" while the cooldown after a fight runs, about 30 s. When it ends no mm:ss reads there.
@@ -46,30 +47,8 @@ TICK_BLUE = ((88, 140, 235), (98, 255, 255))
 TICK_HALF = 0.006
 # The share of the patch that must be tick blue.
 TICK_SHARE = 0.15
-# Battle Result's Confirm sits at y 0.735 on a WIN and 0.645 on a LOSE, so it is found by OCR in this box.
-RESULT_CONFIRM_BOX = (0.40, 0.60, 0.60, 0.78)
-
-
-def claim_rewards(task: Any) -> bool:
-    """Press each lit claim once, Time Reward then Daily Reward, and clear what each brings up.
-
-    Args:
-        task: The running `BaseBATask`, on the Tactical Challenge page.
-
-    Returns:
-        True when a press gave a reward. A claim refused at the AP limit does not count.
-    """
-    claimed = False
-    for button in (TIME_CLAIM, DAILY_CLAIM):
-        if not task.button_lit(*button):
-            continue
-        shown = task.click_through(button, TACTICAL, {REWARD, FULL})
-        task.wait_any({TACTICAL})
-        if shown == REWARD:
-            claimed = True
-        else:
-            task.log_info("Tactical Challenge: inventory full, left unclaimed")
-    return claimed
+# Battle Result's Confirm sits at y 0.735 on a WIN and 0.645 on a LOSE, so it is found by OCR. `^` lets the Steam client's key hint follow.
+RESULT_CONFIRM = Probe(TC_RESULT, title=re.compile(r"^Confirm"), box=(0.40, 0.60, 0.60, 0.78))
 
 
 def standby_over(task: Any) -> bool:
@@ -131,11 +110,10 @@ def fight_bottom(task: Any):
         if not skip_ticked(task):
             raise RuntimeError("could not tick Skip Battle")
     task.click_through(MOBILIZE, TC_FORMATION, {TC_RESULT}, MOBILIZE_TIMEOUT)
-    # The Steam client adds a key hint after the label.
-    confirm = next((box for box in task.read_boxes(RESULT_CONFIRM_BOX) if box.name.startswith("Confirm")), None)
+    confirm = task.find_probe(RESULT_CONFIRM)
     if confirm is None:
         raise RuntimeError("Battle Result's Confirm did not read")
-    task.click_through(task.box_centre(confirm), TC_RESULT, {TACTICAL})
+    task.click_through(confirm, TC_RESULT, {TACTICAL})
 
 
 class TacticalPart(Part):
@@ -163,7 +141,7 @@ class TacticalPart(Part):
         """
         task.go(CAMPAIGN)
         task.click_through(TC_TILE, CAMPAIGN, {TACTICAL})
-        claimed = claim_rewards(task)
+        claimed = press_lit(task, TACTICAL, CLAIMS, self.name)
         tickets = owned(task, TICKETS_BOX)
         if tickets is None:
             raise RuntimeError("could not read Tactical Challenge tickets")

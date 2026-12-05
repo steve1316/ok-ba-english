@@ -12,20 +12,22 @@ from tests.ba_case import blank
 from tests.ba_case import load_frame
 from src.tasks.DailyRunTask import DailyRunTask
 from src.tasks.battle import MOBILIZE
+from src.tasks.claims import press_lit
 from src.tasks.pages import FULL
 from src.tasks.pages import REWARD
+from src.tasks.pages import TACTICAL
 from src.tasks.pages import TC_RESULT
 from src.tasks.parts import Result
 from src.tasks.sweep import owned
 from src.tasks.tactical import ATTACK
 from src.tasks.tactical import BOTTOM_ROW
+from src.tasks.tactical import CLAIMS
 from src.tasks.tactical import DAILY_CLAIM
-from src.tasks.tactical import RESULT_CONFIRM_BOX
+from src.tasks.tactical import RESULT_CONFIRM
 from src.tasks.tactical import SKIP_BATTLE
 from src.tasks.tactical import TICKETS_BOX
 from src.tasks.tactical import TIME_CLAIM
 from src.tasks.tactical import TacticalPart
-from src.tasks.tactical import claim_rewards
 from src.tasks.tactical import fight_bottom
 from src.tasks.tactical import skip_ticked
 from src.tasks.tactical import standby_over
@@ -56,14 +58,14 @@ class TestTactical(BATestCase):
             with self.subTest(name):
                 self.show(f"{FRAMES}/{name}")
                 with mock.patch.object(self.task, "click_through", return_value=REWARD) as click, mock.patch.object(self.task, "wait_any"):
-                    self.assertTrue(claim_rewards(self.task))
+                    self.assertTrue(press_lit(self.task, TACTICAL, CLAIMS, "Tactical Challenge"))
                 self.assertEqual([call.args[0] for call in click.call_args_list], pressed)
 
     def test_a_full_inventory_claim_does_not_count(self):
         self.show(f"{FRAMES}/t04_time_claimed")
         with mock.patch.object(self.task, "click_through", return_value=FULL), mock.patch.object(self.task, "wait_any"), \
                 mock.patch.object(self.task, "log_info") as log:
-            self.assertFalse(claim_rewards(self.task))
+            self.assertFalse(press_lit(self.task, TACTICAL, CLAIMS, "Tactical Challenge"))
         log.assert_called_with("Tactical Challenge: inventory full, left unclaimed")
 
     def test_standby_wait_ends_when_the_countdown_does(self):
@@ -105,8 +107,9 @@ class TestTactical(BATestCase):
 
     def test_an_unread_result_confirm_raises(self):
         sent = self.record_inputs()
-        self.show_per_input(sent, *FIGHT[:3], blank(FIGHT[3], RESULT_CONFIRM_BOX))
-        self.assertRaises(RuntimeError, fight_bottom, self.task)
+        self.show_per_input(sent, *FIGHT[:3], blank(FIGHT[3], RESULT_CONFIRM.box))
+        self.assertRaisesRegex(RuntimeError, "Confirm did not read", fight_bottom, self.task)
+        self.assert_clicks(sent, [BOTTOM_ROW, ATTACK, MOBILIZE])
 
     def test_run_spends_the_set_tickets_it_owns(self):
         # t11 owns 4 tickets and t01 owns 5.
@@ -128,12 +131,14 @@ class TestTactical(BATestCase):
 
         Args:
             setting: The "Tactical Challenge tickets" value the part reads.
-            claimed: What the stubbed `claim_rewards` returns.
+            claimed: What the stubbed `press_lit` returns.
 
         Yields:
             The `fight_bottom` mock, to count the fights.
         """
-        with mock.patch.object(self.task, "go"), mock.patch.object(self.task, "click_through"),                 mock.patch.object(self.task, "part_config", return_value={"Tactical Challenge tickets": setting}),                 mock.patch("src.tasks.tactical.claim_rewards", return_value=claimed), mock.patch("src.tasks.tactical.fight_bottom") as fight:
+        with mock.patch.object(self.task, "go"), mock.patch.object(self.task, "click_through"), \
+                mock.patch.object(self.task, "part_config", return_value={"Tactical Challenge tickets": setting}), \
+                mock.patch("src.tasks.tactical.press_lit", return_value=claimed), mock.patch("src.tasks.tactical.fight_bottom") as fight:
             yield fight
 
 
