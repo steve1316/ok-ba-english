@@ -436,7 +436,7 @@ class BaseBATask(BaseTask):
             checked = now
             self.next_frame()
 
-    def click_through(self, point: tuple[float, float], source: str, targets: Iterable[str], timeout: float = 10) -> str:
+    def click_through(self, point: tuple[float, float], source: str, targets: Iterable[str], timeout: float = 10, hold: float | None = None) -> str:
         """Click, then wait for one of `targets`, clicking again only if `source` held the whole `RETRY_AFTER` without moving.
 
         Args:
@@ -444,6 +444,7 @@ class BaseBATask(BaseTask):
             source: The page the click leaves, from `PAGES`.
             targets: The pages or popups the click can open, from `PAGES` and `POPUPS`.
             timeout: Seconds before giving up.
+            hold: Seconds a target must hold, as `wait_any` takes it. None holds for `SETTLE`.
 
         Returns:
             The name that showed.
@@ -466,7 +467,7 @@ class BaseBATask(BaseTask):
                 held_since = time.time()
 
         # A popup `source` is left to the retry, since its own clear lands elsewhere, such as between a reward's Go to Lobby and Confirm.
-        return self.wait_any(targets, timeout, on_miss=retry_if_dropped, keep=source)
+        return self.wait_any(targets, timeout, on_miss=retry_if_dropped, hold=hold, keep=source)
 
     def scroll_list(self, start: tuple[float, float], end: tuple[float, float]):
         """Scroll a list by dragging across it: a slow swipe on the emulator, a real-cursor drag on Steam, which ignores posted drags.

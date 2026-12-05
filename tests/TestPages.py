@@ -139,6 +139,14 @@ SCREENS = {
     "crafting/android/c03_claim_all_reward": "reward",
     "crafting/android/c05_step1_materials": "craft_materials",
     "crafting/android/c07_ten_pieces_unlock_lit": "craft_materials",
+    # Club. The Social menu is a dialog over the lobby, whose template still matches through it, and the reward popup's Confirm matches
+    # the invite probe.
+    "club/pc/w02": "social",
+    "club/pc/w03": "club_reward",
+    "club/pc/w04": "club",
+    "club/android/a02_social": "social",
+    "club/android/a03_reward": "club_reward",
+    "club/android/a04_club": "club",
 }
 
 

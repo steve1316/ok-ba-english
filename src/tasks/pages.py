@@ -80,6 +80,9 @@ CRAFT_MATERIALS = "craft_materials"
 CRAFT_MAP = "craft_map"
 CRAFT_READY = "craft_ready"
 CRAFT_NOTICE = "craft_notice"
+SOCIAL = "social"
+CLUB = "club"
+CLUB_REWARD = "club_reward"
 # The Cafe's "Move to Cafe No. N" button, top left. It names the other Cafe, so it tells the two apart.
 MOVE_BOX = (0.04, 0.11, 0.18, 0.17)
 # Mission Info's title. The tall dialog of a stage with Concentrated Command tabs puts it at y 0.149, the short one at 0.191.
@@ -129,6 +132,8 @@ PAGES = {probe.name: probe for probe in [
     Probe(CRAFT_MATERIALS, title=re.compile(r"^Unlock No"), box=CRAFT_BUTTON_BOX),
     Probe(CRAFT_MAP, title=re.compile(r"^Select Node"), box=CRAFT_BUTTON_BOX),
     Probe(CRAFT_READY, title=re.compile(r"^Start Crafting"), box=CRAFT_BUTTON_BOX),
+    # OCR may join the help icon on, "Club ?".
+    Probe(CLUB, title=re.compile(r"^Club\b")),
 ]}
 # Where to click on the lobby to open each page, in frame fractions.
 ENTRY = {
@@ -140,12 +145,14 @@ ENTRY = {
     SHOP: (0.600, 0.92),
     CAMPAIGN: (0.94, 0.92),
     CRAFT_LIST: (0.515, 0.93),
+    SOCIAL: (0.42, 0.93),
 }
 # The red dot the lobby shows on a page's icon while that page has something to claim, by page name.
 BADGES = {
     "mailbox": (0.932, 0.024),
     "tasks": (0.058, 0.352),
     CASH_SHOP: (0.136, 0.353),
+    SOCIAL: (0.455, 0.942),
 }
 # The house icon in every sub-page header. One click goes straight back to the lobby.
 HOME = (0.966, 0.033)
@@ -199,12 +206,16 @@ DIALOGS = {probe.name: probe for probe in [
     Probe(OVERFLOW, title=re.compile(r"as you have|ownersh"), box=(0.4, 0.43, 0.6, 0.5)),
     # Crafting's start Notice, above the invite dialogs, whose Confirm probe its own Confirm button matches.
     Probe(CRAFT_NOTICE, title=re.compile(r"Proceed with Material"), box=(0.30, 0.40, 0.70, 0.50)),
+    # The Club Attendance Reward, over the Club page. Above the invite dialogs, whose Confirm probe its button matches.
+    Probe(CLUB_REWARD, title=re.compile(r"Club Attendance"), box=(0.30, 0.19, 0.70, 0.27)),
     # The Cafe's invite flow, each over the one after it, so the topmost is named first. The invite confirm is known only by its button.
     Probe(SORT, title=re.compile(r"^Sort$"), box=(0.32, 0.26, 0.42, 0.32)),
     Probe(INVITE, title=re.compile(r"^Confirm"), box=(0.25, 0.6, 0.75, 0.88)),
     Probe(MOMOTALK, title=re.compile(r"^MomoTalk$"), box=(0.32, 0.10, 0.48, 0.17)),
     # The Cafe Earnings panel. Its title sits in the reward popup's box, so it costs no OCR of its own.
     Probe(EARNINGS_PANEL, title=re.compile(r"Cafe Earnings"), box=(0.25, 0.15, 0.75, 0.30)),
+    # The lobby's Social menu. A dialog, since the lobby template still matches through its dim overlay.
+    Probe(SOCIAL, title=re.compile(r"^Social$"), box=(0.45, 0.24, 0.65, 0.34)),
 ]}
 # Popups that can show at any time, cleared on the way by every wait.
 POPUPS = {probe.name: probe for probe in [
