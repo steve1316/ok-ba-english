@@ -110,7 +110,7 @@ class TestDailyRun(BATestCase):
         # and the Shop's, Mission's, Event's, Bounty's, Scrimmage's and Commissions' own settings each get a section of their own.
         shop = ["Normal items", "Tactical Challenge items", "Tactical Challenge refreshes"]
         mission = ["Mission Multi-Sweep list", "Mission Multi-Sweep runs", "Mission stages"]
-        event = ["Event Quest stage", "Event Quest runs"]
+        event = ["Event Story", "Event Quest stage", "Event Quest runs"]
         run_order_type = self.task.config_type[RUN_ORDER]
         self.assertEqual(run_order_type["options_available"], ["Cafe", "Lessons", "Mail", "Free Daily Pack", "Shop", "Mission", "Event", "Bounty", "Scrimmage", "Commissions", "Tasks"])
         self.assertTrue(run_order_type["allow_duplication"])

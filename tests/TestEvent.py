@@ -11,21 +11,30 @@ from tests.ba_case import BATestCase
 from tests.ba_case import blank
 from tests.ba_case import frames
 from src.tasks.DailyRunTask import DailyRunTask
+from src.tasks.battle import MENU
+from src.tasks.battle import MENU_SKIP
+from src.tasks.battle import SKIP_CONFIRM
 from src.tasks.event import BACK
 from src.tasks.event import BANNER
+from src.tasks.event import ENTER_EPISODE
+from src.tasks.event import EPISODE_CLOSE
 from src.tasks.event import EPISODE_TAG_BOX
 from src.tasks.event import INFO_LEFT
 from src.tasks.event import INFO_RIGHT
 from src.tasks.event import QUEST_TAB
 from src.tasks.event import REMAINING_BOX
+from src.tasks.event import REWARD_TAP
 from src.tasks.event import STORY_TAB
 from src.tasks.event import EventPart
+from src.tasks.event import StoryRow
 from src.tasks.event import affordable
 from src.tasks.event import ap_tag
+from src.tasks.event import clear_event_story
 from src.tasks.event import has_quest
 from src.tasks.event import next_row
 from src.tasks.event import open_quest_event
 from src.tasks.event import open_toward
+from src.tasks.event import play_row
 from src.tasks.event import quest_shown
 from src.tasks.event import quest_tab_open
 from src.tasks.event import schedule
@@ -34,6 +43,7 @@ from src.tasks.pages import EVENT
 from src.tasks.parts import Result
 from src.tasks.sweep import AP_BOX
 from src.tasks.sweep import NOTICE_CONFIRM
+from src.tasks.sweep import SHORT
 from src.tasks.sweep import owned
 
 # Where the Event frames are, under `captures/`, and the Story frames from an archived event.
@@ -43,6 +53,9 @@ S = "event/android/story"
 INFO = [f"info_q{n:02}" for n in range(1, 11)] + ["07_info_q11", "06_info_q12"]
 # Each row's Enter on the Quest tab as captured, scrolled to the bottom: rows 08 to 12.
 ENTER = {8: (0.882, 0.238), 11: (0.882, 0.713), 12: (0.882, 0.873)}
+# Row 03's Enter on s47, and row 02's on s20, each the top open row.
+ENTER_03 = (0.882, 0.538)
+ENTER_02 = (0.882, 0.266)
 # Bounty's Sweep Complete screens, the same on every AP and ticket sweep: after Notice Confirm, then its Skip.
 SWEEP_DONE = frames("bounty/android", "07_after_confirm_6", "08_skip_shown")
 
@@ -50,17 +63,18 @@ SWEEP_DONE = frames("bounty/android", "07_after_confirm_6", "08_skip_shown")
 class TestEvent(BATestCase):
     task_class = DailyRunTask
 
-    def run_part(self, stage: str, runs: int = 0) -> Result:
+    def run_part(self, stage: str, runs: int = 0, story: bool = False) -> Result:
         """Run the part as if the lobby trip were done, with the player's settings.
 
         Args:
             stage: The "Event Quest stage" value for this test, "Off" or a stage number.
             runs: The "Event Quest runs" value, 0 unless the test caps the runs.
+            story: The "Event Story" value, off unless the test plays the Story.
 
         Returns:
             What the part returned.
         """
-        config = {"Event Quest stage": stage, "Event Quest runs": runs}
+        config = {"Event Story": story, "Event Quest stage": stage, "Event Quest runs": runs}
         with mock.patch.object(self.task, "go"), mock.patch.object(self.task, "part_config", return_value=config):
             return EventPart().run(self.task)
 
@@ -190,6 +204,85 @@ class TestEvent(BATestCase):
                 self.show_per_input(sent, *shown)
                 story_tab(self.task)
                 self.assert_clicks(sent, clicks)
+
+    def test_play_row_skips_an_episode(self):
+        # The skip lands on the first-time rewards, which are tapped away by name before the list is read again.
+        sent = self.record_inputs()
+        shown = ["s47_list_cleared", "s12_episode_info", "s15_story", "s16_menu", "s17_skip_dialog", "s19_reward", "s46_back_b"]
+        self.show_per_input(sent, *[f"{S}/{name}" for name in shown])
+        with mock.patch("src.tasks.event.owned", return_value=193):
+            self.assertTrue(play_row(self.task, ENTER_03))
+        self.assert_clicks(sent, [ENTER_03, ENTER_EPISODE, MENU, MENU_SKIP, SKIP_CONFIRM, REWARD_TAP])
+
+    def test_play_row_fights_a_battle(self):
+        sent = self.record_inputs()
+        self.show_per_input(sent, f"{S}/s20_list_after", f"{S}/s25_battle_info")
+        with mock.patch("src.tasks.event.affordable", return_value=True), mock.patch("src.tasks.event.fight") as fight:
+            self.assertTrue(play_row(self.task, ENTER_02))
+        fight.assert_called_once_with(self.task, EVENT)
+
+    def test_play_row_short_on_ap_closes(self):
+        for name, info, close in [("episode", "s12_episode_info", EPISODE_CLOSE), ("battle", "s25_battle_info", SHORT.close_x)]:
+            with self.subTest(name):
+                sent = self.record_inputs()
+                self.show_per_input(sent, f"{S}/s47_list_cleared", f"{S}/{info}", f"{S}/s47_list_cleared")
+                with mock.patch("src.tasks.event.affordable", return_value=False), mock.patch("src.tasks.event.fight") as fight:
+                    self.assertFalse(play_row(self.task, ENTER_03))
+                self.assert_clicks(sent, [ENTER_03, close])
+                fight.assert_not_called()
+
+    def run_story(self, rows: list, can_play: bool = True) -> dict:
+        """Run `clear_event_story` with the list reads and `play_row` mocked.
+
+        Args:
+            rows: What each `next_row` call returns, in order.
+            can_play: What `play_row` returns, False when the AP is short.
+
+        Returns:
+            The mocks by name, with "result" holding the count or the error raised.
+        """
+        mocks = {"play_row": mock.Mock(return_value=can_play), "log_info": mock.Mock()}
+        with mock.patch.multiple("src.tasks.event", story_tab=mock.Mock(), next_row=mock.Mock(side_effect=rows), play_row=mocks["play_row"]), \
+                mock.patch.object(self.task, "log_info", mocks["log_info"]):
+            try:
+                mocks["result"] = clear_event_story(self.task)
+            except RuntimeError as err:
+                mocks["result"] = err
+        return mocks
+
+    def test_clear_event_story_stops(self):
+        first, second = StoryRow("01 Ha Dong", ENTER_02), StoryRow("02 Black Tortoise", ENTER_02)
+        for case, rows, can_play, count, line in [("all played", [first, second, None], True, 2, "Event: Story all played"),
+                                                  ("locked", [StoryRow("03 Cheo Mae", None)], True, 0, "Event: next Story entry is locked"),
+                                                  ("short on AP", [first], False, 0, "Event: not enough AP for the Story")]:
+            with self.subTest(case):
+                mocks = self.run_story(rows, can_play)
+                self.assertEqual(mocks["result"], count)
+                mocks["log_info"].assert_called_with(line)
+
+    def test_a_row_that_stays_next_raises(self):
+        # The skip did not register, so the same row is next again. Playing it again would spend AP on it forever.
+        row = StoryRow("01 Ha Dong", ENTER_02)
+        mocks = self.run_story([row, row])
+        self.assertEqual(str(mocks["result"]), "Story 01 Ha Dong did not clear")
+        self.assertEqual(mocks["play_row"].call_count, 1)
+
+    def test_story_runs_before_quest(self):
+        # Story clears unlock Quest stages, so it runs first. Story off leaves a Quest-only run as it was.
+        for case, story, stage, played, quest, result, story_called in [("story only", True, "Off", 2, None, Result.DONE, True),
+                                                                        ("story with nothing to play", True, "Off", 0, None, Result.SKIPPED, True),
+                                                                        ("both", True, "12", 1, False, Result.DONE, True),
+                                                                        ("quest only", False, "12", 0, False, Result.SKIPPED, False)]:
+            with self.subTest(case):
+                calls = mock.Mock()
+                calls.clear_event_story.return_value = played
+                calls.open_quest_event.return_value = quest
+                calls.visit_events.side_effect = lambda task, visit: visit(task)
+                with mock.patch.multiple("src.tasks.event", clear_event_story=calls.clear_event_story, open_quest_event=calls.open_quest_event,
+                                         visit_events=calls.visit_events), mock.patch.object(self.task, "log_info"):
+                    self.assertEqual(self.run_part(stage, story=story), result)
+                names = [name for name, _, _ in calls.mock_calls if name in ("clear_event_story", "open_quest_event")]
+                self.assertEqual(names, ["clear_event_story"] * story_called + ["open_quest_event"] * (stage != "Off"))
 
     def test_a_quest_opens_from_its_row_or_the_lowest_row_shown(self):
         # Rows 01-07 are scrolled off, so 3 starts on row 08 and steps left. Row 12 shows, so 12 opens from it.
