@@ -112,6 +112,17 @@ SCREENS = {
     "mission/android/14_tab2": "multi_sweep",
     "mission/android/17_tab3": "multi_sweep",
     "mission/android/15_sweep_content": "sweep_content",
+    # Tactical Challenge. The opponent and result dialogs open over its page, and the result's Confirm sits where the invite probe looks.
+    "tactical_challenge/android/t00_campaign": "campaign",
+    "tactical_challenge/android/t01_tc_entry": "tactical",
+    "tactical_challenge/android/t07_daily_claimed": "tactical",
+    "tactical_challenge/android/t11_after_result": "tactical",
+    "tactical_challenge/android/t13_standby_done": "tactical",
+    "tactical_challenge/android/t06_daily_claim": "reward",
+    "tactical_challenge/android/t08_opponent": "tc_opponent",
+    "tactical_challenge/android/t12_tap_in_standby": "tc_opponent",
+    "tactical_challenge/android/t09_formation": "tc_formation",
+    "tactical_challenge/android/t10_after_mobilize_c": "tc_result",
 }
 
 
