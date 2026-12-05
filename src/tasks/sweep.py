@@ -150,9 +150,9 @@ def press_count(task: Any, point: tuple[float, float]) -> int | None:
         point: The button, `MAX` or `MINUS`.
 
     Returns:
-        The count after the clicks, or None when it did not read. The count from before when neither click moved it.
+        The count after the clicks. The count from before, which is None when it did not read either, when no frame read a new count.
     """
-    before = count = number(task.read_texts(COUNT_BOX))
+    before = number(task.read_texts(COUNT_BOX))
     for _ in range(2):
         task.click_relative(*point)
         clicked_at = time.time()
@@ -160,9 +160,9 @@ def press_count(task: Any, point: tuple[float, float]) -> int | None:
             task.next_frame()
             task.wait_any({MISSION_INFO}, hold=0)
             count = number(task.read_texts(COUNT_BOX))
-            if count != before:
+            if count is not None and count != before:
                 return count
-    return count
+    return before
 
 
 def notice_matches(text: str, count: int, ticket: str, any_amount: bool = False) -> bool:
@@ -204,8 +204,8 @@ def sweep(task: Any, ticket: str, limit: int = 0, any_amount: bool = False) -> i
         How many times the stage was swept. 0 when Max left nothing to sweep.
 
     Raises:
-        RuntimeError: The stage is not 3-starred, minus did not move the count, or the Notice did not name `ticket` and the count. Mission
-            Info is closed first.
+        RuntimeError: The stage is not 3-starred, minus did not move the count or lost it, or the Notice did not name `ticket` and the
+            count. Mission Info is closed first.
     """
     if stars_earned(task) < 3:
         close_info(task)
@@ -213,10 +213,11 @@ def sweep(task: Any, ticket: str, limit: int = 0, any_amount: bool = False) -> i
     count = press_count(task, MAX)
     while count and limit and count > limit:
         lowered = press_count(task, MINUS)
-        if lowered == count:
+        if lowered in (None, count):
             close_info(task)
             raise RuntimeError(f"sweep count stuck at {count}")
         count = lowered
+    # The game's 0 is dimmed and OCR never reads it (frame 02 at 17 AP), so a count that never read is 0 rather than a miss.
     if not count:
         close_info(task)
         return 0

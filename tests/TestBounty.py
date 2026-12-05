@@ -20,6 +20,7 @@ from src.tasks.parts import Result
 from src.tasks.scrimmage import ScrimmagePart
 from src.tasks.sweep import AP_BOX
 from src.tasks.sweep import CLOSE_X
+from src.tasks.sweep import COUNT_BOX
 from src.tasks.sweep import MAX
 from src.tasks.sweep import MINUS
 from src.tasks.sweep import NOTICE_BODY_BOX
@@ -164,6 +165,40 @@ class TestBounty(BATestCase):
         self.show_per_input(sent, *frames(COMMISSIONS, "05_mission_info", "06_max", "06_max", "06_max", "10_stage_list_after"))
         self.assertRaisesRegex(RuntimeError, "sweep count stuck", sweep, self.task, "AP", 2, any_amount=True)
         self.assertEqual(sent, [MAX, MINUS, MINUS, CLOSE_X])
+
+    def test_an_unread_count_is_not_taken_for_nothing_to_sweep(self):
+        # A real 0 never reads, so an unread count only means 0 before any number has read. One read after that must not skip the AP.
+        read = self.task.read_texts
+        for case, shown, clicks in [
+            ("one frame", ["05_mission_info", "06_max", "09_minus", "07_sweep_notice", *AFTER_CONFIRM], [MAX, MINUS, START_SWEEP, NOTICE_CONFIRM, SKIP, SUMMARY_CONFIRM, CLOSE_X]),
+            ("lost after minus", ["05_mission_info", "06_max", "09_minus", "09_minus", "10_stage_list_after"], [MAX, MINUS, MINUS, CLOSE_X]),
+        ]:
+            with self.subTest(case=case):
+                sent = self.record_inputs()
+                self.show_per_input(sent, *[name if "/" in name else f"{COMMISSIONS}/{name}" for name in shown])
+                counts_read = []
+
+                def texts(box):
+                    """Miss the count once after minus, or every time after Max's own read, and swap in a "Sweep 2" Notice.
+
+                    Args:
+                        box: The box the code under test reads.
+                    """
+                    if box == COUNT_BOX and len(sent) >= 1:
+                        counts_read.append(len(sent))
+                        first_after_minus = len(sent) == 2 and counts_read.count(2) == 1
+                        if first_after_minus if case == "one frame" else len(counts_read) > 1:
+                            return []
+                    if case == "one frame" and box == NOTICE_BODY_BOX and len(sent) == 3:
+                        return ["Use 80 AP to Sweep 2 time(s)?"]
+                    return read(box)
+
+                with mock.patch.object(self.task, "read_texts", side_effect=texts):
+                    if case == "one frame":
+                        self.assertEqual(sweep(self.task, "AP", 2, any_amount=True), 2)
+                    else:
+                        self.assertRaisesRegex(RuntimeError, "stuck at 3", sweep, self.task, "AP", 2, any_amount=True)
+                self.assert_clicks(sent, clicks)
 
     def test_notice_matches_an_ap_amount(self):
         # An AP Notice names the total cost, not the count, but the count after "Sweep" must still match. A ticket Notice stays exact.
