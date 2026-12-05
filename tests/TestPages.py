@@ -107,6 +107,11 @@ SCREENS = {
     "mission/android/04_info_30-5": "mission_info",
     "mission/android/05_info_next": "mission_info",
     "mission/android/08_info_hard_30-3": "mission_info",
+    "mission/android/10_hard_notice": "sweep_notice",
+    "mission/android/13_multi_sweep": "multi_sweep",
+    "mission/android/14_tab2": "multi_sweep",
+    "mission/android/17_tab3": "multi_sweep",
+    "mission/android/15_sweep_content": "sweep_content",
 }
 
 

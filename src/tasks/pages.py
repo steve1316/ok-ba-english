@@ -57,6 +57,8 @@ COMMISSIONS_SELECT = "commissions_select"
 STAGE_LIST = "stage_list"
 MISSION_AREA = "mission_area"
 MISSION_INFO = "mission_info"
+MULTI_SWEEP = "multi_sweep"
+SWEEP_CONTENT = "sweep_content"
 SWEEP_NOTICE = "sweep_notice"
 SWEEP_DONE = "sweep_done"
 # The Cafe's "Move to Cafe No. N" button, top left. It names the other Cafe, so it tells the two apart.
@@ -134,6 +136,9 @@ DIALOGS = {probe.name: probe for probe in [
     Probe(SWEEP_NOTICE, title=re.compile(r"to Sweep"), box=(0.30, 0.41, 0.70, 0.51)),
     Probe(SWEEP_DONE, title=re.compile(r"^Sweep Complete$"), box=(0.40, 0.11, 0.60, 0.17)),
     Probe(MISSION_INFO, title=re.compile(r"^Mission Info$"), box=MISSION_INFO_BOX),
+    # The Mission area page's Multi-Sweep dialog, and the list it asks to confirm. Their Confirm and Cancel would match the invite probe.
+    Probe(MULTI_SWEEP, title=re.compile(r"^Multi-Sweep$"), box=(0.40, 0.10, 0.60, 0.18)),
+    Probe(SWEEP_CONTENT, title=re.compile(r"^Sweep Content$"), box=(0.40, 0.10, 0.60, 0.18)),
     # A lesson's dialogs, each over the one after it. The report is above the invite dialogs, whose Confirm probe its button matches.
     Probe(LESSON_REPORT, title=re.compile(r"^Lesson Report$"), box=(0.4, 0.16, 0.6, 0.22)),
     Probe(LOCATION_INFO, title=re.compile(r"^Location Info$"), box=(0.4, 0.13, 0.6, 0.19)),
