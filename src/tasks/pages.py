@@ -71,6 +71,10 @@ EVENT = "event"
 EPISODE_INFO = "episode_info"
 STORY = "story"
 STORY_SKIP = "story_skip"
+TACTICAL = "tactical"
+TC_FORMATION = "tc_formation"
+TC_OPPONENT = "tc_opponent"
+TC_RESULT = "tc_result"
 # The Cafe's "Move to Cafe No. N" button, top left. It names the other Cafe, so it tells the two apart.
 MOVE_BOX = (0.04, 0.11, 0.18, 0.17)
 # Mission Info's title. The tall dialog of a stage with Concentrated Command tabs puts it at y 0.149, the short one at 0.191.
@@ -93,6 +97,9 @@ PAGES = {probe.name: probe for probe in [
     Probe(SHOP, title=re.compile(r"^Shop$")),
     Probe(CAMPAIGN, title=re.compile(r"^Campaign$")),
     Probe(EVENT, title=re.compile(r"^Event$")),
+    # OCR joins the help icon on, "Tactical Challenge ?", and the daily task toast cuts it to "Tactical Challen".
+    Probe(TACTICAL, title=re.compile(r"^Tactical Chall")),
+    Probe(TC_FORMATION, title=re.compile(r"^Attack Formation")),
     # Bounty's two screens both title the header "Bounty", so each is known by its own heading. Not Lessons' "Select Location".
     Probe(BOUNTY_SELECT, title=re.compile(r"^Location Select$"), box=(0.50, 0.11, 0.70, 0.19)),
     Probe(SCRIMMAGE_SELECT, title=re.compile(r"^Academy Select$"), box=(0.50, 0.11, 0.70, 0.19)),
@@ -154,6 +161,10 @@ DIALOGS = {probe.name: probe for probe in [
     Probe(SHOP_REFRESH, title=re.compile(r"Refresh purchase"), box=(0.3, 0.31, 0.7, 0.37)),
     # OCR splits this title unevenly, such as "Purchase P", "Product".
     Probe(PURCHASE, title=re.compile(r"^Purchase"), box=(0.38, 0.08, 0.62, 0.15)),
+    # Tactical Challenge's opponent and result dialogs, over its page. Above the invite dialogs, whose Confirm probe the result's button matches.
+    # The result's title reads at y 0.20 on a WIN. A LOSE's dialog is shorter, so its box reaches lower.
+    Probe(TC_RESULT, title=re.compile(r"^Battle Result$"), box=(0.40, 0.15, 0.60, 0.35)),
+    Probe(TC_OPPONENT, title=re.compile(r"^Battle Opponent$"), box=(0.40, 0.10, 0.60, 0.17)),
     # A sweep's dialogs, the same for Bounty, Scrimmage and Commissions, each over the one after it. Above the invite dialogs, whose
     # Confirm probe their buttons match. The Notice is titled like the login web view, so it is known by its body.
     Probe(SWEEP_NOTICE, title=re.compile(r"to Sweep"), box=(0.30, 0.41, 0.70, 0.51)),

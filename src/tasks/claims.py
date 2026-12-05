@@ -16,6 +16,31 @@ TASKS_CLAIM_ALL = (0.898, 0.926)
 TASKS_COMPLETE = (0.760, 0.928)
 
 
+def press_lit(task, page: str, buttons: tuple[tuple[float, float], ...], name: str) -> bool:
+    """Press each lit button once, in order, clearing the reward popup or full-inventory notice after each.
+
+    Args:
+        task: The running `BaseBATask`, on `page`.
+        page: The page in `PAGES` the buttons are on.
+        buttons: Claim buttons in frame fractions, from the calling part.
+        name: The calling part's name, for the full-inventory log line.
+
+    Returns:
+        True when a press gave a reward. A claim refused for a full inventory does not count.
+    """
+    claimed = False
+    for button in buttons:
+        if not task.button_lit(*button):
+            continue
+        shown = task.click_through(button, page, {REWARD, FULL})
+        task.wait_any({page})
+        if shown == REWARD:
+            claimed = True
+        else:
+            task.log_info(f"{name}: inventory full, left unclaimed")
+    return claimed
+
+
 class ClaimPart(Part):
     """A part that presses the lit claim buttons on one page."""
 
@@ -47,17 +72,7 @@ class ClaimPart(Part):
         if task.nothing_badged(self.page):
             return Result.SKIPPED
         task.go(self.page)
-        claimed = False
-        for button in self.buttons:
-            if not task.button_lit(*button):
-                continue
-            shown = task.click_through(button, self.page, {REWARD, FULL})
-            task.wait_any({self.page})
-            if shown == REWARD:
-                claimed = True
-            else:
-                task.log_info(f"{self.name}: inventory full, left unclaimed")
-        return Result.DONE if claimed else Result.SKIPPED
+        return Result.DONE if press_lit(task, self.page, self.buttons, self.name) else Result.SKIPPED
 
 
 class MailPart(ClaimPart):

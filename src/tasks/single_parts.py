@@ -143,6 +143,13 @@ class RunCommissions(SinglePartTask):
     icon_name = "briefcase"
 
 
+class RunTacticalChallenge(SinglePartTask):
+    """Run Tactical Challenge alone."""
+
+    part = PARTS_BY_NAME["Tactical Challenge"]
+    icon_name = "swords"
+
+
 class RunTasks(SinglePartTask):
     """Run Tasks alone."""
 
