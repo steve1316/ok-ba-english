@@ -11,17 +11,26 @@ from tests.ba_case import BATestCase
 from tests.ba_case import blank
 from tests.ba_case import load_frame
 from src.tasks.DailyRunTask import DailyRunTask
+from src.tasks.crafting import ACTION
+from src.tasks.crafting import ADD_ADDITIONAL
+from src.tasks.crafting import AUTO_FILL
+from src.tasks.crafting import BACK
 from src.tasks.crafting import KEYSTONE_TILE
 from src.tasks.crafting import PIECES_TILE_1
 from src.tasks.crafting import SLOTS
+from src.tasks.crafting import SUB_NODES
+from src.tasks.crafting import CraftingPart
 from src.tasks.crafting import affordable
 from src.tasks.crafting import best
+from src.tasks.crafting import buy_node
+from src.tasks.crafting import craft_slot
 from src.tasks.crafting import empty_slots
 from src.tasks.crafting import find_pieces
 from src.tasks.crafting import owned_counts
 from src.tasks.crafting import rank
 from src.tasks.crafting import read_panel
 from src.tasks.crafting import ring_ok
+from src.tasks.parts import Result
 
 # Where the frames are, under `captures/`.
 PC = "crafting/pc"
@@ -29,6 +38,22 @@ ANDROID = "crafting/android"
 # The top right of the materials grid's first and third tiles, where a filled tile shows its minus badge.
 BADGE_TILE_1 = (0.613, 0.20, 0.653, 0.25)
 BADGE_TILE_3 = (0.826, 0.20, 0.866, 0.25)
+# Where `find_pieces` puts the Pieces tile on w18, Node 2's list.
+W18_PIECES = (0.594, 0.27)
+
+
+def gift_frame():
+    """Copy w18's filled Pieces badge onto its third tile, a gift, as if Auto Fill had put a gift in the ring too.
+
+    Returns:
+        The patched frame.
+    """
+    frame = load_frame(f"{PC}/w18")
+    height, width = frame.shape[:2]
+    x, y, to_x, to_y = (int(v * size) for v, size in zip(BADGE_TILE_1, (width, height, width, height)))
+    x3 = int(BADGE_TILE_3[0] * width)
+    frame[y:to_y, x3:x3 + to_x - x] = frame[y:to_y, x:to_x].copy()
+    return frame
 
 
 class TestCrafting(BATestCase):
@@ -116,20 +141,15 @@ class TestCrafting(BATestCase):
 
     def test_ring_check(self):
         """Passes a full ring filled from the clicked tile only. Refuses an empty ring, the wrong tile, and a second filled tile."""
-        gift = load_frame(f"{PC}/w18")
-        height, width = gift.shape[:2]
-        x, y, to_x, to_y = (int(v * size) for v, size in zip(BADGE_TILE_1, (width, height, width, height)))
-        x3 = int(BADGE_TILE_3[0] * width)
-        gift[y:to_y, x3:x3 + to_x - x] = gift[y:to_y, x:to_x].copy()
         cases = [
             (f"{PC}/w06", PIECES_TILE_1, True),
             (f"{PC}/w09", KEYSTONE_TILE, True),
-            (f"{PC}/w18", (0.594, 0.27), True),
+            (f"{PC}/w18", W18_PIECES, True),
             (f"{PC}/w27", (0.70, 0.27), True),
             (f"{ANDROID}/c07_ten_pieces_unlock_lit", PIECES_TILE_1, True),
             (f"{PC}/w05", PIECES_TILE_1, False),
             (f"{PC}/w06", KEYSTONE_TILE, False),
-            (gift, (0.594, 0.27), False),
+            (gift_frame(), W18_PIECES, False),
         ]
         for frame, tile, expected in cases:
             with self.subTest(frame=frame if isinstance(frame, str) else "w18 with a filled gift", tile=tile):
@@ -158,3 +178,56 @@ class TestCrafting(BATestCase):
             started = time.time()
             self.assertEqual(read_panel(self.task, "Subtle")[0], "Subtle")
             self.assertLess(time.time() - started, 0.5 + 1)
+
+    def test_a_node_is_bought_with_pieces_only(self):
+        """Turns Auto Fill On, fills Node 1 from the Pieces tile, unlocks it, and clicks a sub-node until the map is up."""
+        sent = self.record_inputs()
+        self.show_per_input(sent, *(f"{PC}/{name}" for name in ("w04", "w05", "w06", "w10", "w13")))
+        buy_node(self.task, 1, keystone=False)
+        self.assert_clicks(sent, [AUTO_FILL, PIECES_TILE_1, ACTION, SUB_NODES[0][0][0]])
+
+    def test_a_gift_in_the_ring_stops_before_unlock(self):
+        """Raises before Unlock when a second tile went into the ring."""
+        sent = self.record_inputs()
+        self.show(gift_frame())
+        with self.assertRaisesRegex(RuntimeError, "ring not filled"):
+            buy_node(self.task, 2, keystone=False)
+        self.assertNotIn(ACTION, sent)
+
+    def test_slot_passes_the_affordable_depth(self):
+        """Buys as many nodes as the owned counts pay for, up to the setting, and backs out when Node 1 cannot be paid."""
+        cases = [
+            ((0, 30), 3, [(1, False), (2, False)]),
+            ((1, 0), 3, [(1, True)]),
+            ((0, 9), 1, None),
+        ]
+        for owned, wanted, bought in cases:
+            with self.subTest(owned=owned, wanted=wanted), mock.patch("src.tasks.crafting.owned_counts", return_value=owned),                     mock.patch("src.tasks.crafting.buy_node") as buy, mock.patch("src.tasks.crafting.pick_sub_node", return_value="Shiny"),                     mock.patch.object(self.task, "click_through") as click:
+                picks = craft_slot(self.task, SLOTS[0], wanted)
+                points = [call.args[0] for call in click.call_args_list]
+                if bought is None:
+                    self.assertIsNone(picks)
+                    self.assertEqual(points, [SLOTS[0], BACK])
+                    buy.assert_not_called()
+                    continue
+                self.assertEqual([call.args[1:] for call in buy.call_args_list], bought)
+                self.assertEqual(picks, ["Shiny"] * len(bought))
+                self.assertEqual(points.count(ADD_ADDITIONAL), len(bought) - 1)
+
+    def test_run_fills_slots_until_materials_run_out(self):
+        """Crafts in each empty slot, stops at the first that cannot be paid, and is DONE only when something was claimed or crafted."""
+        cases = [
+            (False, [["Shiny"], ["Gold"], ["Radiant"]], 3, Result.DONE),
+            (False, [["Shiny"], None, ["Gold"]], 2, Result.DONE),
+            (False, [None], 1, Result.SKIPPED),
+            (True, [None], 1, Result.DONE),
+        ]
+        for claimed, outcomes, calls, result in cases:
+            with self.subTest(claimed=claimed, outcomes=outcomes), mock.patch.object(self.task, "go"),                     mock.patch("src.tasks.crafting.press_lit", return_value=claimed), mock.patch("src.tasks.crafting.empty_slots", return_value=list(SLOTS)),                     mock.patch("src.tasks.crafting.craft_slot", side_effect=outcomes) as craft, mock.patch.object(self.task, "log_info") as log:
+                self.assertEqual(CraftingPart().run(self.task), result)
+                self.assertEqual(craft.call_count, calls)
+                self.assertEqual({call.args[2] for call in craft.call_args_list}, {1})
+                lines = [call.args[0] for call in log.call_args_list]
+                self.assertEqual("Crafting: not enough Keystones or Pieces" in lines, None in outcomes)
+                if outcomes[0]:
+                    self.assertIn(f"Crafting: slot 1 {outcomes[0][0]}", lines)

@@ -9,6 +9,18 @@ import re
 import time
 from typing import Any
 
+from src.tasks.BaseBATask import RETRY_AFTER
+from src.tasks.claims import press_lit
+from src.tasks.pages import CRAFT_LIST
+from src.tasks.pages import CRAFT_MAP
+from src.tasks.pages import CRAFT_MATERIALS
+from src.tasks.pages import CRAFT_NOTICE
+from src.tasks.pages import CRAFT_READY
+from src.tasks.parts import Part
+from src.tasks.parts import Result
+from src.tasks.parts import Setting
+from src.tasks.sweep import press_until
+
 # The Crafting List's three slots, top to bottom.
 SLOTS = ((0.745, 0.36), (0.745, 0.53), (0.745, 0.70))
 # The slots' labels. An empty slot reads "Start Crafting" about 0.04 below its point, a running or done one does not.
@@ -18,8 +30,11 @@ EMPTY_SLOT = re.compile(r"^Start Crafting")
 SLOT_REACH = 0.08
 # The Crafting List's Claim All, lit yellow when a craft is done.
 CLAIM_ALL = (0.88, 0.86)
-# The materials screen's "Auto Fill On/Off" toggle.
+# The materials screen's "Auto Fill On/Off" toggle, and the box it reads in, "Auto Fill" then "on" or "off".
 AUTO_FILL = (0.70, 0.14)
+AUTO_FILL_BOX = (0.62, 0.11, 0.78, 0.17)
+# The header's back arrow.
+BACK = (0.043, 0.05)
 # Node 1's two tiles. Nodes 2 and 3 list Pieces among other items, so `find_pieces` finds it there.
 KEYSTONE_TILE = (0.60, 0.27)
 PIECES_TILE_1 = (0.705, 0.27)
@@ -35,6 +50,19 @@ ACTION_FACE = (0.78, 0.918)
 ADD_ADDITIONAL = (0.64, 0.918)
 # The start Notice's Confirm.
 NOTICE_CONFIRM = (0.599, 0.696)
+# Seconds for the synthesis animation after Confirm, until the Crafting List is back.
+CRAFT_TIMEOUT = 30
+# Seconds a filled ring gets to light Unlock and show its badges after the tile click.
+RING_TIMEOUT = 2
+# Each node's five sub-nodes, as (before the first click, after the view slides left), in click order.
+SUB_NODES = (
+    (((0.347, 0.77), (0.447, 0.735), (0.533, 0.657), (0.605, 0.54), (0.655, 0.385)),
+     ((0.14, 0.77), (0.237, 0.735), (0.323, 0.657), (0.395, 0.54), (0.445, 0.385))),
+    (((0.301, 0.282), (0.388, 0.372), (0.455, 0.5), (0.499, 0.653), (0.517, 0.832)),
+     ((0.096, 0.282), (0.183, 0.372), (0.25, 0.5), (0.294, 0.653), (0.312, 0.832))),
+    (((0.288, 0.775), (0.338, 0.62), (0.41, 0.502), (0.497, 0.423), (0.597, 0.39)),
+     ((0.121, 0.775), (0.172, 0.62), (0.244, 0.502), (0.33, 0.423), (0.43, 0.39))),
+)
 # The materials grid's top row, where Pieces is searched, and the whole visible grid, where filled tiles are counted.
 TOP_ROW_BOX = (0.54, 0.20, 1.0, 0.40)
 GRID_BOX = (0.54, 0.18, 1.0, 0.75)
@@ -222,3 +250,155 @@ def read_panel(task: Any, previous: str | None) -> tuple[str, str]:
         if (name and name != previous) or time.time() - started >= PANEL_TIMEOUT:
             return name, " ".join(task.read_texts(PANEL_DESCRIPTION_BOX))
         task.next_frame()
+
+
+# //////////////////////////////////////////////////////////////////////////////////////////////////
+# //////////////////////////////////////////////////////////////////////////////////////////////////
+# One node, one slot
+
+
+def auto_fill_on(task: Any) -> bool:
+    """Say whether Auto Fill is On.
+
+    Args:
+        task: The running `BaseBATask`, on a materials screen.
+
+    Returns:
+        False only when the toggle reads "off".
+    """
+    return "off" not in " ".join(task.read_texts(AUTO_FILL_BOX)).lower()
+
+
+def buy_node(task: Any, node: int, keystone: bool):
+    """Fill a node's ring from one tile with Auto Fill, check it, and unlock the node, ending on the node map with sub-node 1 shown.
+
+    Args:
+        task: The running `BaseBATask`, on `CRAFT_MATERIALS`.
+        node: The node being bought, 1 to 3.
+        keystone: Pay with a Keystone, which only Node 1 offers.
+
+    Raises:
+        RuntimeError: Auto Fill would not turn On, or the ring is not full from the clicked tile alone.
+    """
+    if not auto_fill_on(task) and not press_until(task, AUTO_FILL, lambda: auto_fill_on(task), CRAFT_MATERIALS):
+        raise RuntimeError("Crafting: Auto Fill did not turn On")
+    tile = KEYSTONE_TILE if keystone else PIECES_TILE_1 if node == 1 else find_pieces(task)
+    task.click_relative(*tile)
+    started = time.time()
+    while True:
+        task.next_frame()
+        if ring_ok(task, tile):
+            break
+        if time.time() - started >= RING_TIMEOUT:
+            raise RuntimeError("Crafting: ring not filled with Keystones or Pieces only")
+    task.click_relative(*ACTION)
+    clicked_at = time.time()
+
+    def nudge():
+        """Press Unlock again while the materials stay up, else click sub-node 1 to end the animation. Each at most once per `RETRY_AFTER`."""
+        nonlocal clicked_at
+        if time.time() - clicked_at < RETRY_AFTER:
+            return
+        task.click_relative(*(ACTION if task.current_page({CRAFT_MATERIALS}) else SUB_NODES[node - 1][0][0]))
+        clicked_at = time.time()
+
+    task.wait_any({CRAFT_MAP}, on_miss=nudge)
+
+
+def pick_sub_node(task: Any, node: int) -> str:
+    """Read all five sub-nodes, select the best by `rank`, and press Select Node.
+
+    Args:
+        task: The running `BaseBATask`, on `CRAFT_MAP` with sub-node 1's panel shown.
+        node: The node being picked, 1 to 3.
+
+    Returns:
+        The picked sub-node's name.
+
+    Raises:
+        RuntimeError: The best sub-node's panel did not come back after its click.
+    """
+    points = SUB_NODES[node - 1][1]
+    offers = [read_panel(task, None)]
+    for point in points[1:]:
+        task.click_relative(*point)
+        offers.append(read_panel(task, offers[-1][0]))
+    pick = best(offers)
+    name = offers[pick][0]
+    # The last one clicked is already selected, so it is not clicked again.
+    if pick != len(points) - 1:
+        task.click_relative(*points[pick])
+        if read_panel(task, offers[-1][0])[0] != name:
+            raise RuntimeError(f"Crafting: {name} did not select")
+    task.click_through(ACTION, CRAFT_MAP, {CRAFT_READY})
+    return name
+
+
+def craft_slot(task: Any, slot: tuple[float, float], wanted: int) -> list[str] | None:
+    """Start a craft in one empty slot, as many nodes deep as the setting and the owned Keystones and Pieces allow.
+
+    Args:
+        task: The running `BaseBATask`, on `CRAFT_LIST`.
+        slot: The slot's point, from `empty_slots`.
+        wanted: The player's "Crafting nodes" setting, 1 to 3.
+
+    Returns:
+        Each node's picked sub-node, or None when Node 1 cannot be paid, after going back to the list.
+    """
+    task.click_through(slot, CRAFT_LIST, {CRAFT_MATERIALS})
+    keystones, pieces = owned_counts(task)
+    nodes = affordable(keystones, pieces, wanted)
+    if not nodes:
+        task.click_through(BACK, CRAFT_MATERIALS, {CRAFT_LIST})
+        return None
+    picks = []
+    for node in range(1, nodes + 1):
+        if node > 1:
+            task.click_through(ADD_ADDITIONAL, CRAFT_READY, {CRAFT_MATERIALS})
+        buy_node(task, node, node == 1 and keystones >= KEYSTONE_COST)
+        picks.append(pick_sub_node(task, node))
+    task.click_through(ACTION, CRAFT_READY, {CRAFT_NOTICE})
+    task.click_through(NOTICE_CONFIRM, CRAFT_NOTICE, {CRAFT_LIST}, CRAFT_TIMEOUT)
+    return picks
+
+
+# //////////////////////////////////////////////////////////////////////////////////////////////////
+# //////////////////////////////////////////////////////////////////////////////////////////////////
+# The part
+
+
+class CraftingPart(Part):
+    """Claim finished crafts, then start a craft in each empty slot."""
+
+    name = "Crafting"
+    description = "Claims finished crafts, then starts a craft in each empty slot with Keystones or Keystone Pieces."
+    info = "Never uses any other material, Quick Craft or Acceleration Tickets. Sub-nodes are picked by a fixed priority list."
+    settings = (
+        Setting("Crafting nodes", 1, "How many nodes each craft goes to. Node 1 costs a Keystone or 10 Pieces, Node 2 20 Pieces, Node 3 50 Pieces.",
+                "A craft short of Pieces stops at the deepest node it can pay for.", {"min": 1, "max": 3}),
+    )
+
+    def run(self, task) -> Result:
+        """Open the Crafting List, press Claim All when lit, and fill the empty slots until Node 1 cannot be paid. Ends on the list.
+
+        Args:
+            task: The running `DailyRunTask`.
+
+        Returns:
+            DONE when a craft was claimed or started, else SKIPPED.
+
+        Raises:
+            RuntimeError: A count did not read, or a ring was not filled with Keystones or Pieces only.
+        """
+        task.go(CRAFT_LIST)
+        claimed = press_lit(task, CRAFT_LIST, (CLAIM_ALL,), self.name)
+        wanted = task.part_config()[self.settings[0].key]
+        crafted = 0
+        for slot in empty_slots(task):
+            picks = craft_slot(task, slot, wanted)
+            if picks is None:
+                task.log_info(f"{self.name}: not enough Keystones or Pieces")
+                break
+            crafted += 1
+            task.log_info(f"{self.name}: slot {SLOTS.index(slot) + 1} {' > '.join(picks)}")
+        return Result.DONE if claimed or crafted else Result.SKIPPED

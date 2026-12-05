@@ -150,6 +150,13 @@ class RunTacticalChallenge(SinglePartTask):
     icon_name = "swords"
 
 
+class RunCrafting(SinglePartTask):
+    """Run Crafting alone."""
+
+    part = PARTS_BY_NAME["Crafting"]
+    icon_name = "flask"
+
+
 class RunTasks(SinglePartTask):
     """Run Tasks alone."""
 
