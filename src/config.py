@@ -83,6 +83,7 @@ config = {
         ['src.tasks.single_parts', 'RunCafeInvite'],
         ['src.tasks.single_parts', 'RunCafeHeadpat'],
         ['src.tasks.single_parts', 'RunLessons'],
+        ['src.tasks.single_parts', 'RunClub'],
         ['src.tasks.single_parts', 'RunMail'],
         ['src.tasks.single_parts', 'RunFreeDailyPack'],
         ['src.tasks.single_parts', 'RunShop'],

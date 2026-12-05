@@ -1,10 +1,11 @@
-"""Checks the Mail, Tasks and Free Daily Pack parts: claim only what is there, clear the reward popup, and never buy what is not free.
+"""Checks the Mail, Tasks, Free Daily Pack and Club parts: claim only what is there, clear the reward popup, and never buy what is not free.
 
 The lit, reward and full frames were captured live on both clients, and the shop frames on Steam only. They live in git-ignored
 `captures/`, so those tests skip elsewhere.
 """
 
 import unittest
+from unittest import mock
 
 from tests.ba_case import ANDROID_FRAMES
 from tests.ba_case import BATestCase
@@ -12,15 +13,18 @@ from tests.ba_case import blank
 from tests.ba_case import load_frame
 from src.tasks.BaseBATask import POPUP_ACTIONS
 from src.tasks.BaseBATask import BaseBATask
+from src.tasks import club
 from src.tasks.claims import MAIL_CLAIM_ALL
 from src.tasks.claims import TASKS_CLAIM_ALL
 from src.tasks.claims import MailPart
 from src.tasks.claims import TasksPart
+from src.tasks.club import ClubPart
 from src.tasks.pages import BADGES
 from src.tasks.pages import CASH_SHOP
 from src.tasks.pages import ENTRY
 from src.tasks.pages import FULL
 from src.tasks.pages import REWARD
+from src.tasks.pages import SOCIAL
 from src.tasks.parts import Result
 from src.tasks.shop import CANCEL
 from src.tasks.shop import CONFIRM
@@ -40,6 +44,10 @@ ANDROID_RESET = "mail_tasks/android/reset/"
 ANDROID_FULL = "mail_tasks/android/full/"
 # A Free Daily Pack bought from the lobby, on the Steam client.
 SHOP = "core_loop/shop/"
+# A Club reward claimed on each client, in order: Home with the Social dot, the Social menu, the reward popup, the Club page, and Home
+# with no dot.
+CLUB_FRAMES = [[f"club/pc/{name}" for name in ["w01", "w02", "w03", "w04", "w05"]],
+               [f"club/android/{name}" for name in ["a01_home", "a02_social", "a03_reward", "a04_club", "a05_home_claimed"]]]
 
 
 class TestClaims(BATestCase):
@@ -137,6 +145,34 @@ class TestClaims(BATestCase):
                 with self.assertRaises(RuntimeError):
                     FreePackPart().run(self.task)
                 self.assertEqual(sent, taps)
+
+    def test_club_attendance_reward_is_confirmed(self):
+        for home, social, reward, page, _ in CLUB_FRAMES:
+            with self.subTest(frame=home):
+                sent = self.record_inputs()
+                self.show_per_input(sent, home, social, reward, page)
+                self.assertEqual(ClubPart().run(self.task), Result.DONE)
+                self.assert_clicks(sent, [ENTRY[SOCIAL], club.CLUB_CARD, club.CONFIRM])
+
+    def test_club_with_nothing_to_claim_is_skipped(self):
+        # No Social dot skips before opening anything. A dot that is not the Club's opens Club once and finds no popup.
+        for home, social, _, page, claimed in CLUB_FRAMES:
+            for frames, taps in [([claimed], []), ([home, social, page], [ENTRY[SOCIAL], club.CLUB_CARD])]:
+                with self.subTest(frames=frames):
+                    sent = self.record_inputs()
+                    self.show_per_input(sent, *frames)
+                    self.assertEqual(ClubPart().run(self.task), Result.SKIPPED)
+                    self.assert_clicks(sent, taps)
+
+    def test_a_late_club_popup_is_still_confirmed(self):
+        # The popup shows 2 s after the Club page. A hold shorter than that would call the Club page claimed and leave the popup over Home.
+        for _, _, reward, page, _ in CLUB_FRAMES:
+            with self.subTest(frame=page):
+                sent = self.record_inputs()
+                with mock.patch.object(self.task, "go"), mock.patch.object(self.task, "nothing_badged", return_value=False):
+                    self.show_timed((page, 2.0), (reward, 4.0), (page, 1.0))
+                    self.assertEqual(ClubPart().run(self.task), Result.DONE)
+                self.assert_clicks(sent, [club.CLUB_CARD, club.CONFIRM])
 
 
 if __name__ == "__main__":

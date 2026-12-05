@@ -87,6 +87,13 @@ class RunLessons(SinglePartTask):
     icon_name = "book"
 
 
+class RunClub(SinglePartTask):
+    """Run Club alone."""
+
+    part = PARTS_BY_NAME["Club"]
+    icon_name = "people"
+
+
 class RunMail(SinglePartTask):
     """Run Mail alone."""
 
