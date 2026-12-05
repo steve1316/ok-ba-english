@@ -3,23 +3,38 @@
 The frames are git-ignored under `captures/tactical_challenge/android/`, so a machine without them skips these tests.
 """
 
+import contextlib
 import unittest
 from unittest import mock
 
 from tests.ba_case import BATestCase
+from tests.ba_case import blank
 from src.tasks.DailyRunTask import DailyRunTask
+from src.tasks.battle import MOBILIZE
 from src.tasks.pages import FULL
 from src.tasks.pages import REWARD
+from src.tasks.parts import Result
 from src.tasks.sweep import owned
+from src.tasks.tactical import ATTACK
+from src.tasks.tactical import BOTTOM_ROW
 from src.tasks.tactical import DAILY_CLAIM
+from src.tasks.tactical import RESULT_CONFIRM_BOX
+from src.tasks.tactical import SKIP_BATTLE
 from src.tasks.tactical import TICKETS_BOX
 from src.tasks.tactical import TIME_CLAIM
+from src.tasks.tactical import TacticalPart
 from src.tasks.tactical import claim_rewards
+from src.tasks.tactical import fight_bottom
+from src.tasks.tactical import skip_ticked
 from src.tasks.tactical import standby_over
 from src.tasks.tactical import wait_standby
 
 # Where the frames are, under `captures/`.
 FRAMES = "tactical_challenge/android"
+# One fight's frames: the page after Standby, the opponent dialog, the formation, and the WIN result.
+FIGHT = (f"{FRAMES}/t13_standby_done", f"{FRAMES}/t08_opponent", f"{FRAMES}/t09_formation", f"{FRAMES}/t10_after_mobilize_c")
+# Covers the ticked Skip Battle box on t09.
+TICK_AREA = (0.86, 0.82, 0.885, 0.85)
 
 
 class TestTactical(BATestCase):
@@ -56,6 +71,58 @@ class TestTactical(BATestCase):
         with self.subTest("never ends"), mock.patch("src.tasks.tactical.STANDBY_TIMEOUT", 1):
             self.show(f"{FRAMES}/t11_after_result")
             self.assertRaises(TimeoutError, wait_standby, self.task)
+
+    def test_skip_battle_tick_reads(self):
+        for name, frame, ticked in [("ticked", f"{FRAMES}/t09_formation", True), ("unticked", blank(f"{FRAMES}/t09_formation", TICK_AREA), False)]:
+            with self.subTest(name):
+                self.show(frame)
+                self.assertEqual(skip_ticked(self.task), ticked)
+
+    def test_a_fight_clicks_through_to_the_result_and_back(self):
+        sent = self.record_inputs()
+        self.show_per_input(sent, *FIGHT, f"{FRAMES}/t13_standby_done")
+        fight_bottom(self.task)
+        self.assert_clicks(sent, [BOTTOM_ROW, ATTACK, MOBILIZE, (0.501, 0.733)])
+
+    def test_an_unticked_skip_battle_stops_before_mobilize(self):
+        sent = self.record_inputs()
+        unticked = blank(f"{FRAMES}/t09_formation", TICK_AREA)
+        self.show_per_input(sent, *FIGHT[:2], unticked, unticked)
+        self.assertRaises(RuntimeError, fight_bottom, self.task)
+        self.assert_clicks(sent, [BOTTOM_ROW, ATTACK, SKIP_BATTLE])
+
+    def test_an_unread_result_confirm_raises(self):
+        sent = self.record_inputs()
+        self.show_per_input(sent, *FIGHT[:3], blank(FIGHT[3], RESULT_CONFIRM_BOX))
+        self.assertRaises(RuntimeError, fight_bottom, self.task)
+
+    def test_run_spends_the_set_tickets_it_owns(self):
+        # t11 owns 4 tickets and t01 owns 5.
+        for setting, name, claimed, fights, result in [(5, "t11_after_result", False, 4, Result.DONE), (2, "t01_tc_entry", False, 2, Result.DONE),
+                                                        (0, "t01_tc_entry", True, 0, Result.DONE), (0, "t01_tc_entry", False, 0, Result.SKIPPED)]:
+            with self.subTest(setting=setting, name=name, claimed=claimed):
+                self.show(f"{FRAMES}/{name}")
+                with self.patched_run(setting, claimed) as fight:
+                    self.assertEqual(TacticalPart().run(self.task), result)
+                self.assertEqual(fight.call_count, fights)
+        with self.subTest("tickets unread"):
+            self.show(blank(f"{FRAMES}/t01_tc_entry", TICKETS_BOX))
+            with self.patched_run(5, False):
+                self.assertRaises(RuntimeError, TacticalPart().run, self.task)
+
+    @contextlib.contextmanager
+    def patched_run(self, setting: int, claimed: bool):
+        """Stub the part's navigation, claims and fights, so only its ticket count runs for real.
+
+        Args:
+            setting: The "Tactical Challenge tickets" value the part reads.
+            claimed: What the stubbed `claim_rewards` returns.
+
+        Yields:
+            The `fight_bottom` mock, to count the fights.
+        """
+        with mock.patch.object(self.task, "go"), mock.patch.object(self.task, "click_through"),                 mock.patch.object(self.task, "part_config", return_value={"Tactical Challenge tickets": setting}),                 mock.patch("src.tasks.tactical.claim_rewards", return_value=claimed), mock.patch("src.tasks.tactical.fight_bottom") as fight:
+            yield fight
 
 
 if __name__ == "__main__":
