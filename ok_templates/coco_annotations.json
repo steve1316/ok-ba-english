@@ -2,25 +2,43 @@
   "images": [
     {
       "id": 1,
-      "file_name": "pc_notice.png",
+      "file_name": "framework_pc_notice.png",
       "width": 2137,
       "height": 1202
     },
     {
       "id": 2,
-      "file_name": "android_notice.png",
+      "file_name": "framework_android_notice.png",
       "width": 1920,
       "height": 1080
     },
     {
       "id": 3,
-      "file_name": "pc_lobby.png",
+      "file_name": "framework_pc_lobby.png",
       "width": 2137,
       "height": 1202
     },
     {
       "id": 4,
-      "file_name": "pc_lobby_idle.png",
+      "file_name": "framework_pc_lobby_idle.png",
+      "width": 2137,
+      "height": 1202
+    },
+    {
+      "id": 5,
+      "file_name": "crafting_pc_w17.png",
+      "width": 2137,
+      "height": 1202
+    },
+    {
+      "id": 6,
+      "file_name": "crafting_android_c05_step1_materials.png",
+      "width": 1920,
+      "height": 1080
+    },
+    {
+      "id": 7,
+      "file_name": "crafting_pc_w09.png",
       "width": 2137,
       "height": 1202
     }
@@ -77,6 +95,45 @@
       ],
       "area": 2760.0,
       "iscrowd": 0
+    },
+    {
+      "id": 5,
+      "image_id": 5,
+      "category_id": 5,
+      "bbox": [
+        1222.0,
+        288.0,
+        92.0,
+        70.0
+      ],
+      "area": 6440.0,
+      "iscrowd": 0
+    },
+    {
+      "id": 6,
+      "image_id": 6,
+      "category_id": 6,
+      "bbox": [
+        1312.0,
+        262.0,
+        96.0,
+        62.0
+      ],
+      "area": 5952.0,
+      "iscrowd": 0
+    },
+    {
+      "id": 7,
+      "image_id": 7,
+      "category_id": 7,
+      "bbox": [
+        1341.0,
+        257.0,
+        40.0,
+        28.0
+      ],
+      "area": 1120.0,
+      "iscrowd": 0
     }
   ],
   "categories": [
@@ -98,6 +155,21 @@
     {
       "id": 4,
       "name": "lobby_restore",
+      "supercategory": ""
+    },
+    {
+      "id": 5,
+      "name": "keystone_piece",
+      "supercategory": ""
+    },
+    {
+      "id": 6,
+      "name": "keystone_piece_android",
+      "supercategory": ""
+    },
+    {
+      "id": 7,
+      "name": "craft_minus",
       "supercategory": ""
     }
   ]
