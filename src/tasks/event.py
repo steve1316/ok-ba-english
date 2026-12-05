@@ -8,6 +8,7 @@ import re
 import time
 from typing import Any
 
+from src.tasks.battle import fight
 from src.tasks.mission import TAB_BLUE
 from src.tasks.mission import TAB_HALF
 from src.tasks.mission import TAB_SHARE
@@ -15,10 +16,17 @@ from src.tasks.mission import TAB_SWATCH_LEFT
 from src.tasks.pages import CAMPAIGN
 from src.tasks.pages import EVENT
 from src.tasks.pages import MISSION_INFO
+from src.tasks.parts import Part
+from src.tasks.parts import Result
+from src.tasks.parts import Setting
 from src.tasks.sweep import AP_BOX
+from src.tasks.sweep import SHORT
+from src.tasks.sweep import close_info
 from src.tasks.sweep import owned
 from src.tasks.sweep import press_until
 from src.tasks.sweep import press_until_changed
+from src.tasks.sweep import stars_earned
+from src.tasks.sweep import sweep
 
 # Campaign's event banner, top left, which opens the Event page.
 BANNER = (0.08, 0.235)
@@ -224,3 +232,64 @@ def affordable(task: Any) -> bool:
     tag = ap_tag(task)
     now = owned(task, AP_BOX)
     return tag is not None and now is not None and tag[1] >= 0 and 0 < tag[0] - tag[1] <= now
+
+
+class EventPart(Part):
+    """Run the player's pick of the running event's Quest stages with AP, fighting it and any uncleared stage before it first."""
+
+    name = "Event"
+    description = "Runs the Quest stage you pick on the running event with AP."
+    info = "A stage with 3 stars is swept. One not cleared yet is fought with Quick Formation's Auto team, and so is each one before it."
+    settings = (
+        Setting("Event Quest stage", "Off", "Which Quest stage to run on the event.", "Only an event with a Quest tab is used.",
+                {"type": "drop_down", "options": ["Off", *map(str, range(1, QUESTS + 1))]}),
+        Setting("Event Quest runs", 0, "How many times to run it. 0 runs as many as your AP allows.",
+                "A stage not cleared yet is fought once first, and that counts as a run.", {"min": 0, "max": 99}),
+    )
+
+    def run(self, task) -> Result:
+        """Open the event with a Quest tab, fight each uncleared stage up to the pick, then sweep the pick. The part ends on the Event page.
+
+        Args:
+            task: The running `DailyRunTask`.
+
+        Returns:
+            DONE when anything was fought or swept. SKIPPED when nothing was set, no event has a Quest tab, or the AP covered nothing.
+
+        Raises:
+            RuntimeError: The pick is locked behind the Event Story or has 1-2 stars, with Mission Info closed first, or a fight or sweep failed.
+        """
+        config = task.part_config()
+        if config["Event Quest stage"] == "Off":
+            task.log_info("Event: nothing set")
+            return Result.SKIPPED
+        pick, runs = int(config["Event Quest stage"]), config["Event Quest runs"]
+        task.go(CAMPAIGN)
+        if not open_quest_event(task):
+            return Result.SKIPPED
+        fought = False
+        # One pass per stage fought, plus the pick's sweep.
+        for _ in range(QUESTS + 1):
+            shown = open_toward(task, pick)
+            stars = stars_earned(task, SHORT)
+            if shown < pick and stars:
+                close_info(task, SHORT, EVENT)
+                raise RuntimeError(f"Quest {pick} is locked. Play more of the Event Story.")
+            if not stars:
+                if not affordable(task):
+                    close_info(task, SHORT, EVENT)
+                    task.log_info(f"Event: not enough AP for Quest {shown}")
+                    return Result.DONE if fought else Result.SKIPPED
+                fight(task, EVENT)
+                fought = True
+                if shown == pick:
+                    if runs == 1:
+                        return Result.DONE
+                    runs = max(runs - 1, 0)
+                continue
+            if stars < 3:
+                close_info(task, SHORT, EVENT)
+                raise RuntimeError(f"Quest {pick} needs 3 stars to sweep")
+            swept = sweep(task, "AP", runs, any_amount=True, closes_to=EVENT)
+            return Result.DONE if swept or fought else Result.SKIPPED
+        raise RuntimeError(f"Quest {pick} was not reached")

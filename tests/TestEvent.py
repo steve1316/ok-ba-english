@@ -8,6 +8,7 @@ from unittest import mock
 
 from tests.ba_case import BATestCase
 from tests.ba_case import blank
+from tests.ba_case import frames
 from src.tasks.DailyRunTask import DailyRunTask
 from src.tasks.event import BACK
 from src.tasks.event import BANNER
@@ -15,6 +16,7 @@ from src.tasks.event import INFO_LEFT
 from src.tasks.event import INFO_RIGHT
 from src.tasks.event import QUEST_TAB
 from src.tasks.event import REMAINING_BOX
+from src.tasks.event import EventPart
 from src.tasks.event import affordable
 from src.tasks.event import ap_tag
 from src.tasks.event import has_quest
@@ -24,6 +26,8 @@ from src.tasks.event import quest_shown
 from src.tasks.event import quest_tab_open
 from src.tasks.event import schedule
 from src.tasks.pages import EVENT
+from src.tasks.parts import Result
+from src.tasks.sweep import NOTICE_CONFIRM
 
 # Where the Event frames are, under `captures/`.
 E = "event/android"
@@ -31,10 +35,51 @@ E = "event/android"
 INFO = [f"info_q{n:02}" for n in range(1, 11)] + ["07_info_q11", "06_info_q12"]
 # Each row's Enter on the Quest tab as captured, scrolled to the bottom: rows 08 to 12.
 ENTER = {8: (0.882, 0.238), 11: (0.882, 0.713), 12: (0.882, 0.873)}
+# Bounty's Sweep Complete screens, the same on every AP and ticket sweep: after Notice Confirm, then its Skip.
+SWEEP_DONE = frames("bounty/android", "07_after_confirm_6", "08_skip_shown")
 
 
 class TestEvent(BATestCase):
     task_class = DailyRunTask
+
+    def run_part(self, stage: str, runs: int = 0) -> Result:
+        """Run the part as if the lobby trip were done, with the player's settings.
+
+        Args:
+            stage: The "Event Quest stage" value for this test, "Off" or a stage number.
+            runs: The "Event Quest runs" value, 0 unless the test caps the runs.
+
+        Returns:
+            What the part returned.
+        """
+        config = {"Event Quest stage": stage, "Event Quest runs": runs}
+        with mock.patch.object(self.task, "go"), mock.patch.object(self.task, "part_config", return_value=config):
+            return EventPart().run(self.task)
+
+    def run_on_info(self, stage: str, runs: int, shown: list[int], stars: list[int], can_afford: bool = True) -> dict:
+        """Run the part with Mission Info's reads and the battle and sweep helpers mocked, from the event's Quest tab.
+
+        Args:
+            stage: The "Event Quest stage" value for this test.
+            runs: The "Event Quest runs" value.
+            shown: The stage each pass's `open_toward` lands on, in order.
+            stars: The stars each pass reads, in order.
+            can_afford: What `affordable` says.
+
+        Returns:
+            The mocks by name, with "result" holding what the part returned or the error it raised.
+        """
+        mocks = {name: mock.MagicMock(name=name) for name in ("fight", "sweep", "close_info", "log_info")}
+        mocks["sweep"].return_value = 1
+        with mock.patch("src.tasks.event.open_quest_event", return_value=True), mock.patch("src.tasks.event.open_toward", side_effect=shown), \
+                mock.patch("src.tasks.event.stars_earned", side_effect=stars), mock.patch("src.tasks.event.affordable", return_value=can_afford), \
+                mock.patch("src.tasks.event.fight", mocks["fight"]), mock.patch("src.tasks.event.sweep", mocks["sweep"]), \
+                mock.patch("src.tasks.event.close_info", mocks["close_info"]), mock.patch.object(self.task, "log_info", mocks["log_info"]):
+            try:
+                mocks["result"] = self.run_part(stage, runs)
+            except RuntimeError as err:
+                mocks["result"] = err
+        return mocks
 
     def test_event_page_and_quest_tab(self):
         # 02 is the page as it opens, which remembers the Quest tab from last time.
@@ -126,6 +171,59 @@ class TestEvent(BATestCase):
         self.show_per_input(sent, blank(f"{E}/05_quest_tab", (0.53, 0.83, 0.61, 0.89)), f"{E}/07_info_q11")
         self.assertEqual(open_toward(self.task, 12), 11)
         self.assert_clicks(sent, [ENTER[11], INFO_RIGHT, INFO_RIGHT])
+
+    def test_nothing_set_skips_without_clicking(self):
+        sent = self.record_inputs()
+        self.assertEqual(self.run_part("Off"), Result.SKIPPED)
+        self.assertEqual(sent, [])
+
+    def test_a_three_starred_pick_is_swept(self):
+        # Quest 12's count already reads 1, so Max leaves it there and no minus is pressed. The sweep closes back to the Quest tab.
+        sent = self.record_inputs()
+        after = [f"{E}/{name}" for name in ["05_quest_tab", "06_info_q12", "06_info_q12", "06_info_q12", "28_sweep_notice"]]
+        self.show_per_input(sent, *after, *SWEEP_DONE, f"{E}/06_info_q12", f"{E}/30_info_closed")
+        with mock.patch("src.tasks.event.open_quest_event", return_value=True):
+            self.assertEqual(self.run_part("12", 1), Result.DONE)
+        self.assertEqual(sent.count(NOTICE_CONFIRM), 1)
+
+    def test_an_uncleared_pick_is_fought_then_swept_for_the_rest(self):
+        # The fight on the pick is one of the runs. 0 runs stays "as many as AP allows", and 1 run is the fight alone.
+        for runs, limit in [(3, 2), (0, 0), (1, None)]:
+            with self.subTest(runs=runs):
+                mocks = self.run_on_info("12", runs, [12, 12], [0, 3])
+                self.assertEqual(mocks["result"], Result.DONE)
+                mocks["fight"].assert_called_once_with(self.task, EVENT)
+                if limit is None:
+                    mocks["sweep"].assert_not_called()
+                else:
+                    mocks["sweep"].assert_called_once_with(self.task, "AP", limit, any_amount=True, closes_to=EVENT)
+
+    def test_a_stage_on_the_way_is_fought_first(self):
+        # Quest 10 has no stars, so it blocks the arrows. Fighting it is not a run of the pick.
+        mocks = self.run_on_info("12", 3, [10, 12], [0, 3])
+        self.assertEqual(mocks["result"], Result.DONE)
+        mocks["fight"].assert_called_once_with(self.task, EVENT)
+        mocks["sweep"].assert_called_once_with(self.task, "AP", 3, any_amount=True, closes_to=EVENT)
+
+    def test_a_locked_pick_fails(self):
+        # The arrows stop on a cleared 11, so 12 is not open yet.
+        mocks = self.run_on_info("12", 0, [11], [3])
+        self.assertEqual(str(mocks["result"]), "Quest 12 is locked. Play more of the Event Story.")
+        mocks["close_info"].assert_called_once()
+        mocks["fight"].assert_not_called()
+
+    def test_short_ap_skips_the_fight(self):
+        mocks = self.run_on_info("12", 0, [12], [0], can_afford=False)
+        self.assertEqual(mocks["result"], Result.SKIPPED)
+        mocks["fight"].assert_not_called()
+        mocks["close_info"].assert_called_once()
+        mocks["log_info"].assert_called_with("Event: not enough AP for Quest 12")
+
+    def test_a_pick_under_three_stars_fails(self):
+        mocks = self.run_on_info("12", 0, [12], [2])
+        self.assertEqual(str(mocks["result"]), "Quest 12 needs 3 stars to sweep")
+        mocks["close_info"].assert_called_once()
+        mocks["sweep"].assert_not_called()
 
 
 if __name__ == "__main__":
