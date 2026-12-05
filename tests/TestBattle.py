@@ -1,6 +1,7 @@
-"""Checks the battle helper on saved Android frames: speed and AUTO by colour, the battle pages, and the chain back to the Event page.
+"""Checks the battle helper on saved Android frames: speed and AUTO by colour, the battle pages, the chain back to the Event page, and story skips.
 
-The frames are git-ignored under `captures/event/android/`, from one Event Quest battle, so a machine without them skips these tests.
+The frames are git-ignored under `captures/event/android/`, from one Event Quest battle and one Story battle, so a machine without them skips
+these tests.
 """
 
 import unittest
@@ -12,27 +13,36 @@ from tests.ba_case import load_frame
 from src.tasks.battle import AUTO
 from src.tasks.battle import BONUS_CONFIRM
 from src.tasks.battle import DONE_CONFIRM
+from src.tasks.battle import MENU
+from src.tasks.battle import MENU_SKIP
 from src.tasks.battle import MOBILIZE
 from src.tasks.battle import QUICK
 from src.tasks.battle import QUICK_AUTO
 from src.tasks.battle import QUICK_CONFIRM
 from src.tasks.battle import REWARD_CONFIRM
 from src.tasks.battle import SKIP
+from src.tasks.battle import SKIP_CONFIRM
 from src.tasks.battle import SPEED
 from src.tasks.battle import START_MISSION
 from src.tasks.battle import auto_on
 from src.tasks.battle import fight
+from src.tasks.battle import menu_open
 from src.tasks.battle import set_battle
+from src.tasks.battle import skip_story
 from src.tasks.battle import speed_level
 from src.tasks.DailyRunTask import DailyRunTask
 from src.tasks.pages import BATTLE
 from src.tasks.pages import BATTLE_DONE
+from src.tasks.pages import EPISODE_INFO
 from src.tasks.pages import EVENT
 from src.tasks.pages import EVENT_BONUS
 from src.tasks.pages import FORMATION
+from src.tasks.pages import MISSION_INFO
 from src.tasks.pages import QUICK_FORMATION
 from src.tasks.pages import REWARD
 from src.tasks.pages import REWARD_SKIP
+from src.tasks.pages import STORY
+from src.tasks.pages import STORY_SKIP
 
 # Where the Event frames are, under `captures/`.
 E = "event/android"
@@ -40,6 +50,13 @@ E = "event/android"
 TO_BATTLE = ["info_q01", "10_formation", "11_quick_formation", "12_quick_auto", "13_formation_set", "16_battle_hud"]
 # Battle Complete back to the Event page, one frame per input.
 AFTER = ["22_battle_complete", "23_event_bonus", "24_reward_anim", "25_reward_acquired", "26_back_on_event"]
+# Where the Event Story frames are, under `captures/`.
+S = "event/android/story"
+# A Story battle from Mission Info to its HUD, one frame per input: a story plays first, with its menu already open.
+STORY_TO_BATTLE = ["s25_battle_info", "s30_b_menu", "s31_b_skip_dialog", "s32_b_after_skip", "s34_quick", "s35_quick_auto", "s36_formation_set",
+                   "s38_battle_1"]
+# Battle Complete back to the Event page: a story plays after Battle Complete, and there is no event bonus panel.
+STORY_AFTER = ["s38_battle_6", "s40_after_done_b", "s41_post_menu", "s42_post_skip_dialog", "s43_post_after", "s44_post_next", "s46_back_b"]
 
 
 class TestBattle(BATestCase):
@@ -96,6 +113,48 @@ class TestBattle(BATestCase):
         self.show_per_input(sent, *[f"{E}/{name}" for name in TO_BATTLE])
         with mock.patch("src.tasks.battle.BATTLE_TIMEOUT", 1), self.assertRaisesRegex(RuntimeError, "battle did not finish"):
             fight(self.task, EVENT)
+
+    def test_story_pages_probe(self):
+        for name, page in [("s12_episode_info", EPISODE_INFO), ("s15_story", STORY), ("s17_skip_dialog", STORY_SKIP), ("s25_battle_info", MISSION_INFO),
+                           ("s32_b_after_skip", FORMATION), ("s33_b_next", FORMATION), ("s43_post_after", REWARD_SKIP), ("s44_post_next", REWARD),
+                           ("s19_reward", REWARD), ("s47_list_cleared", EVENT)]:
+            with self.subTest(name):
+                self.show(f"{S}/{name}")
+                self.assertEqual(self.task.current_page(), page)
+
+    def test_menu_open_reads_by_colour(self):
+        for name, opened in [("s15_story", False), ("s16_menu", True), ("s30_b_menu", True), ("s40_after_done_b", False), ("s41_post_menu", True)]:
+            for size in (None, SMALL):
+                with self.subTest(name, size=size):
+                    self.show(load_frame(f"{S}/{name}", size))
+                    self.assertEqual(menu_open(self.task), opened)
+
+    def test_skip_story(self):
+        # An open menu is not pressed again, since Menu closes it.
+        for shown, clicks in [(["s15_story", "s16_menu"], [MENU, MENU_SKIP, SKIP_CONFIRM]), (["s16_menu"], [MENU_SKIP, SKIP_CONFIRM])]:
+            with self.subTest(shown[0]):
+                sent = self.record_inputs()
+                self.show_per_input(sent, *[f"{S}/{name}" for name in shown + ["s17_skip_dialog", "s32_b_after_skip"]])
+                self.assertEqual(skip_story(self.task, {FORMATION}), FORMATION)
+                self.assert_clicks(sent, clicks)
+
+    def test_fight_skips_the_stories_before_and_after(self):
+        sent = self.record_inputs()
+        self.show_per_input(sent, *[f"{S}/{name}" for name in STORY_TO_BATTLE])
+
+        def set_then_finish(task):
+            """Run the real `set_battle`, then end the battle on Battle Complete.
+
+            Args:
+                task: The running task, from `fight`.
+            """
+            set_battle(task)
+            self.show_per_input(sent, *[f"{S}/{name}" for name in [STORY_AFTER[0]] * len(sent) + STORY_AFTER])
+
+        with mock.patch("src.tasks.battle.set_battle", side_effect=set_then_finish):
+            fight(self.task, EVENT)
+        self.assert_clicks(sent, [START_MISSION, MENU_SKIP, SKIP_CONFIRM, QUICK, QUICK_AUTO, QUICK_CONFIRM, MOBILIZE, DONE_CONFIRM, MENU, MENU_SKIP,
+                                  SKIP_CONFIRM, SKIP, REWARD_CONFIRM])
 
 
 if __name__ == "__main__":

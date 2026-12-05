@@ -68,6 +68,9 @@ BATTLE_DONE = "battle_done"
 EVENT_BONUS = "event_bonus"
 REWARD_SKIP = "reward_skip"
 EVENT = "event"
+EPISODE_INFO = "episode_info"
+STORY = "story"
+STORY_SKIP = "story_skip"
 # The Cafe's "Move to Cafe No. N" button, top left. It names the other Cafe, so it tells the two apart.
 MOVE_BOX = (0.04, 0.11, 0.18, 0.17)
 # Mission Info's title. The tall dialog of a stage with Concentrated Command tabs puts it at y 0.149, the short one at 0.191.
@@ -97,13 +100,16 @@ PAGES = {probe.name: probe for probe in [
     Probe(STAGE_LIST, title=re.compile(r"^Stage List$"), box=(0.66, 0.12, 0.80, 0.19)),
     # The Mission area page, titled "30th Mission".
     Probe(MISSION_AREA, title=re.compile(r"^\d+(st|nd|rd|th) Mission$"), box=(0.15, 0.20, 0.30, 0.26)),
-    Probe(FORMATION, title=re.compile(r"^Formation$")),
+    # After a story OCR joins the help icon on, "Formation ?".
+    Probe(FORMATION, title=re.compile(r"^Formation\b")),
     # A battle, known by its AUTO button's label. A full-screen EX cutscene hides it for a moment.
     Probe(BATTLE, title=re.compile(r"^AUTO$"), box=(0.92, 0.91, 0.99, 0.97)),
     # The after-battle screens, each over a dimmed "Battle Complete", so they come before it, in the order `battle.CHAIN` presses them.
     Probe(EVENT_BONUS, title=re.compile(r"Final Rewards Earned"), box=(0.20, 0.55, 0.80, 0.63)),
     Probe(REWARD_SKIP, title=re.compile(r"^Skip"), box=(0.86, 0.03, 0.99, 0.11)),
     Probe(BATTLE_DONE, title=re.compile(r"^Battle Complete$"), box=(0.03, 0.02, 0.37, 0.10)),
+    # The story player, known by its Menu button top right. Event Story episodes play one, and so do Story battles before and after the fight.
+    Probe(STORY, title=re.compile(r"^Menu$"), box=(0.90, 0.02, 0.98, 0.09)),
 ]}
 # Where to click on the lobby to open each page, in frame fractions.
 ENTRY = {
@@ -153,6 +159,9 @@ DIALOGS = {probe.name: probe for probe in [
     Probe(SWEEP_NOTICE, title=re.compile(r"to Sweep"), box=(0.30, 0.41, 0.70, 0.51)),
     Probe(SWEEP_DONE, title=re.compile(r"^Sweep Complete$"), box=(0.40, 0.11, 0.60, 0.17)),
     Probe(MISSION_INFO, title=re.compile(r"^Mission Info$"), box=MISSION_INFO_BOX),
+    # An Event Story episode's dialog, over the Event page, and the story player's skip question, over the player.
+    Probe(EPISODE_INFO, title=re.compile(r"^Episode Info$"), box=(0.40, 0.19, 0.60, 0.26)),
+    Probe(STORY_SKIP, title=re.compile(r"Skip this story"), box=(0.35, 0.59, 0.65, 0.65)),
     # The Mission area page's Multi-Sweep dialog, and the list it asks to confirm. Their Confirm and Cancel would match the invite probe.
     Probe(MULTI_SWEEP, title=re.compile(r"^Multi-Sweep$"), box=(0.40, 0.10, 0.60, 0.18)),
     Probe(SWEEP_CONTENT, title=re.compile(r"^Sweep Content$"), box=(0.40, 0.10, 0.60, 0.18)),
