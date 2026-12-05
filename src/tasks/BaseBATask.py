@@ -447,7 +447,7 @@ class BaseBATask(BaseTask):
             source: The page the click leaves, from `PAGES`.
             targets: The pages or popups the click can open, from `PAGES` and `POPUPS`.
             timeout: Seconds before giving up.
-            hold: Seconds a target must hold, as `wait_any` takes it. None holds for `SETTLE`.
+            hold: Seconds a target must hold, as `wait_any` takes it.
 
         Returns:
             The name that showed.

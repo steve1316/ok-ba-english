@@ -147,8 +147,9 @@ class TestClaims(BATestCase):
                 self.assertEqual(sent, taps)
 
     def test_club_attendance_reward_is_confirmed(self):
+        # The grace is pinned by the late-popup test, so the other Club tests skip its real-time hold.
         for home, social, reward, page, _ in CLUB_FRAMES:
-            with self.subTest(frame=home):
+            with self.subTest(frame=home), mock.patch.object(club, "POPUP_GRACE", 0):
                 sent = self.record_inputs()
                 self.show_per_input(sent, home, social, reward, page)
                 self.assertEqual(ClubPart().run(self.task), Result.DONE)
@@ -158,7 +159,7 @@ class TestClaims(BATestCase):
         # No Social dot skips before opening anything. A dot that is not the Club's opens Club once and finds no popup.
         for home, social, _, page, claimed in CLUB_FRAMES:
             for frames, taps in [([claimed], []), ([home, social, page], [ENTRY[SOCIAL], club.CLUB_CARD])]:
-                with self.subTest(frames=frames):
+                with self.subTest(frames=frames), mock.patch.object(club, "POPUP_GRACE", 0):
                     sent = self.record_inputs()
                     self.show_per_input(sent, *frames)
                     self.assertEqual(ClubPart().run(self.task), Result.SKIPPED)
