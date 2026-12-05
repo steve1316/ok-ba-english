@@ -11,10 +11,17 @@ from typing import NamedTuple
 from src.tasks.BaseBATask import number
 from src.tasks.pages import MISSION_AREA
 from src.tasks.pages import MISSION_INFO
+from src.tasks.pages import MULTI_SWEEP
+from src.tasks.pages import SWEEP_CONTENT
+from src.tasks.pages import SWEEP_DONE
+from src.tasks.sweep import AP_BOX
+from src.tasks.sweep import SUMMARY_CONFIRM
 from src.tasks.sweep import close_info
 from src.tasks.sweep import info_layout
 from src.tasks.sweep import press_until
+from src.tasks.sweep import owned
 from src.tasks.sweep import press_until_changed
+from src.tasks.sweep import skip_to_summary
 from src.tasks.sweep import sweep
 
 # A stage entry: an optional "Hard" or "H", the area, a dash, the stage 1-5 or A, and an optional "x" with the runs.
@@ -44,6 +51,39 @@ INFO_TITLE_BOX = (0.10, 0.27, 0.50, 0.37)
 INFO_LEFT = (0.075, 0.50)
 # The most left steps from the top visible row, since an area has at most 6 stages.
 INFO_STEPS = 5
+# The area page's Multi-Sweep button, bottom left.
+MULTI_SWEEP_BUTTON = (0.42, 0.82)
+# Multi-Sweep's list tabs 1-7: the first one's digit, and the step to the next.
+TAB_X = 0.097
+TAB_STEP = 0.124
+TAB_Y = 0.224
+# The active tab is filled dark blue, HSV ~(107, 152, 114), the others white. The fill is read this far left of the digit, clear of the glyph.
+TAB_SWATCH_LEFT = 0.03
+# Half the swatch's side, as a fraction of frame width.
+TAB_HALF = 0.005
+# Share of the swatch that must be the active blue.
+TAB_SHARE = 0.5
+# HSV bounds of the active tab's blue.
+TAB_BLUE = ((95, 100, 60), (120, 255, 180))
+# Multi-Sweep's round buttons, all at y 0.821. The count between them is a thin digit OCR misses or reads as 7, so presses are
+# checked on the AP preview instead.
+LIST_MIN = (0.415, 0.821)
+LIST_PLUS = (0.587, 0.821)
+LIST_MAX = (0.640, 0.821)
+# The AP preview over the Multi-Sweep button, "150 -> 50" for the rounds set. The arrow often drops out, fusing it to "15050".
+PREVIEW_BOX = (0.84, 0.74, 0.99, 0.785)
+# Multi-Sweep's own Multi-Sweep button, which opens Sweep Content.
+LIST_SWEEP = (0.87, 0.83)
+# Multi-Sweep's X, top right.
+LIST_CLOSE = (0.955, 0.14)
+# Sweep Content's body, "Use 10 AP to sweep the stages below."
+CONTENT_BODY_BOX = (0.25, 0.22, 0.75, 0.29)
+CONTENT_BODY = re.compile(r"Use (\d+) AP to sweep")
+# Sweep Content's rows, one per ticked stage, each with "Sweep Count N".
+CONTENT_ROWS_BOX = (0.03, 0.33, 0.97, 0.78)
+SWEEP_COUNT = re.compile(r"Sweep Count (\d+)")
+CONTENT_CANCEL = (0.40, 0.809)
+CONTENT_CONFIRM = (0.60, 0.807)
 
 
 class StageEntry(NamedTuple):
@@ -190,3 +230,129 @@ def sweep_stage(task: Any, entry: StageEntry) -> int:
     if not count:
         task.log_info(f"Mission: {name}: nothing to sweep")
     return count
+
+
+def tab_point(n: int) -> tuple[float, float]:
+    """Give a Multi-Sweep list tab's centre.
+
+    Args:
+        n: The list, 1-7, from the "Mission Multi-Sweep list" setting.
+
+    Returns:
+        The tab's digit in frame fractions.
+    """
+    return TAB_X + TAB_STEP * (n - 1), TAB_Y
+
+
+def tab_active(task: Any, n: int) -> bool:
+    """Say whether a Multi-Sweep list tab is the open one, from its blue fill.
+
+    Args:
+        task: The running `BaseBATask`, on Multi-Sweep.
+        n: The list, 1-7.
+
+    Returns:
+        True when the swatch beside the tab's digit is `TAB_BLUE`.
+    """
+    x, y = tab_point(n)
+    return task.colour_share(x - TAB_SWATCH_LEFT, y, int(TAB_HALF * task.frame.shape[1]), TAB_BLUE) >= TAB_SHARE
+
+
+def preview(task: Any) -> tuple[int, int] | None:
+    """Read Multi-Sweep's AP preview, the AP now and after the rounds set.
+
+    Args:
+        task: The running `BaseBATask`, on Multi-Sweep.
+
+    Returns:
+        The two amounts, or None when they did not read. The AP now comes from the top bar and is cut off the front of the preview, so a
+        preview whose arrow dropped out still splits.
+    """
+    now = owned(task, AP_BOX)
+    digits = re.sub(r"\D", "", " ".join(task.read_texts(PREVIEW_BOX)))
+    if now is None or not digits.startswith(str(now)) or len(digits) == len(str(now)):
+        return None
+    return now, int(digits[len(str(now)):])
+
+
+def set_rounds(task: Any, runs: int) -> tuple[int, int] | None:
+    """Set Multi-Sweep's rounds, checking each press on the AP preview: MAX for 0, else MIN then plus until `runs` or the cap.
+
+    Args:
+        task: The running `BaseBATask`, on Multi-Sweep with the list open.
+        runs: The rounds, from the "Mission Multi-Sweep runs" setting. 0 sets as many as MAX allows.
+
+    Returns:
+        The preview after the presses, or None when it did not read.
+    """
+    read = lambda: preview(task)
+    if not runs:
+        return press_until_changed(task, LIST_MAX, read, MULTI_SWEEP)
+    shown = press_until_changed(task, LIST_MIN, read, MULTI_SWEEP)
+    for _ in range(runs - 1):
+        # A plus that does not move the preview has hit the cap of AP or Hard tries.
+        moved = press_until_changed(task, LIST_PLUS, read, MULTI_SWEEP)
+        if moved in (None, shown):
+            break
+        shown = moved
+    return shown
+
+
+def content_rounds(task: Any, cost: int, runs: int) -> int | None:
+    """Read Sweep Content and say how many rounds it would sweep, when that is safe to confirm.
+
+    Args:
+        task: The running `BaseBATask`, on Sweep Content.
+        cost: The AP the preview said the rounds would take.
+        runs: The rounds asked for, 0 meaning as many as MAX allows.
+
+    Returns:
+        The rounds, when the body spends `cost` AP and every row's "Sweep Count" is that same number, at most `runs`. Else None.
+    """
+    body = CONTENT_BODY.search(" ".join(task.read_texts(CONTENT_BODY_BOX)))
+    rows = {int(found) for found in SWEEP_COUNT.findall(" ".join(task.read_texts(CONTENT_ROWS_BOX)))}
+    if not body or int(body.group(1)) != cost or len(rows) != 1:
+        return None
+    rounds = rows.pop()
+    return rounds if rounds and (not runs or rounds <= runs) else None
+
+
+def sweep_list(task: Any, n: int, runs: int) -> int:
+    """Sweep a Multi-Sweep list the player built in game, `runs` rounds or as many as MAX allows, then close Multi-Sweep.
+
+    Args:
+        task: The running `BaseBATask`, on the Mission area page.
+        n: The list, 1-7, from the "Mission Multi-Sweep list" setting.
+        runs: The rounds, from the "Mission Multi-Sweep runs" setting. 0 sweeps as many as MAX allows.
+
+    Returns:
+        The rounds swept. 0 when the preview said there was nothing to sweep.
+
+    Raises:
+        RuntimeError: The tab did not open, or Sweep Content did not match the preview and the rounds asked. Multi-Sweep is closed first.
+    """
+    task.click_through(MULTI_SWEEP_BUTTON, MISSION_AREA, {MULTI_SWEEP})
+    try:
+        if not press_until(task, tab_point(n), lambda: tab_active(task, n), MULTI_SWEEP):
+            raise RuntimeError(f"Multi-Sweep list {n} did not open")
+        shown = set_rounds(task, runs)
+        # An unchanged preview means no AP for a round, every Hard try spent, or nothing ticked.
+        if not shown or shown[0] == shown[1]:
+            task.log_info(f"Mission: Multi-Sweep list {n}: nothing to sweep")
+            task.click_through(LIST_CLOSE, MULTI_SWEEP, {MISSION_AREA})
+            return 0
+        task.click_through(LIST_SWEEP, MULTI_SWEEP, {SWEEP_CONTENT})
+        rounds = content_rounds(task, shown[0] - shown[1], runs)
+        if not rounds:
+            texts = task.read_texts(CONTENT_BODY_BOX) + task.read_texts(CONTENT_ROWS_BOX)
+            task.click_through(CONTENT_CANCEL, SWEEP_CONTENT, {MULTI_SWEEP})
+            raise RuntimeError(f"Sweep Content read {texts}, not {shown[0] - shown[1]} AP for up to {runs or 'Max'} rounds")
+        task.click_through(CONTENT_CONFIRM, SWEEP_CONTENT, {SWEEP_DONE})
+        skip_to_summary(task)
+        task.click_through(SUMMARY_CONFIRM, SWEEP_DONE, {MULTI_SWEEP})
+    except RuntimeError:
+        task.click_through(LIST_CLOSE, MULTI_SWEEP, {MISSION_AREA})
+        raise
+    task.click_through(LIST_CLOSE, MULTI_SWEEP, {MISSION_AREA})
+    task.log_info(f"Mission: swept Multi-Sweep list {n} {rounds} time(s)")
+    return rounds
