@@ -122,6 +122,13 @@ class RunScrimmage(SinglePartTask):
     icon_name = "swords"
 
 
+class RunCommissions(SinglePartTask):
+    """Run Commissions alone."""
+
+    part = PARTS_BY_NAME["Commissions"]
+    icon_name = "briefcase"
+
+
 class RunTasks(SinglePartTask):
     """Run Tasks alone."""
 

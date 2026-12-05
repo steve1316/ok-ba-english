@@ -89,6 +89,17 @@ SCREENS = {
     "scrimmage/android/05_max": "mission_info",
     "scrimmage/android/07_after_cancel": "mission_info",
     "scrimmage/android/06_sweep_notice": "sweep_notice",
+    "commissions/android/00_request_select": "commissions_select",
+    "commissions/android/03_request_select": "commissions_select",
+    "commissions/android/01_base_defense_list": "stage_list",
+    "commissions/android/04_base_defense_list": "stage_list",
+    "commissions/android/10_stage_list_after": "stage_list",
+    "commissions/android/02_mission_info": "mission_info",
+    "commissions/android/05_mission_info": "mission_info",
+    "commissions/android/06_max": "mission_info",
+    "commissions/android/08_after_cancel": "mission_info",
+    "commissions/android/09_minus": "mission_info",
+    "commissions/android/07_sweep_notice": "sweep_notice",
 }
 
 

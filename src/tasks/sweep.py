@@ -1,7 +1,7 @@
 """Sweep a stage from its Mission Info: Max, Start Sweep, the Notice, Skip and the summary, then back to the Stage List.
 
-Bounty, Scrimmage and Commissions all open the same Mission Info, Notice and Sweep Complete screens, so each opens its own stage and
-calls `sweep`, which refuses a stage short of 3 stars and confirms the Notice only when it names the ticket and the count.
+Bounty, Scrimmage and Commissions all open the same Mission Info, Notice and Sweep Complete screens, so they share `TicketSweepPart`. `sweep`
+refuses a stage short of 3 stars and confirms the Notice only when it names what is spent and the count.
 """
 
 import re
@@ -21,6 +21,8 @@ from src.tasks.parts import Result
 # "Tickets Owned N/6", top left of Bounty's Location Select and Scrimmage's Academy Select. N can pass the daily cap.
 TICKETS_BOX = (0.04, 0.12, 0.24, 0.17)
 TICKETS = re.compile(r"(\d+)\s*/\s*\d+")
+# The top bar's AP, "139/240", which Commissions spends instead of tickets. N can pass the cap.
+AP_BOX = (0.37, 0.005, 0.47, 0.06)
 # The Stage List's Enter buttons, all at x 0.873.
 ENTER_BOX = (0.80, 0.18, 0.95, 0.95)
 # A Stage List row's three stars: their x, and how far below the row's Enter centre they sit, the same on Bounty and Scrimmage lists.
@@ -40,6 +42,8 @@ STAR_SHARE = 0.10
 STAR_YELLOW = ((15, 100, 150), (35, 255, 255))
 # Mission Info's Max button, which sets the sweep count to all the tickets or AP allow.
 MAX = (0.845, 0.417)
+# Mission Info's minus button, which lowers the sweep count by one.
+MINUS = (0.669, 0.418)
 # The sweep count between Mission Info's - and + buttons.
 COUNT_BOX = (0.68, 0.39, 0.78, 0.45)
 # Mission Info's Start Sweep button.
@@ -60,16 +64,17 @@ SUMMARY_CONFIRM = (0.50, 0.81)
 SWEEP_TIMEOUT = 60
 
 
-def tickets_owned(task: Any) -> int | None:
-    """Read how many tickets the player owns, from "Tickets Owned N/6".
+def owned(task: Any, box: tuple[float, float, float, float] = TICKETS_BOX) -> int | None:
+    """Read how many tickets or AP the player owns, from an "N/M" line.
 
     Args:
-        task: The running `BaseBATask`, on Bounty's Location Select or Scrimmage's Academy Select.
+        task: The running `BaseBATask`, on a part's select page.
+        box: Where the line is, `TICKETS_BOX` for "Tickets Owned N/6" or `AP_BOX` for the top bar's AP.
 
     Returns:
         N, or None when the line did not read.
     """
-    found = TICKETS.search(" ".join(task.read_texts(TICKETS_BOX)))
+    found = TICKETS.search(" ".join(task.read_texts(box)))
     return int(found.group(1)) if found else None
 
 
@@ -137,44 +142,44 @@ def skip_to_summary(task: Any):
         task.next_frame()
 
 
-def max_count(task: Any) -> int | None:
-    """Click Max and read the sweep count it sets, clicking it once more if the count has not moved within `RETRY_AFTER`.
-
-    A dropped Max leaves the default count of 1, which would sweep once and leave the rest. A second Max is harmless when the count was
-    already at its most.
+def press_count(task: Any, point: tuple[float, float]) -> int | None:
+    """Click a sweep count button and read the count it sets, clicking once more if the count has not moved within `RETRY_AFTER`.
 
     Args:
         task: The running `BaseBATask`, on Mission Info.
+        point: The button, `MAX` or `MINUS`.
 
     Returns:
-        The count after Max, or None when it did not read.
+        The count after the clicks. The count from before, which is None when it did not read either, when no frame read a new count.
     """
     before = number(task.read_texts(COUNT_BOX))
     for _ in range(2):
-        task.click_relative(*MAX)
+        task.click_relative(*point)
         clicked_at = time.time()
         while time.time() - clicked_at < RETRY_AFTER:
             task.next_frame()
             task.wait_any({MISSION_INFO}, hold=0)
             count = number(task.read_texts(COUNT_BOX))
-            if count != before:
+            if count is not None and count != before:
                 return count
-    return count
+    return before
 
 
-def notice_matches(text: str, count: int, ticket: str) -> bool:
-    """Say whether the sweep Notice spends `ticket` for exactly `count` sweeps, with the count before or after the ticket's name.
+def notice_matches(text: str, count: int, ticket: str, any_amount: bool = False) -> bool:
+    """Say whether the sweep Notice spends `ticket` for exactly `count` sweeps.
 
     Args:
-        text: The Notice body as read, such as "Use 15 Bounty Ticket to Sweep 15 time(s)?".
-        count: The sweep count Max set, from `max_count`.
+        text: The Notice body as read, such as "Use 15 Bounty Ticket to Sweep 15 time(s)?" or "Use 120 AP to Sweep 3 time(s)?".
+        count: The sweep count set on Mission Info.
         ticket: What the sweep should spend, from the caller.
+        any_amount: True when the Notice names the total cost rather than the count, as AP does. Any whole amount then passes.
 
     Returns:
-        True when the ticket and the sweep count both name `count` as a whole number.
+        True when the Notice names `ticket` with the right amount, and "Sweep" with `count` as a whole number.
     """
     ticket = re.escape(ticket)
-    return bool(re.search(rf"(?<!\d)(?:{count} {ticket}|{ticket} {count}(?!\d))", text) and re.search(rf"Sweep {count}(?!\d)", text))
+    spend = rf"(?<!\d)\d+ {ticket}(?!\w)" if any_amount else rf"(?<!\d)(?:{count} {ticket}|{ticket} {count}(?!\d))"
+    return bool(re.search(spend, text) and re.search(rf"Sweep {count}(?!\d)", text))
 
 
 def close_info(task: Any):
@@ -186,29 +191,39 @@ def close_info(task: Any):
     task.click_through(CLOSE_X, MISSION_INFO, {STAGE_LIST})
 
 
-def sweep(task: Any, ticket: str) -> int:
-    """Sweep the open stage as many times as Max allows, then go back to the Stage List.
+def sweep(task: Any, ticket: str, limit: int = 0, any_amount: bool = False) -> int:
+    """Sweep the open stage as many times as Max allows, or `limit` times when that is fewer, then go back to the Stage List.
 
     Args:
         task: The running `BaseBATask`, on Mission Info.
-        ticket: What a sweep spends as the Notice names it, such as "Bounty Ticket". The Notice must name it before Confirm.
+        ticket: What a sweep spends as the Notice names it, such as "Bounty Ticket" or "AP". The Notice must name it before Confirm.
+        limit: The most sweeps to run, from the part's setting. 0 sweeps as many as Max allows.
+        any_amount: Passed to `notice_matches`, True when the Notice names the total cost rather than the count.
 
     Returns:
         How many times the stage was swept. 0 when Max left nothing to sweep.
 
     Raises:
-        RuntimeError: The stage is not 3-starred, or the Notice did not name `ticket` and the count. Mission Info is closed first.
+        RuntimeError: The stage is not 3-starred, minus did not move the count or lost it, or the Notice did not name `ticket` and the
+            count. Mission Info is closed first.
     """
     if stars_earned(task) < 3:
         close_info(task)
         raise RuntimeError("needs 3 stars to sweep")
-    count = max_count(task)
+    count = press_count(task, MAX)
+    while count and limit and count > limit:
+        lowered = press_count(task, MINUS)
+        if lowered in (None, count):
+            close_info(task)
+            raise RuntimeError(f"sweep count stuck at {count}")
+        count = lowered
+    # The game's 0 is dimmed and OCR never reads it (frame 02 at 17 AP), so a count that never read is 0 rather than a miss.
     if not count:
         close_info(task)
         return 0
     task.click_through(START_SWEEP, MISSION_INFO, {SWEEP_NOTICE})
     text = " ".join(task.read_texts(NOTICE_BODY_BOX))
-    if not notice_matches(text, count, ticket):
+    if not notice_matches(text, count, ticket, any_amount):
         task.click_through(NOTICE_CANCEL, SWEEP_NOTICE, {MISSION_INFO})
         close_info(task)
         raise RuntimeError(f"sweep notice read {text!r}")
@@ -220,7 +235,10 @@ def sweep(task: Any, ticket: str) -> int:
 
 
 class TicketSweepPart(Part):
-    """Sweep the day's tickets on the latest 3-starred stage of the place its first setting names. Subclasses set the four values below."""
+    """Sweep the latest 3-starred stage of the place its first setting names, as many times as Max allows or `limit_setting` says.
+
+    Subclasses set the four values below, and may change the three after them.
+    """
 
     # The part's tile on Campaign.
     tile: tuple[float, float]
@@ -230,18 +248,24 @@ class TicketSweepPart(Part):
     places: dict[str, tuple[float, float]]
     # What a sweep spends, as its Notice names it.
     ticket: str
+    # Where the select page shows how much of `ticket` the player owns.
+    stock_box = TICKETS_BOX
+    # True when the Notice names the total cost rather than the sweep count.
+    any_amount = False
+    # The setting that caps the sweeps, 0 meaning Max. None sweeps as many times as Max allows.
+    limit_setting: str | None = None
 
     def run(self, task) -> Result:
-        """Open the picked place and sweep its latest 3-starred stage with every ticket. The part ends on the Stage List.
+        """Open the picked place and sweep its latest 3-starred stage. The part ends on the Stage List.
 
         Args:
             task: The running `DailyRunTask`.
 
         Returns:
-            DONE when anything was swept. SKIPPED when there were no tickets, or Max left nothing to sweep.
+            DONE when anything was swept. SKIPPED when there was none of `ticket`, or Max left nothing to sweep.
 
         Raises:
-            RuntimeError: The setting names an unknown place, the tickets did not read, no stage is 3-starred, or `sweep` refused the stage.
+            RuntimeError: The setting names an unknown place, the stock did not read, no stage is 3-starred, or `sweep` refused the stage.
         """
         setting = self.settings[0].key
         name = task.part_config()[setting]
@@ -249,17 +273,18 @@ class TicketSweepPart(Part):
             raise RuntimeError(f"unknown {setting} {name!r}")
         task.go(CAMPAIGN)
         task.click_through(self.tile, CAMPAIGN, {self.select_page})
-        owned = tickets_owned(task)
-        if owned is None:
+        stock = owned(task, self.stock_box)
+        if stock is None:
             raise RuntimeError(f"could not read {self.ticket}s")
-        if owned == 0:
-            task.log_info(f"{self.name}: no tickets")
+        if stock == 0:
+            task.log_info(f"{self.name}: no {self.ticket}")
             return Result.SKIPPED
         task.click_through(self.places[name], self.select_page, {STAGE_LIST})
         latest = latest_enter(task)
         if latest is None:
             raise RuntimeError("no 3-starred stage")
         task.click_through(latest, STAGE_LIST, {MISSION_INFO})
-        count = sweep(task, self.ticket)
+        limit = task.part_config()[self.limit_setting] if self.limit_setting else 0
+        count = sweep(task, self.ticket, limit, self.any_amount)
         task.log_info(f"{self.name}: swept {count} at {name}")
         return Result.DONE if count else Result.SKIPPED
