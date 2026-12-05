@@ -35,7 +35,7 @@ AUTO_FILL = (0.70, 0.14)
 AUTO_FILL_BOX = (0.62, 0.11, 0.78, 0.17)
 # The header's back arrow.
 BACK = (0.043, 0.05)
-# Node 1's two tiles. Nodes 2 and 3 list Pieces among other items, so `find_pieces` finds it there.
+# Node 1's two tiles. Pieces is always clicked where `find_pieces` finds it, and the Keystone is only taken with Pieces right of it.
 KEYSTONE_TILE = (0.60, 0.27)
 PIECES_TILE_1 = (0.705, 0.27)
 # The "xN" owned counts on Node 1's tiles.
@@ -52,8 +52,8 @@ ADD_ADDITIONAL = (0.64, 0.918)
 NOTICE_CONFIRM = (0.599, 0.696)
 # Seconds for the synthesis animation after Confirm, until the Crafting List is back.
 CRAFT_TIMEOUT = 30
-# Seconds a filled ring gets to light Unlock and show its badges after the tile click.
-RING_TIMEOUT = 2
+# Seconds a filled ring gets to light Unlock and show its badges. A tile click with no badge after `RETRY_AFTER` is clicked once more.
+RING_TIMEOUT = 4
 # Each node's five sub-nodes, as (before the first click, after the view slides left), in click order.
 SUB_NODES = (
     (((0.347, 0.77), (0.447, 0.735), (0.533, 0.657), (0.605, 0.54), (0.655, 0.385)),
@@ -195,6 +195,19 @@ def owned_counts(task: Any) -> tuple[int, int]:
     return int(keystones.group(1).replace(",", "")) if keystones else 0, int(pieces.group(1).replace(",", ""))
 
 
+def near(point: tuple[float, float], spot: tuple[float, float]) -> bool:
+    """Say whether a found point is the expected spot, within `BADGE_REACH` both ways.
+
+    Args:
+        point: A matched template's centre, in frame fractions.
+        spot: Where it should be, in frame fractions.
+
+    Returns:
+        True when the two are close enough to be the same tile or badge.
+    """
+    return abs(point[0] - spot[0]) < BADGE_REACH and abs(point[1] - spot[1]) < BADGE_REACH
+
+
 def find_pieces(task: Any) -> tuple[float, float]:
     """Find the Keystone Pieces tile in the materials grid's top row, wherever the list put it.
 
@@ -214,6 +227,18 @@ def find_pieces(task: Any) -> tuple[float, float]:
     return task.box_centre(match)
 
 
+def filled_badges(task: Any) -> list[tuple[float, float]]:
+    """Find the minus badge of every filled tile in the visible grid.
+
+    Args:
+        task: The running `BaseBATask`, on a materials screen.
+
+    Returns:
+        Each badge's centre in frame fractions.
+    """
+    return [task.box_centre(box) for box in task.find_feature(FILLED_BADGE, box=task.box_of_screen(*GRID_BOX))]
+
+
 def ring_ok(task: Any, tile: tuple[float, float]) -> bool:
     """Say whether the ring is full and filled only from the clicked tile, so Unlock is safe to press.
 
@@ -229,9 +254,8 @@ def ring_ok(task: Any, tile: tuple[float, float]) -> bool:
     """
     if not task.button_lit(*ACTION_FACE):
         return False
-    badges = [task.box_centre(box) for box in task.find_feature(FILLED_BADGE, box=task.box_of_screen(*GRID_BOX))]
-    badge_x, badge_y = tile[0] + BADGE_OFFSET[0], tile[1] + BADGE_OFFSET[1]
-    return len(badges) == 1 and abs(badges[0][0] - badge_x) < BADGE_REACH and abs(badges[0][1] - badge_y) < BADGE_REACH
+    badges = filled_badges(task)
+    return len(badges) == 1 and near(badges[0], (tile[0] + BADGE_OFFSET[0], tile[1] + BADGE_OFFSET[1]))
 
 
 def read_panel(task: Any, previous: str | None) -> tuple[str, str]:
@@ -242,13 +266,16 @@ def read_panel(task: Any, previous: str | None) -> tuple[str, str]:
         previous: The name the panel showed before the click, or None for a node's first click.
 
     Returns:
-        `(name, description)`. When no new name reads within `PANEL_TIMEOUT`, whatever reads by then.
+        `(name, description)`, once a new name reads on two frames in a row, so a frame caught mid-change does not count. When none
+        does within `PANEL_TIMEOUT`, whatever reads by then.
     """
     started = time.time()
+    last = None
     while True:
         name = " ".join(task.read_texts(PANEL_NAME_BOX)).strip().rstrip(".")
-        if (name and name != previous) or time.time() - started >= PANEL_TIMEOUT:
+        if (name and name != previous and name == last) or time.time() - started >= PANEL_TIMEOUT:
             return name, " ".join(task.read_texts(PANEL_DESCRIPTION_BOX))
+        last = name
         task.next_frame()
 
 
@@ -278,19 +305,27 @@ def buy_node(task: Any, node: int, keystone: bool):
         keystone: Pay with a Keystone, which only Node 1 offers.
 
     Raises:
-        RuntimeError: Auto Fill would not turn On, or the ring is not full from the clicked tile alone.
+        RuntimeError: Auto Fill would not turn On, Pieces is not where it should be, or the ring is not full from the clicked tile alone.
     """
     if not auto_fill_on(task) and not press_until(task, AUTO_FILL, lambda: auto_fill_on(task), CRAFT_MATERIALS):
         raise RuntimeError("Crafting: Auto Fill did not turn On")
-    tile = KEYSTONE_TILE if keystone else PIECES_TILE_1 if node == 1 else find_pieces(task)
+    pieces = find_pieces(task)
+    if keystone and not near(pieces, PIECES_TILE_1):
+        raise RuntimeError("Crafting: Node 1 does not list the Keystone before Pieces")
+    tile = KEYSTONE_TILE if keystone else pieces
     task.click_relative(*tile)
-    started = time.time()
+    started = clicked_at = time.time()
     while True:
         task.next_frame()
-        if ring_ok(task, tile):
+        # Pieces still where it was means the grid did not move under the click.
+        if ring_ok(task, tile) and near(find_pieces(task), pieces):
             break
-        if time.time() - started >= RING_TIMEOUT:
+        now = time.time()
+        if now - started >= RING_TIMEOUT:
             raise RuntimeError("Crafting: ring not filled with Keystones or Pieces only")
+        if clicked_at and now - clicked_at > RETRY_AFTER and not filled_badges(task):
+            task.click_relative(*tile)
+            clicked_at = None
     task.click_relative(*ACTION)
     clicked_at = time.time()
 

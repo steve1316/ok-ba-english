@@ -107,12 +107,14 @@ class TestDailyRun(BATestCase):
 
     def test_run_order_offers_the_cafe_once_and_allows_repeats(self):
         # Against the real `PARTS`: the Cafe's three parts are one pickable entry with their own switches, no other part has a switch,
-        # and the Shop's, Mission's, Event's, Bounty's, Scrimmage's, Commissions', Tactical Challenge's and Crafting's own settings each get a section of their own.
+        # and the Shop's, Mission's, Event's, Bounty's, Scrimmage's, Commissions', Tactical Challenge's and Crafting's own settings each get a
+        # section of their own.
         shop = ["Normal items", "Tactical Challenge items", "Tactical Challenge refreshes"]
         mission = ["Mission Multi-Sweep list", "Mission Multi-Sweep runs", "Mission stages"]
         event = ["Event Story", "Event Quest stage", "Event Quest runs"]
         run_order_type = self.task.config_type[RUN_ORDER]
-        self.assertEqual(run_order_type["options_available"], ["Cafe", "Lessons", "Mail", "Free Daily Pack", "Shop", "Mission", "Event", "Bounty", "Scrimmage", "Commissions", "Tactical Challenge", "Crafting", "Tasks"])
+        self.assertEqual(run_order_type["options_available"], ["Cafe", "Lessons", "Mail", "Free Daily Pack", "Shop", "Mission", "Event", "Bounty", "Scrimmage", "Commissions",
+                                                               "Tactical Challenge", "Crafting", "Tasks"])
         self.assertTrue(run_order_type["allow_duplication"])
         self.assertEqual(set(self.task.default_config), {RUN_ORDER, "Cafe Earnings", "Cafe Invite", "Cafe Headpat", *shop, *mission, *event, "Bounty location", "Scrimmage academy",
                                                             "Commissions request", "Commissions sweeps", "Tactical Challenge tickets", "Crafting nodes"})

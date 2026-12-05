@@ -171,6 +171,11 @@ class TestCrafting(BATestCase):
                 self.assertEqual(found, expected)
                 self.assertIn(words, description)
 
+    def test_panel_read_waits_out_a_passing_frame(self):
+        """Takes a new name only once it reads on two frames in a row, so a frame caught mid-change is not read as the offer."""
+        self.show(f"{PC}/w22", f"{PC}/w14")
+        self.assertEqual(read_panel(self.task, None)[0], "Subtle")
+
     def test_panel_read_returns_on_a_repeated_name(self):
         """Gives up waiting for a new name once the timeout runs out, rather than hanging on two sub-nodes with one name."""
         self.show(f"{PC}/w14")
@@ -202,7 +207,9 @@ class TestCrafting(BATestCase):
             ((0, 9), 1, None),
         ]
         for owned, wanted, bought in cases:
-            with self.subTest(owned=owned, wanted=wanted), mock.patch("src.tasks.crafting.owned_counts", return_value=owned),                     mock.patch("src.tasks.crafting.buy_node") as buy, mock.patch("src.tasks.crafting.pick_sub_node", return_value="Shiny"),                     mock.patch.object(self.task, "click_through") as click:
+            with self.subTest(owned=owned, wanted=wanted), mock.patch("src.tasks.crafting.owned_counts", return_value=owned), \
+                    mock.patch("src.tasks.crafting.buy_node") as buy, mock.patch("src.tasks.crafting.pick_sub_node", return_value="Shiny"), \
+                    mock.patch.object(self.task, "click_through") as click:
                 picks = craft_slot(self.task, SLOTS[0], wanted)
                 points = [call.args[0] for call in click.call_args_list]
                 if bought is None:
@@ -223,7 +230,9 @@ class TestCrafting(BATestCase):
             (True, [None], 1, Result.DONE),
         ]
         for claimed, outcomes, calls, result in cases:
-            with self.subTest(claimed=claimed, outcomes=outcomes), mock.patch.object(self.task, "go"),                     mock.patch("src.tasks.crafting.press_lit", return_value=claimed), mock.patch("src.tasks.crafting.empty_slots", return_value=list(SLOTS)),                     mock.patch("src.tasks.crafting.craft_slot", side_effect=outcomes) as craft, mock.patch.object(self.task, "log_info") as log:
+            with self.subTest(claimed=claimed, outcomes=outcomes), mock.patch.object(self.task, "go"), \
+                    mock.patch("src.tasks.crafting.press_lit", return_value=claimed), mock.patch("src.tasks.crafting.empty_slots", return_value=list(SLOTS)), \
+                    mock.patch("src.tasks.crafting.craft_slot", side_effect=outcomes) as craft, mock.patch.object(self.task, "log_info") as log:
                 self.assertEqual(CraftingPart().run(self.task), result)
                 self.assertEqual(craft.call_count, calls)
                 self.assertEqual({call.args[2] for call in craft.call_args_list}, {1})
@@ -231,3 +240,18 @@ class TestCrafting(BATestCase):
                 self.assertEqual("Crafting: not enough Keystones or Pieces" in lines, None in outcomes)
                 if outcomes[0]:
                     self.assertIn(f"Crafting: slot 1 {outcomes[0][0]}", lines)
+
+    def test_a_keystone_is_only_taken_beside_the_pieces(self):
+        """Refuses Node 1's Keystone tile, before any tile click, when the Pieces icon is not right of it."""
+        sent = self.record_inputs()
+        self.show(blank(f"{PC}/w05", (0.66, 0.20, 0.75, 0.34)))
+        with self.assertRaisesRegex(RuntimeError, "Keystone Pieces not found"):
+            buy_node(self.task, 1, keystone=True)
+        self.assertNotIn(KEYSTONE_TILE, sent)
+
+    def test_a_dropped_tile_click_is_clicked_again(self):
+        """Clicks the Pieces tile once more when the ring shows nothing filled after the first click."""
+        sent = self.record_inputs()
+        self.show_per_input(sent, *(f"{PC}/{name}" for name in ("w05", "w05", "w06", "w10", "w13")))
+        buy_node(self.task, 1, keystone=False)
+        self.assert_clicks(sent, [PIECES_TILE_1, PIECES_TILE_1, ACTION, SUB_NODES[0][0][0]])
