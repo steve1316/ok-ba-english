@@ -4,6 +4,7 @@ Campaign's top-left banner cycles through the running events, and only some have
 them apart by their schedule line. A stage not yet cleared is fought once with `fight`, and so is each one before it that blocks the way.
 """
 
+import re
 import time
 from typing import Any
 
@@ -13,7 +14,11 @@ from src.tasks.mission import TAB_SHARE
 from src.tasks.mission import TAB_SWATCH_LEFT
 from src.tasks.pages import CAMPAIGN
 from src.tasks.pages import EVENT
+from src.tasks.pages import MISSION_INFO
+from src.tasks.sweep import AP_BOX
+from src.tasks.sweep import owned
 from src.tasks.sweep import press_until
+from src.tasks.sweep import press_until_changed
 
 # Campaign's event banner, top left, which opens the Event page.
 BANNER = (0.08, 0.235)
@@ -34,6 +39,22 @@ QUEST_TAB = (0.74, 0.152)
 QUEST_LABEL_BOX = (0.68, 0.13, 0.80, 0.18)
 # The Event page's back arrow, top left, which returns to Campaign.
 BACK = (0.043, 0.05)
+# Every event has this many Quest stages.
+QUESTS = 12
+# The Quest tab's column of stage numbers, "08" to "12" as it opens scrolled to the bottom.
+QUEST_NUMBER_BOX = (0.53, 0.18, 0.61, 0.93)
+QUEST_NUMBER = re.compile(r"\d{1,2}")
+# A row's Enter button: its x, and how far below the row's number it sits.
+QUEST_ENTER_X = 0.882
+QUEST_ENTER_BELOW = 0.016
+# Mission Info's "01 | Street in Front of ..." title. OCR sometimes drops the bar or splits the number off on its own.
+INFO_TITLE_BOX = (0.10, 0.27, 0.50, 0.37)
+INFO_TITLE = re.compile(r"^(\d{1,2})\s*(?:\||$)")
+# Mission Info's arrows, to the stage before and after. Quest 12 has no right arrow.
+INFO_LEFT = (0.068, 0.50)
+INFO_RIGHT = (0.93, 0.50)
+# The "182 -> 172" tag above Start Mission: the AP now and after one fight.
+TAG_BOX = (0.77, 0.66, 0.88, 0.71)
 
 
 def schedule(task: Any) -> str | None:
@@ -123,3 +144,83 @@ def open_quest_event(task: Any) -> bool:
             break
     task.log_info("Event: no event with a Quest tab")
     return False
+
+
+def quest_shown(task: Any) -> int | None:
+    """Read which Quest stage Mission Info is open on.
+
+    Args:
+        task: The running `BaseBATask`, on Mission Info.
+
+    Returns:
+        The stage number, 1 to `QUESTS`, or None when the title did not read.
+    """
+    found = (INFO_TITLE.match(text) for text in task.read_texts(INFO_TITLE_BOX))
+    return next((int(match.group(1)) for match in found if match and 1 <= int(match.group(1)) <= QUESTS), None)
+
+
+def open_toward(task: Any, pick: int) -> int:
+    """Open Mission Info on the Quest stage `pick`, or as near as the arrows go, from the visible row nearest below it.
+
+    Args:
+        task: The running `BaseBATask`, on the Event page's Quest tab.
+        pick: The stage wanted, from the "Event Quest stage" setting.
+
+    Returns:
+        The stage Mission Info is open on. Less than `pick` when the right arrow would not pass it.
+
+    Raises:
+        RuntimeError: No row number read, Mission Info did not open, or its title did not read.
+    """
+    rows = {int(box.name): task.box_centre(box)[1] for box in task.read_boxes(QUEST_NUMBER_BOX) if QUEST_NUMBER.fullmatch(box.name)}
+    if not rows:
+        raise RuntimeError("no open Quest row")
+    start = max((n for n in rows if n <= pick), default=min(rows))
+    try:
+        task.click_through((QUEST_ENTER_X, rows[start] + QUEST_ENTER_BELOW), EVENT, {MISSION_INFO})
+    except TimeoutError as err:
+        raise RuntimeError("no open Quest row") from err
+    shown = quest_shown(task)
+    for _ in range(QUESTS):
+        if shown is None:
+            raise RuntimeError("could not read the Quest number")
+        if shown == pick:
+            break
+        stepped = press_until_changed(task, INFO_RIGHT if pick > shown else INFO_LEFT, lambda: quest_shown(task), MISSION_INFO)
+        if stepped in (None, shown):
+            break
+        shown = stepped
+    return shown
+
+
+def ap_tag(task: Any) -> tuple[int, int] | None:
+    """Read the AP tag above Start Mission.
+
+    Args:
+        task: The running `BaseBATask`, on Mission Info.
+
+    Returns:
+        The AP now and after one fight, or None when the tag did not read.
+    """
+    numbers = re.findall(r"-?\d+", " ".join(task.read_texts(TAG_BOX)))
+    if len(numbers) == 2:
+        return int(numbers[0]), int(numbers[1])
+    # OCR often drops the arrow, "182167", so the AP the top bar shows says where the first number ends.
+    now = owned(task, AP_BOX)
+    if len(numbers) == 1 and now is not None and numbers[0].startswith(str(now)) and len(numbers[0]) > len(str(now)):
+        return now, int(numbers[0][len(str(now)):])
+    return None
+
+
+def affordable(task: Any) -> bool:
+    """Say whether the AP shown covers one fight of the open stage, so Start Mission cannot open an AP refill prompt.
+
+    Args:
+        task: The running `BaseBATask`, on Mission Info.
+
+    Returns:
+        True when the tag reads, the AP after is not below 0, and the cost is no more than the AP the top bar shows.
+    """
+    tag = ap_tag(task)
+    now = owned(task, AP_BOX)
+    return tag is not None and now is not None and tag[1] >= 0 and 0 < tag[0] - tag[1] <= now
