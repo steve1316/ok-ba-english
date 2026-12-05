@@ -92,6 +92,7 @@ config = {
         ['src.tasks.single_parts', 'RunScrimmage'],
         ['src.tasks.single_parts', 'RunCommissions'],
         ['src.tasks.single_parts', 'RunTacticalChallenge'],
+        ['src.tasks.single_parts', 'RunCrafting'],
         ['src.tasks.single_parts', 'RunTasks'],
     ],
     'trigger_tasks': [],

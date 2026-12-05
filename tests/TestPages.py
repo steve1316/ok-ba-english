@@ -123,6 +123,22 @@ SCREENS = {
     "tactical_challenge/android/t12_tap_in_standby": "tc_opponent",
     "tactical_challenge/android/t09_formation": "tc_formation",
     "tactical_challenge/android/t10_after_mobilize_c": "tc_result",
+    # Crafting.
+    "crafting/pc/w03": "craft_list",
+    "crafting/pc/w37": "craft_list",
+    "crafting/pc/w02": "reward",
+    "crafting/pc/w04": "craft_materials",
+    "crafting/pc/w17": "craft_materials",
+    "crafting/pc/w26": "craft_materials",
+    "crafting/pc/w13": "craft_map",
+    "crafting/pc/w30": "craft_map",
+    "crafting/pc/w16": "craft_ready",
+    "crafting/pc/w33": "craft_ready",
+    "crafting/pc/w34": "craft_notice",
+    "crafting/android/c04_slots_empty": "craft_list",
+    "crafting/android/c03_claim_all_reward": "reward",
+    "crafting/android/c05_step1_materials": "craft_materials",
+    "crafting/android/c07_ten_pieces_unlock_lit": "craft_materials",
 }
 
 

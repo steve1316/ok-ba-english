@@ -19,6 +19,7 @@ from src.tasks.cafe import CafeInvitePart
 from src.tasks.claims import MailPart
 from src.tasks.claims import TasksPart
 from src.tasks.commissions import CommissionsPart
+from src.tasks.crafting import CraftingPart
 from src.tasks.event import EventPart
 from src.tasks.item_shop import ShopPart
 from src.tasks.mission import MissionPart
@@ -37,7 +38,7 @@ from src.tasks.tactical import TacticalPart
 # spenders, since its claims are refused at the AP limit.
 PARTS: list[Part] = [StartGamePart(), CafeEarningsPart(), CafeInvitePart(), CafeHeadpatPart(), LessonsPart(),
                      MailPart(), FreePackPart(), ShopPart(), MissionPart(), EventPart(), BountyPart(), ScrimmagePart(), CommissionsPart(), TacticalPart(),
-                     TasksPart()]
+                     CraftingPart(), TasksPart()]
 # The config key holding the entries that run after the first part, in order, repeats allowed.
 RUN_ORDER = "Run order"
 # The Run order row's description, the text on its info icon, the help at the top of its Edit List dialog, one line per action, and the
