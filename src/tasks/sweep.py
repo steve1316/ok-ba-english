@@ -1,17 +1,21 @@
-"""Sweep a stage from its Mission Info: Max, Start Sweep, the Notice, Skip and the summary, then back to the Stage List.
+"""Sweep a stage from its Mission Info: Max, Start Sweep, the Notice, Skip and the summary, then back to the page it opened from.
 
-Bounty, Scrimmage and Commissions all open the same Mission Info, Notice and Sweep Complete screens, so they share `TicketSweepPart`. `sweep`
-refuses a stage short of 3 stars and confirms the Notice only when it names what is spent and the count.
+Bounty, Scrimmage and Commissions all open the same Mission Info, Notice and Sweep Complete screens, so they share `TicketSweepPart`. Mission
+stages also open a taller Mission Info with every button lower, which `sweep` tells apart by its title. It refuses a stage short of 3 stars
+and confirms the Notice only when it names what is spent and the count.
 """
 
 import re
 import time
 from typing import Any
+from typing import Callable
+from typing import NamedTuple
 
 from src.tasks.BaseBATask import RETRY_AFTER
 from src.tasks.BaseBATask import number
 from src.tasks.pages import CAMPAIGN
 from src.tasks.pages import MISSION_INFO
+from src.tasks.pages import MISSION_INFO_BOX
 from src.tasks.pages import STAGE_LIST
 from src.tasks.pages import SWEEP_DONE
 from src.tasks.pages import SWEEP_NOTICE
@@ -62,6 +66,39 @@ SUMMARY_CONFIRM_BOX = (0.42, 0.78, 0.58, 0.84)
 SUMMARY_CONFIRM = (0.50, 0.81)
 # Seconds from the Notice's Confirm to the summary, loading screens and reward animation included.
 SWEEP_TIMEOUT = 60
+# A "Mission Info" title centred above this y is the tall dialog's, at 0.149. The short dialog's sits at 0.191.
+TALL_ABOVE = 0.17
+
+
+class CountButtons(NamedTuple):
+    """A sweep count's buttons and the box it reads in."""
+
+    # The Max button, which sets the count to all the tickets or AP allow.
+    max: tuple[float, float]
+    # The minus button, which lowers the count by one.
+    minus: tuple[float, float]
+    # The count between the minus and plus buttons.
+    box: tuple[float, float, float, float]
+
+
+class InfoLayout(NamedTuple):
+    """Where one size of Mission Info puts its stars and buttons."""
+
+    # The three objective stars, yellow once earned.
+    stars: tuple[tuple[float, float], ...]
+    # The count's buttons and box.
+    count: CountButtons
+    # The Start Sweep button.
+    start_sweep: tuple[float, float]
+    # The X, top right.
+    close_x: tuple[float, float]
+
+
+# The short Mission Info, which Bounty, Scrimmage, Commissions and a Mission stage without Concentrated Command tabs open.
+SHORT = InfoLayout(STARS, CountButtons(MAX, MINUS, COUNT_BOX), START_SWEEP, CLOSE_X)
+# The tall Mission Info of a Mission stage with Concentrated Command tabs, measured on Hard 30-3 and Normal 30-5.
+TALL = InfoLayout(((0.128, 0.551), (0.128, 0.598), (0.128, 0.644)), CountButtons((0.846, 0.456), (0.669, 0.456), (0.68, 0.43, 0.78, 0.49)),
+                  (0.73, 0.603), (0.88, 0.152))
 
 
 def owned(task: Any, box: tuple[float, float, float, float] = TICKETS_BOX) -> int | None:
@@ -107,16 +144,31 @@ def latest_enter(task: Any) -> tuple[float, float] | None:
     return next(((x, y) for x, y in centres if all(star_lit(task, star, y + ROW_STARS_BELOW, ROW_STAR_HALF, ROW_STAR_SHARE) for star in ROW_STARS)), None)
 
 
-def stars_earned(task: Any) -> int:
-    """Count the objective stars Mission Info shows as earned.
+def info_layout(task: Any) -> InfoLayout:
+    """Say which size of Mission Info is open, from where its title sits.
 
     Args:
         task: The running `BaseBATask`, on Mission Info.
 
     Returns:
-        How many of `STARS` read yellow, 0-3.
+        `TALL` when the title sits above `TALL_ABOVE`, else `SHORT`.
     """
-    return sum(star_lit(task, x, y, STAR_HALF, STAR_SHARE) for x, y in STARS)
+    # OCR boxes split the title into "Mission" and "Info".
+    title = next((box for box in task.read_boxes(MISSION_INFO_BOX) if box.name.startswith("Mission")), None)
+    return TALL if title and task.box_centre(title)[1] < TALL_ABOVE else SHORT
+
+
+def stars_earned(task: Any, layout: InfoLayout = SHORT) -> int:
+    """Count the objective stars Mission Info shows as earned.
+
+    Args:
+        task: The running `BaseBATask`, on Mission Info.
+        layout: The open dialog's layout, from `info_layout`.
+
+    Returns:
+        How many of the layout's stars read yellow, 0-3.
+    """
+    return sum(star_lit(task, x, y, STAR_HALF, STAR_SHARE) for x, y in layout.stars)
 
 
 def skip_to_summary(task: Any):
@@ -142,27 +194,92 @@ def skip_to_summary(task: Any):
         task.next_frame()
 
 
-def press_count(task: Any, point: tuple[float, float]) -> int | None:
-    """Click a sweep count button and read the count it sets, clicking once more if the count has not moved within `RETRY_AFTER`.
+def press_until(task: Any, point: tuple[float, float], check: Callable[[], bool], page: str) -> bool:
+    """Click a button until `check` passes, clicking once more if it has not passed within `RETRY_AFTER`.
 
     Args:
-        task: The running `BaseBATask`, on Mission Info.
-        point: The button, `MAX` or `MINUS`.
+        task: The running `BaseBATask`, on `page`.
+        point: The button, such as a tab.
+        check: Says whether the click landed, from the current frame.
+        page: The page the button is on, which a stray popup is cleared back to between checks.
 
     Returns:
-        The count after the clicks. The count from before, which is None when it did not read either, when no frame read a new count.
+        True once `check` passed, False when it did not after the second click.
     """
-    before = number(task.read_texts(COUNT_BOX))
     for _ in range(2):
         task.click_relative(*point)
         clicked_at = time.time()
         while time.time() - clicked_at < RETRY_AFTER:
             task.next_frame()
-            task.wait_any({MISSION_INFO}, hold=0)
-            count = number(task.read_texts(COUNT_BOX))
-            if count is not None and count != before:
-                return count
-    return before
+            task.wait_any({page}, hold=0)
+            if check():
+                return True
+    return False
+
+
+def press_until_changed(task: Any, point: tuple[float, float], read: Callable[[], Any], page: str) -> Any:
+    """Click a button and read the value it sets, through `press_until`.
+
+    Args:
+        task: The running `BaseBATask`, on `page`.
+        point: The button, such as a count's Max or an area arrow.
+        read: Reads the value off the current frame, None when it does not read.
+        page: The page the value shows on.
+
+    Returns:
+        The new value. The value from before, which is None when it did not read either, when no frame read a new one.
+    """
+    before = read()
+    latest = before
+
+    def moved() -> bool:
+        """Read the value, and say whether it is a new one.
+
+        Returns:
+            True when the value read and differs from `before`.
+        """
+        nonlocal latest
+        latest = read()
+        return latest is not None and latest != before
+
+    return latest if press_until(task, point, moved, page) else before
+
+
+def press_count(task: Any, point: tuple[float, float], buttons: CountButtons) -> int | None:
+    """Click a sweep count button and read the count it sets, through `press_until_changed`.
+
+    Args:
+        task: The running `BaseBATask`, on the count's page.
+        point: The button, `buttons.max` or `buttons.minus`.
+        buttons: The count's buttons and box.
+
+    Returns:
+        The count after the clicks, or the one from before when it did not move.
+    """
+    return press_until_changed(task, point, lambda: number(task.read_texts(buttons.box)), MISSION_INFO)
+
+
+def set_count(task: Any, buttons: CountButtons, limit: int) -> int | None:
+    """Press Max, then minus down to `limit` when Max set more.
+
+    Args:
+        task: The running `BaseBATask`, on the count's page.
+        buttons: The count's buttons and box.
+        limit: The most to set, from the part's setting. 0 keeps Max.
+
+    Returns:
+        The count set. None or 0 when Max left nothing, since the game's dimmed 0 never reads.
+
+    Raises:
+        RuntimeError: Minus did not move the count or lost it. Nothing is closed.
+    """
+    count = press_count(task, buttons.max, buttons)
+    while count and limit and count > limit:
+        lowered = press_count(task, buttons.minus, buttons)
+        if lowered in (None, count):
+            raise RuntimeError(f"sweep count stuck at {count}")
+        count = lowered
+    return count
 
 
 def notice_matches(text: str, count: int, ticket: str, any_amount: bool = False) -> bool:
@@ -182,23 +299,26 @@ def notice_matches(text: str, count: int, ticket: str, any_amount: bool = False)
     return bool(re.search(spend, text) and re.search(rf"Sweep {count}(?!\d)", text))
 
 
-def close_info(task: Any):
-    """Close Mission Info back to the Stage List.
+def close_info(task: Any, layout: InfoLayout = SHORT, closes_to: str = STAGE_LIST):
+    """Close Mission Info back to the page it opened from.
 
     Args:
         task: The running `BaseBATask`, on Mission Info.
+        layout: The open dialog's layout, from `info_layout`.
+        closes_to: The page under Mission Info, the Stage List or the Mission area page.
     """
-    task.click_through(CLOSE_X, MISSION_INFO, {STAGE_LIST})
+    task.click_through(layout.close_x, MISSION_INFO, {closes_to})
 
 
-def sweep(task: Any, ticket: str, limit: int = 0, any_amount: bool = False) -> int:
-    """Sweep the open stage as many times as Max allows, or `limit` times when that is fewer, then go back to the Stage List.
+def sweep(task: Any, ticket: str, limit: int = 0, any_amount: bool = False, closes_to: str = STAGE_LIST) -> int:
+    """Sweep the open stage as many times as Max allows, or `limit` times when that is fewer, then close Mission Info.
 
     Args:
         task: The running `BaseBATask`, on Mission Info.
         ticket: What a sweep spends as the Notice names it, such as "Bounty Ticket" or "AP". The Notice must name it before Confirm.
         limit: The most sweeps to run, from the part's setting. 0 sweeps as many as Max allows.
         any_amount: Passed to `notice_matches`, True when the Notice names the total cost rather than the count.
+        closes_to: The page under Mission Info, the Stage List or the Mission area page.
 
     Returns:
         How many times the stage was swept. 0 when Max left nothing to sweep.
@@ -207,30 +327,29 @@ def sweep(task: Any, ticket: str, limit: int = 0, any_amount: bool = False) -> i
         RuntimeError: The stage is not 3-starred, minus did not move the count or lost it, or the Notice did not name `ticket` and the
             count. Mission Info is closed first.
     """
-    if stars_earned(task) < 3:
-        close_info(task)
+    layout = info_layout(task)
+    if stars_earned(task, layout) < 3:
+        close_info(task, layout, closes_to)
         raise RuntimeError("needs 3 stars to sweep")
-    count = press_count(task, MAX)
-    while count and limit and count > limit:
-        lowered = press_count(task, MINUS)
-        if lowered in (None, count):
-            close_info(task)
-            raise RuntimeError(f"sweep count stuck at {count}")
-        count = lowered
+    try:
+        count = set_count(task, layout.count, limit)
+    except RuntimeError:
+        close_info(task, layout, closes_to)
+        raise
     # The game's 0 is dimmed and OCR never reads it (frame 02 at 17 AP), so a count that never read is 0 rather than a miss.
     if not count:
-        close_info(task)
+        close_info(task, layout, closes_to)
         return 0
-    task.click_through(START_SWEEP, MISSION_INFO, {SWEEP_NOTICE})
+    task.click_through(layout.start_sweep, MISSION_INFO, {SWEEP_NOTICE})
     text = " ".join(task.read_texts(NOTICE_BODY_BOX))
     if not notice_matches(text, count, ticket, any_amount):
         task.click_through(NOTICE_CANCEL, SWEEP_NOTICE, {MISSION_INFO})
-        close_info(task)
+        close_info(task, layout, closes_to)
         raise RuntimeError(f"sweep notice read {text!r}")
     task.click_through(NOTICE_CONFIRM, SWEEP_NOTICE, {SWEEP_DONE})
     skip_to_summary(task)
     task.click_through(SUMMARY_CONFIRM, SWEEP_DONE, {MISSION_INFO})
-    close_info(task)
+    close_info(task, layout, closes_to)
     return count
 
 

@@ -7,6 +7,7 @@ import unittest
 from contextlib import contextmanager
 from unittest import mock
 
+from tests.ba_case import SKIP
 from tests.ba_case import SMALL
 from tests.ba_case import BATestCase
 from tests.ba_case import blank
@@ -43,8 +44,6 @@ COMMISSIONS = "commissions/android"
 AFTER_CONFIRM = frames(FRAMES, "07_after_confirm_6", "08_skip_shown", "11_back_to_info", "12_stage_list_after")
 # The three objective stars on Mission Info. Blanked, none of them reads yellow.
 STAR_BOX = (0.115, 0.49, 0.145, 0.62)
-# Where OCR reads "Skip" on the captured Sweep Complete frames.
-SKIP = (0.498, 0.708)
 # Trinity's Stage List: each row's three stars, top row first. Blanked, a row reads short of 3 stars.
 TRINITY_ROW_STARS = [(0.540, y - 0.018, 0.586, y + 0.018) for y in (0.284, 0.422, 0.560, 0.698)]
 

@@ -108,6 +108,13 @@ class RunShop(SinglePartTask):
     icon_name = "cart"
 
 
+class RunMission(SinglePartTask):
+    """Run Mission alone."""
+
+    part = PARTS_BY_NAME["Mission"]
+    icon_name = "flag"
+
+
 class RunBounty(SinglePartTask):
     """Run Bounty alone."""
 
