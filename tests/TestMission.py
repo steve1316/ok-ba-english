@@ -25,8 +25,10 @@ from src.tasks.mission import LIST_CLOSE
 from src.tasks.mission import LIST_MAX
 from src.tasks.mission import LIST_MIN
 from src.tasks.mission import LIST_SWEEP
+from src.tasks.mission import MISSION_TILE
 from src.tasks.mission import MULTI_SWEEP_BUTTON
 from src.tasks.mission import NORMAL_TAB
+from src.tasks.mission import MissionPart
 from src.tasks.mission import PREVIEW_BOX
 from src.tasks.mission import StageEntry
 from src.tasks.mission import go_area
@@ -41,6 +43,7 @@ from src.tasks.mission import tab_active
 from src.tasks.mission import tab_point
 from src.tasks.pages import MISSION_AREA
 from src.tasks.pages import MISSION_INFO
+from src.tasks.parts import Result
 from src.tasks.sweep import NOTICE_CONFIRM
 from src.tasks.sweep import SUMMARY_CONFIRM
 from src.tasks.sweep import TALL
@@ -56,6 +59,39 @@ SKIP = (0.498, 0.708)
 
 class TestMission(BATestCase):
     task_class = DailyRunTask
+
+    def run_part(self, stages: list[str], multi_sweep: str = "Off") -> Result:
+        """Run the part as if the lobby trip were done, with the player's settings.
+
+        Args:
+            stages: The "Mission stages" entries for this test.
+            multi_sweep: The "Mission Multi-Sweep list" value, "Off" unless the test sweeps a list.
+
+        Returns:
+            What the part returned.
+        """
+        config = {"Mission Multi-Sweep list": multi_sweep, "Mission Multi-Sweep runs": 0, "Mission stages": stages}
+        with mock.patch.object(self.task, "go"), mock.patch.object(self.task, "part_config", return_value=config):
+            return MissionPart().run(self.task)
+
+    def test_nothing_set_skips_without_clicking(self):
+        sent = self.record_inputs()
+        self.assertEqual(self.run_part([]), Result.SKIPPED)
+        self.assertEqual(sent, [])
+
+    def test_a_bad_entry_fails_before_clicking(self):
+        # The good entry before it must not be swept either, so a typo never leaves the day half done.
+        sent = self.record_inputs()
+        self.assertRaisesRegex(RuntimeError, "Hard 24-A", self.run_part, ["30-3", "Hard 24-A"])
+        self.assertEqual(sent, [])
+
+    def test_a_stage_under_three_stars_names_it(self):
+        # The stage is closed and named, and the entry after it never runs.
+        sent = self.record_inputs()
+        self.show_per_input(sent, *frames(M, "02_campaign", "03_area_latest", "07_hard", "08_info_hard_30-3", "12_closed"))
+        with mock.patch("src.tasks.sweep.stars_earned", return_value=2):
+            self.assertRaisesRegex(RuntimeError, "Hard 30-3: needs 3 stars to sweep", self.run_part, ["Hard 30-3", "30-3"])
+        self.assert_clicks(sent, [MISSION_TILE, HARD_TAB, (ENTER_X, 0.661), TALL.close_x])
 
     def test_a_tall_mission_info_sweeps_with_its_own_points(self):
         # Hard 30-3 with 3 tries left: Max sets 3, and every button sits lower than on the short dialog.

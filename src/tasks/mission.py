@@ -9,17 +9,21 @@ from typing import Any
 from typing import NamedTuple
 
 from src.tasks.BaseBATask import number
+from src.tasks.pages import CAMPAIGN
 from src.tasks.pages import MISSION_AREA
 from src.tasks.pages import MISSION_INFO
 from src.tasks.pages import MULTI_SWEEP
 from src.tasks.pages import SWEEP_CONTENT
 from src.tasks.pages import SWEEP_DONE
+from src.tasks.parts import Part
+from src.tasks.parts import Result
+from src.tasks.parts import Setting
 from src.tasks.sweep import AP_BOX
 from src.tasks.sweep import SUMMARY_CONFIRM
 from src.tasks.sweep import close_info
 from src.tasks.sweep import info_layout
-from src.tasks.sweep import press_until
 from src.tasks.sweep import owned
+from src.tasks.sweep import press_until
 from src.tasks.sweep import press_until_changed
 from src.tasks.sweep import skip_to_summary
 from src.tasks.sweep import sweep
@@ -356,3 +360,47 @@ def sweep_list(task: Any, n: int, runs: int) -> int:
     task.click_through(LIST_CLOSE, MULTI_SWEEP, {MISSION_AREA})
     task.log_info(f"Mission: swept Multi-Sweep list {n} {rounds} time(s)")
     return rounds
+
+
+class MissionPart(Part):
+    """Sweep the player's Multi-Sweep list, then each Mission stage they named, with AP."""
+
+    name = "Mission"
+    description = "Sweeps your Multi-Sweep list and the Mission stages you name with AP."
+    info = "Only a 3-starred stage can be swept. Each Hard stage has 3 tries a day."
+    settings = (
+        Setting("Mission Multi-Sweep list", "Off", "Which Multi-Sweep list to sweep.", "Set the list up in game. The bot never changes it.",
+                {"type": "drop_down", "options": ["Off", "1", "2", "3", "4", "5", "6", "7"]}),
+        Setting("Mission Multi-Sweep runs", 0, "How many rounds to sweep the list. 0 sweeps as many as your AP allows.",
+                "Each round sweeps every ticked stage once.", {"min": 0, "max": 99}),
+        Setting("Mission stages", [], "Stages to sweep after the list, such as 24-3 x5 or Hard 24-3 x3.",
+                "No x sweeps as many times as your AP or the Hard tries allow.", None),
+    )
+
+    def run(self, task) -> Result:
+        """Open the latest Mission area, sweep the list, then each named stage in order. The part ends on the area page.
+
+        Args:
+            task: The running `DailyRunTask`.
+
+        Returns:
+            DONE when anything was swept. SKIPPED when nothing was set, or nothing set had anything to sweep.
+
+        Raises:
+            RuntimeError: An entry is not a stage, checked before anything is clicked, or a list or stage failed. Later entries do not run.
+        """
+        config = task.part_config()
+        try:
+            entries = [parse_stage(text) for text in config["Mission stages"]]
+        except ValueError as err:
+            raise RuntimeError(str(err)) from err
+        multi_sweep = config["Mission Multi-Sweep list"]
+        if multi_sweep == "Off" and not entries:
+            task.log_info("Mission: nothing set")
+            return Result.SKIPPED
+        task.go(CAMPAIGN)
+        task.click_through(MISSION_TILE, CAMPAIGN, {MISSION_AREA})
+        swept = sweep_list(task, int(multi_sweep), config["Mission Multi-Sweep runs"]) if multi_sweep != "Off" else 0
+        for entry in entries:
+            swept += sweep_stage(task, entry)
+        return Result.DONE if swept else Result.SKIPPED
