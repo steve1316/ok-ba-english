@@ -196,29 +196,55 @@ def skip_to_summary(task: Any):
         task.next_frame()
 
 
-def press_until_changed(task: Any, point: tuple[float, float], read: Callable[[], Any], page: str) -> Any:
-    """Click a button and read the value it sets, clicking once more if the value has not moved within `RETRY_AFTER`.
+def press_until(task: Any, point: tuple[float, float], check: Callable[[], bool], page: str) -> bool:
+    """Click a button until `check` passes, clicking once more if it has not passed within `RETRY_AFTER`.
 
     Args:
         task: The running `BaseBATask`, on `page`.
-        point: The button, such as a count's Max or an area arrow.
-        read: Reads the value off the current frame, None when it does not read.
-        page: The page the value shows on, which a stray popup is cleared back to between reads.
+        point: The button, such as a tab.
+        check: Says whether the click landed, from the current frame.
+        page: The page the button is on, which a stray popup is cleared back to between checks.
 
     Returns:
-        The new value. The value from before, which is None when it did not read either, when no frame read a new one.
+        True once `check` passed, False when it did not after the second click.
     """
-    before = read()
     for _ in range(2):
         task.click_relative(*point)
         clicked_at = time.time()
         while time.time() - clicked_at < RETRY_AFTER:
             task.next_frame()
             task.wait_any({page}, hold=0)
-            value = read()
-            if value is not None and value != before:
-                return value
-    return before
+            if check():
+                return True
+    return False
+
+
+def press_until_changed(task: Any, point: tuple[float, float], read: Callable[[], Any], page: str) -> Any:
+    """Click a button and read the value it sets, through `press_until`.
+
+    Args:
+        task: The running `BaseBATask`, on `page`.
+        point: The button, such as a count's Max or an area arrow.
+        read: Reads the value off the current frame, None when it does not read.
+        page: The page the value shows on.
+
+    Returns:
+        The new value. The value from before, which is None when it did not read either, when no frame read a new one.
+    """
+    before = read()
+    latest = before
+
+    def moved() -> bool:
+        """Read the value, and say whether it is a new one.
+
+        Returns:
+            True when the value read and differs from `before`.
+        """
+        nonlocal latest
+        latest = read()
+        return latest is not None and latest != before
+
+    return latest if press_until(task, point, moved, page) else before
 
 
 def press_count(task: Any, point: tuple[float, float], buttons: CountButtons) -> int | None:
