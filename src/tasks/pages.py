@@ -75,10 +75,17 @@ TACTICAL = "tactical"
 TC_FORMATION = "tc_formation"
 TC_OPPONENT = "tc_opponent"
 TC_RESULT = "tc_result"
+CRAFT_LIST = "craft_list"
+CRAFT_MATERIALS = "craft_materials"
+CRAFT_MAP = "craft_map"
+CRAFT_READY = "craft_ready"
+CRAFT_NOTICE = "craft_notice"
 # The Cafe's "Move to Cafe No. N" button, top left. It names the other Cafe, so it tells the two apart.
 MOVE_BOX = (0.04, 0.11, 0.18, 0.17)
 # Mission Info's title. The tall dialog of a stage with Concentrated Command tabs puts it at y 0.149, the short one at 0.191.
 MISSION_INFO_BOX = (0.42, 0.11, 0.58, 0.23)
+# Crafting's bottom-right action button: "Unlock No. N", "Select Node" or "Start Crafting" name the step.
+CRAFT_BUTTON_BOX = (0.75, 0.88, 0.98, 0.95)
 
 PAGES = {probe.name: probe for probe in [
     Probe(LOBBY, feature="lobby_mail"),
@@ -117,6 +124,11 @@ PAGES = {probe.name: probe for probe in [
     Probe(BATTLE_DONE, title=re.compile(r"^Battle Complete$"), box=(0.03, 0.02, 0.37, 0.10)),
     # The story player, known by its Menu button top right. Event Story episodes play one, and so do Story battles before and after the fight.
     Probe(STORY, title=re.compile(r"^Menu$"), box=(0.90, 0.02, 0.98, 0.09)),
+    # Crafting. The three steps share the page title, so the action button names each one.
+    Probe(CRAFT_LIST, title=re.compile(r"^Crafting List$"), box=(0.65, 0.20, 0.85, 0.27)),
+    Probe(CRAFT_MATERIALS, title=re.compile(r"^Unlock No"), box=CRAFT_BUTTON_BOX),
+    Probe(CRAFT_MAP, title=re.compile(r"^Select Node"), box=CRAFT_BUTTON_BOX),
+    Probe(CRAFT_READY, title=re.compile(r"^Start Crafting"), box=CRAFT_BUTTON_BOX),
 ]}
 # Where to click on the lobby to open each page, in frame fractions.
 ENTRY = {
@@ -127,6 +139,7 @@ ENTRY = {
     LESSON: (0.165, 0.92),
     SHOP: (0.600, 0.92),
     CAMPAIGN: (0.94, 0.92),
+    CRAFT_LIST: (0.515, 0.93),
 }
 # The red dot the lobby shows on a page's icon while that page has something to claim, by page name.
 BADGES = {
@@ -184,6 +197,8 @@ DIALOGS = {probe.name: probe for probe in [
     # in the quit popup's box, where OCR reads "as you have" and "ownershin". Above the invite dialogs, whose Confirm probe its button
     # matches. Only Earnings waits for it.
     Probe(OVERFLOW, title=re.compile(r"as you have|ownersh"), box=(0.4, 0.43, 0.6, 0.5)),
+    # Crafting's start Notice, above the invite dialogs, whose Confirm probe its own Confirm button matches.
+    Probe(CRAFT_NOTICE, title=re.compile(r"Proceed with Material"), box=(0.30, 0.40, 0.70, 0.50)),
     # The Cafe's invite flow, each over the one after it, so the topmost is named first. The invite confirm is known only by its button.
     Probe(SORT, title=re.compile(r"^Sort$"), box=(0.32, 0.26, 0.42, 0.32)),
     Probe(INVITE, title=re.compile(r"^Confirm"), box=(0.25, 0.6, 0.75, 0.88)),
