@@ -214,8 +214,6 @@ DIALOGS = {probe.name: probe for probe in [
     Probe(MOMOTALK, title=re.compile(r"^MomoTalk$"), box=(0.32, 0.10, 0.48, 0.17)),
     # The Cafe Earnings panel. Its title sits in the reward popup's box, so it costs no OCR of its own.
     Probe(EARNINGS_PANEL, title=re.compile(r"Cafe Earnings"), box=(0.25, 0.15, 0.75, 0.30)),
-    # The lobby's Social menu. A dialog, since the lobby template still matches through its dim overlay.
-    Probe(SOCIAL, title=re.compile(r"^Social$"), box=(0.45, 0.24, 0.65, 0.34)),
 ]}
 # Popups that can show at any time, cleared on the way by every wait.
 POPUPS = {probe.name: probe for probe in [
@@ -231,4 +229,6 @@ POPUPS = {probe.name: probe for probe in [
     Probe(GUIDE, title=re.compile(r"^Visiting Student List$"), box=(0.35, 0.32, 0.65, 0.39)),
     # The full-screen card after a lesson or a headpat, shown only when a student ranked up. Its banner sits near the bottom.
     Probe(RANK_UP, title=re.compile(r"Relationship rank up"), box=(0.25, 0.83, 0.75, 0.90)),
+    # The lobby's Social menu. A popup, since the lobby template still matches through its dim overlay, so one left open would pass as the lobby.
+    Probe(SOCIAL, title=re.compile(r"^Social$"), box=(0.45, 0.24, 0.65, 0.34)),
 ]}

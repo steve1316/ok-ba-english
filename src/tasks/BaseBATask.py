@@ -33,6 +33,7 @@ from src.tasks.pages import POPUPS
 from src.tasks.pages import Probe
 from src.tasks.pages import RANK_UP
 from src.tasks.pages import REWARD
+from src.tasks.pages import SOCIAL
 from src.tasks.pages import TITLE
 
 # Frame height that probe OCR reads at. Smaller frames are upscaled to it, since 720p titles misread ("Maillbox"). 2x splits long titles.
@@ -71,6 +72,8 @@ POPUP_ACTIONS = {
     GUIDE: (0.5, 0.638),
     # Tap anywhere. Shown only when a student ranked up, after a lesson or a headpat.
     RANK_UP: (0.5, 0.5),
+    # The lobby's Social menu has no close button.
+    SOCIAL: "esc",
 }
 # The one emulator display the templates and click points are measured on. `wm size` may report it either way round.
 ANDROID_SIZE = (1920, 1080)
