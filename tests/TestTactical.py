@@ -9,10 +9,12 @@ from unittest import mock
 
 from tests.ba_case import BATestCase
 from tests.ba_case import blank
+from tests.ba_case import load_frame
 from src.tasks.DailyRunTask import DailyRunTask
 from src.tasks.battle import MOBILIZE
 from src.tasks.pages import FULL
 from src.tasks.pages import REWARD
+from src.tasks.pages import TC_RESULT
 from src.tasks.parts import Result
 from src.tasks.sweep import owned
 from src.tasks.tactical import ATTACK
@@ -71,6 +73,16 @@ class TestTactical(BATestCase):
         with self.subTest("never ends"), mock.patch("src.tasks.tactical.STANDBY_TIMEOUT", 1):
             self.show(f"{FRAMES}/t11_after_result")
             self.assertRaises(TimeoutError, wait_standby, self.task)
+
+    def test_a_lower_result_title_still_names_the_dialog(self):
+        # No LOSE frame exists. Its Confirm sits higher, so its shorter dialog puts the title lower: move t10c's title down 0.10 to match.
+        win = load_frame(FIGHT[3])
+        height = win.shape[0]
+        top, bottom, shift = int(0.17 * height), int(0.23 * height), int(0.10 * height)
+        lose = blank(FIGHT[3], (0.40, 0.17, 0.60, 0.23))
+        lose[top + shift:bottom + shift] = win[top:bottom]
+        self.show(lose)
+        self.assertEqual(self.task.current_page(), TC_RESULT)
 
     def test_skip_battle_tick_reads(self):
         for name, frame, ticked in [("ticked", f"{FRAMES}/t09_formation", True), ("unticked", blank(f"{FRAMES}/t09_formation", TICK_AREA), False)]:
