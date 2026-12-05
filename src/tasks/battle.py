@@ -38,6 +38,8 @@ BUTTON_SHARE = 0.5
 # x1 is white (median saturation 1-4, value 210), x2 blue (hue 93), x3 yellow. AUTO is the same white when off and yellow when on.
 WHITE = ((0, 0, 180), (180, 40, 255))
 BLUE = ((85, 80, 150), (110, 255, 255))
+# Each speed level by its button colour, fastest first.
+SPEED_COLOURS = [(3, STAR_YELLOW), (2, BLUE), (1, WHITE)]
 # The fastest speed.
 TOP_SPEED = 3
 # Speed presses before giving up. One more than a full cycle, so a dropped read cannot stop it short.
@@ -79,7 +81,7 @@ def speed_level(task: Any) -> int | None:
     Returns:
         1 for white, 2 for blue, 3 for yellow. None when the button is hidden, such as under an EX cutscene.
     """
-    for level, colour in [(3, STAR_YELLOW), (2, BLUE), (1, WHITE)]:
+    for level, colour in SPEED_COLOURS:
         if button_colour(task, SPEED, colour):
             return level
     return None

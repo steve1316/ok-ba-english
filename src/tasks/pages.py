@@ -100,7 +100,7 @@ PAGES = {probe.name: probe for probe in [
     Probe(FORMATION, title=re.compile(r"^Formation$")),
     # A battle, known by its AUTO button's label. A full-screen EX cutscene hides it for a moment.
     Probe(BATTLE, title=re.compile(r"^AUTO$"), box=(0.92, 0.91, 0.99, 0.97)),
-    # The after-battle screens, each over a dimmed "Battle Complete", so they come before it.
+    # The after-battle screens, each over a dimmed "Battle Complete", so they come before it, in the order `battle.CHAIN` presses them.
     Probe(EVENT_BONUS, title=re.compile(r"Final Rewards Earned"), box=(0.20, 0.55, 0.80, 0.63)),
     Probe(REWARD_SKIP, title=re.compile(r"^Skip"), box=(0.86, 0.03, 0.99, 0.11)),
     Probe(BATTLE_DONE, title=re.compile(r"^Battle Complete$"), box=(0.03, 0.02, 0.37, 0.10)),

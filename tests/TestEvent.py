@@ -27,7 +27,9 @@ from src.tasks.event import quest_tab_open
 from src.tasks.event import schedule
 from src.tasks.pages import EVENT
 from src.tasks.parts import Result
+from src.tasks.sweep import AP_BOX
 from src.tasks.sweep import NOTICE_CONFIRM
+from src.tasks.sweep import owned
 
 # Where the Event frames are, under `captures/`.
 E = "event/android"
@@ -71,10 +73,10 @@ class TestEvent(BATestCase):
         """
         mocks = {name: mock.MagicMock(name=name) for name in ("fight", "sweep", "close_info", "log_info")}
         mocks["sweep"].return_value = 1
-        with mock.patch("src.tasks.event.open_quest_event", return_value=True), mock.patch("src.tasks.event.open_toward", side_effect=shown), \
-                mock.patch("src.tasks.event.stars_earned", side_effect=stars), mock.patch("src.tasks.event.affordable", return_value=can_afford), \
-                mock.patch("src.tasks.event.fight", mocks["fight"]), mock.patch("src.tasks.event.sweep", mocks["sweep"]), \
-                mock.patch("src.tasks.event.close_info", mocks["close_info"]), mock.patch.object(self.task, "log_info", mocks["log_info"]):
+        reads = {"open_quest_event": mock.Mock(return_value=True), "open_toward": mock.Mock(side_effect=shown), "stars_earned": mock.Mock(side_effect=stars),
+                 "affordable": mock.Mock(return_value=can_afford)}
+        helpers = {name: mocks[name] for name in ("fight", "sweep", "close_info")}
+        with mock.patch.multiple("src.tasks.event", **reads, **helpers), mock.patch.object(self.task, "log_info", mocks["log_info"]):
             try:
                 mocks["result"] = self.run_part(stage, runs)
             except RuntimeError as err:
@@ -93,16 +95,13 @@ class TestEvent(BATestCase):
         self.assertIn("11/23/2026", schedule(self.task))
 
     def test_the_quest_event_opens_on_its_quest_tab(self):
-        sent = self.record_inputs()
-        self.show_per_input(sent, f"{E}/01_campaign", f"{E}/02_event")
-        self.assertTrue(open_quest_event(self.task))
-        self.assert_clicks(sent, [BANNER])
-
-    def test_a_story_tab_left_open_is_switched_to_quest(self):
-        sent = self.record_inputs()
-        self.show_per_input(sent, f"{E}/01_campaign", f"{E}/03_story_tab", f"{E}/05_quest_tab")
-        self.assertTrue(open_quest_event(self.task))
-        self.assert_clicks(sent, [BANNER, QUEST_TAB])
+        # The page remembers the tab open last time, so a Story tab left open is switched to Quest.
+        for shown, clicks in [(["02_event"], [BANNER]), (["03_story_tab", "05_quest_tab"], [BANNER, QUEST_TAB])]:
+            with self.subTest(shown[0]):
+                sent = self.record_inputs()
+                self.show_per_input(sent, f"{E}/01_campaign", *[f"{E}/{name}" for name in shown])
+                self.assertTrue(open_quest_event(self.task))
+                self.assert_clicks(sent, clicks)
 
     def test_no_banner_means_no_event(self):
         sent = self.record_inputs()
@@ -144,7 +143,7 @@ class TestEvent(BATestCase):
         for name, tag in [("info_q01", (182, 172)), ("info_q05", (182, 167)), ("06_info_q12", (182, 162))]:
             with self.subTest(name):
                 self.show(f"{E}/{name}")
-                self.assertEqual(ap_tag(self.task), tag)
+                self.assertEqual(ap_tag(self.task, owned(self.task, AP_BOX)), tag)
                 self.assertTrue(affordable(self.task))
 
     def test_short_ap_is_not_affordable(self):
@@ -152,18 +151,14 @@ class TestEvent(BATestCase):
         with mock.patch("src.tasks.event.owned", return_value=5):
             self.assertFalse(affordable(self.task))
 
-    def test_a_hidden_quest_is_reached_with_the_left_arrow(self):
-        # Rows 01-07 are scrolled off, so the walk starts on the lowest row shown and steps left.
-        sent = self.record_inputs()
-        self.show_per_input(sent, f"{E}/05_quest_tab", *[f"{E}/info_q{n:02}" for n in range(8, 2, -1)])
-        self.assertEqual(open_toward(self.task, 3), 3)
-        self.assert_clicks(sent, [ENTER[8]] + [INFO_LEFT] * 5)
-
-    def test_a_visible_quest_opens_from_its_row(self):
-        sent = self.record_inputs()
-        self.show_per_input(sent, f"{E}/05_quest_tab", f"{E}/06_info_q12")
-        self.assertEqual(open_toward(self.task, 12), 12)
-        self.assert_clicks(sent, [ENTER[12]])
+    def test_a_quest_opens_from_its_row_or_the_lowest_row_shown(self):
+        # Rows 01-07 are scrolled off, so 3 starts on row 08 and steps left. Row 12 shows, so 12 opens from it.
+        for pick, shown, clicks in [(3, [f"info_q{n:02}" for n in range(8, 2, -1)], [ENTER[8]] + [INFO_LEFT] * 5), (12, ["06_info_q12"], [ENTER[12]])]:
+            with self.subTest(pick=pick):
+                sent = self.record_inputs()
+                self.show_per_input(sent, f"{E}/05_quest_tab", *[f"{E}/{name}" for name in shown])
+                self.assertEqual(open_toward(self.task, pick), pick)
+                self.assert_clicks(sent, clicks)
 
     def test_the_walk_stops_where_the_right_arrow_cannot_pass(self):
         # Row 12 is hidden, as a locked row would be, and the right arrow does not move off 11, so the walk ends there.
@@ -205,23 +200,6 @@ class TestEvent(BATestCase):
         mocks["fight"].assert_called_once_with(self.task, EVENT)
         mocks["sweep"].assert_called_once_with(self.task, "AP", 3, any_amount=True, closes_to=EVENT)
 
-    def test_a_locked_pick_fails(self):
-        # The arrows stop on a cleared 11, so 12 is not open yet.
-        mocks = self.run_on_info("12", 0, [11], [3])
-        self.assertEqual(str(mocks["result"]), "Quest 12 is locked. Play more of the Event Story.")
-        mocks["close_info"].assert_called_once()
-        mocks["fight"].assert_not_called()
-
-    def test_a_walk_that_stops_above_the_pick_runs_nothing(self):
-        # A dropped left arrow leaves Mission Info on 6 when 3 was picked. Sweeping or fighting 6 would spend the AP on the wrong stage.
-        for stars in (0, 3):
-            with self.subTest(stars=stars):
-                mocks = self.run_on_info("3", 0, [6], [stars])
-                self.assertEqual(str(mocks["result"]), "could not reach Quest 3")
-                mocks["close_info"].assert_called_once()
-                mocks["fight"].assert_not_called()
-                mocks["sweep"].assert_not_called()
-
     def test_short_ap_skips_the_fight(self):
         mocks = self.run_on_info("12", 0, [12], [0], can_afford=False)
         self.assertEqual(mocks["result"], Result.SKIPPED)
@@ -229,11 +207,18 @@ class TestEvent(BATestCase):
         mocks["close_info"].assert_called_once()
         mocks["log_info"].assert_called_with("Event: not enough AP for Quest 12")
 
-    def test_a_pick_under_three_stars_fails(self):
-        mocks = self.run_on_info("12", 0, [12], [2])
-        self.assertEqual(str(mocks["result"]), "Quest 12 needs 3 stars to sweep")
-        mocks["close_info"].assert_called_once()
-        mocks["sweep"].assert_not_called()
+    def test_a_pick_that_cannot_run_fails_with_mission_info_closed(self):
+        # Locked: the arrows stop on a cleared 11. Past the pick: a dropped left arrow leaves 6 when 3 was picked, which must not spend AP.
+        for case, stage, shown, stars, message in [("locked", "12", 11, 3, "Quest 12 is locked. Play more of the Event Story."),
+                                                   ("under three stars", "12", 12, 2, "Quest 12 needs 3 stars to sweep"),
+                                                   ("past the pick, cleared", "3", 6, 3, "could not reach Quest 3"),
+                                                   ("past the pick, uncleared", "3", 6, 0, "could not reach Quest 3")]:
+            with self.subTest(case):
+                mocks = self.run_on_info(stage, 0, [shown], [stars])
+                self.assertEqual(str(mocks["result"]), message)
+                mocks["close_info"].assert_called_once()
+                mocks["fight"].assert_not_called()
+                mocks["sweep"].assert_not_called()
 
 
 if __name__ == "__main__":

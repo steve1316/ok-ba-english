@@ -256,6 +256,20 @@ def tab_point(n: int) -> tuple[float, float]:
     return TAB_X + TAB_STEP * (n - 1), TAB_Y
 
 
+def tab_filled(task: Any, x: float, y: float) -> bool:
+    """Say whether a tab is the open one, from the dark blue fill an open tab has beside its label.
+
+    Args:
+        task: The running `BaseBATask`.
+        x: The tab label's centre as a fraction of frame width, such as from `tab_point`.
+        y: The label's centre as a fraction of frame height.
+
+    Returns:
+        True when the swatch `TAB_SWATCH_LEFT` left of the label is `TAB_BLUE`.
+    """
+    return task.colour_share(x - TAB_SWATCH_LEFT, y, int(TAB_HALF * task.frame.shape[1]), TAB_BLUE) >= TAB_SHARE
+
+
 def tab_active(task: Any, n: int) -> bool:
     """Say whether a Multi-Sweep list tab is the open one, from its blue fill.
 
@@ -266,22 +280,22 @@ def tab_active(task: Any, n: int) -> bool:
     Returns:
         True when the swatch beside the tab's digit is `TAB_BLUE`.
     """
-    x, y = tab_point(n)
-    return task.colour_share(x - TAB_SWATCH_LEFT, y, int(TAB_HALF * task.frame.shape[1]), TAB_BLUE) >= TAB_SHARE
+    return tab_filled(task, *tab_point(n))
 
 
-def preview(task: Any, now: int | None) -> tuple[int, int] | None:
+def preview(task: Any, now: int | None, box: tuple[float, float, float, float] = PREVIEW_BOX) -> tuple[int, int] | None:
     """Read Multi-Sweep's AP preview, the AP now and after the rounds set.
 
     Args:
         task: The running `BaseBATask`, on Multi-Sweep.
         now: The AP now, read once off the top bar by `set_rounds`. It is cut off the front of the preview, so a preview whose arrow
             dropped out still splits.
+        box: Where the preview reads, `PREVIEW_BOX` or another "now -> after" AP tag such as the Event's.
 
     Returns:
         The two amounts, or None when they did not read.
     """
-    digits = re.sub(r"\D", "", " ".join(task.read_texts(PREVIEW_BOX)))
+    digits = re.sub(r"\D", "", " ".join(task.read_texts(box)))
     if now is None or not digits.startswith(str(now)) or len(digits) == len(str(now)):
         return None
     return now, int(digits[len(str(now)):])

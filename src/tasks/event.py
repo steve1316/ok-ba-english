@@ -9,10 +9,8 @@ import time
 from typing import Any
 
 from src.tasks.battle import fight
-from src.tasks.mission import TAB_BLUE
-from src.tasks.mission import TAB_HALF
-from src.tasks.mission import TAB_SHARE
-from src.tasks.mission import TAB_SWATCH_LEFT
+from src.tasks.mission import preview
+from src.tasks.mission import tab_filled
 from src.tasks.pages import CAMPAIGN
 from src.tasks.pages import EVENT
 from src.tasks.pages import MISSION_INFO
@@ -96,9 +94,21 @@ def quest_tab_open(task: Any) -> bool:
         task: The running `BaseBATask`, on the Event page.
 
     Returns:
-        True when the swatch left of the tab's label is `TAB_BLUE`.
+        True when `tab_filled` says so at `QUEST_TAB`.
     """
-    return task.colour_share(QUEST_TAB[0] - TAB_SWATCH_LEFT, QUEST_TAB[1], int(TAB_HALF * task.frame.shape[1]), TAB_BLUE) >= TAB_SHARE
+    return tab_filled(task, *QUEST_TAB)
+
+
+def banner_patch(task: Any) -> Any:
+    """Take the HSV patch of Campaign's banner, which tells apart the events it cycles through.
+
+    Args:
+        task: The running `BaseBATask`, on Campaign.
+
+    Returns:
+        The patch from `hsv_patch`, as ints so two patches subtract without wrapping.
+    """
+    return task.hsv_patch(*BANNER, int(BANNER_HALF * task.frame.shape[1])).astype(int)
 
 
 def banner_changed(task: Any, before: Any) -> bool:
@@ -106,15 +116,14 @@ def banner_changed(task: Any, before: Any) -> bool:
 
     Args:
         task: The running `BaseBATask`, on Campaign.
-        before: The banner's HSV patch from before that event was opened, from `hsv_patch`.
+        before: The banner's patch from before that event was opened, from `banner_patch`.
 
     Returns:
         True once the banner differs by `BANNER_DIFF`, False when it did not within `BANNER_WAIT`.
     """
-    half = int(BANNER_HALF * task.frame.shape[1])
     start = time.time()
     while time.time() - start < BANNER_WAIT:
-        if abs(task.hsv_patch(*BANNER, half).astype(int) - before.astype(int)).mean() >= BANNER_DIFF:
+        if abs(banner_patch(task) - before).mean() >= BANNER_DIFF:
             return True
         task.next_frame()
     return False
@@ -137,7 +146,7 @@ def open_quest_event(task: Any) -> bool:
         return False
     seen = set()
     for _ in range(MOST_EVENTS):
-        before = task.hsv_patch(*BANNER, int(BANNER_HALF * task.frame.shape[1]))
+        before = banner_patch(task)
         task.click_through(BANNER, CAMPAIGN, {EVENT})
         line = schedule(task)
         # An unread schedule never matches, so a misread costs a try but cannot end the search early.
@@ -201,11 +210,12 @@ def open_toward(task: Any, pick: int) -> int:
     return shown
 
 
-def ap_tag(task: Any) -> tuple[int, int] | None:
+def ap_tag(task: Any, now: int | None) -> tuple[int, int] | None:
     """Read the AP tag above Start Mission.
 
     Args:
         task: The running `BaseBATask`, on Mission Info.
+        now: The AP the top bar shows, from `owned`. It splits a tag whose arrow OCR dropped.
 
     Returns:
         The AP now and after one fight, or None when the tag did not read.
@@ -213,11 +223,8 @@ def ap_tag(task: Any) -> tuple[int, int] | None:
     numbers = re.findall(r"-?\d+", " ".join(task.read_texts(TAG_BOX)))
     if len(numbers) == 2:
         return int(numbers[0]), int(numbers[1])
-    # OCR often drops the arrow, "182167", so the AP the top bar shows says where the first number ends.
-    now = owned(task, AP_BOX)
-    if len(numbers) == 1 and now is not None and numbers[0].startswith(str(now)) and len(numbers[0]) > len(str(now)):
-        return now, int(numbers[0][len(str(now)):])
-    return None
+    # OCR often drops the arrow, "182167", which Multi-Sweep's preview splits the same way.
+    return preview(task, now, TAG_BOX)
 
 
 def affordable(task: Any) -> bool:
@@ -229,9 +236,23 @@ def affordable(task: Any) -> bool:
     Returns:
         True when the tag reads, the AP after is not below 0, and the cost is no more than the AP the top bar shows.
     """
-    tag = ap_tag(task)
     now = owned(task, AP_BOX)
+    tag = ap_tag(task, now)
     return tag is not None and now is not None and tag[1] >= 0 and 0 < tag[0] - tag[1] <= now
+
+
+def give_up(task: Any, message: str):
+    """Close Mission Info back to the Event page, then fail the part.
+
+    Args:
+        task: The running `BaseBATask`, on Mission Info.
+        message: The error to raise, naming the Quest stage.
+
+    Raises:
+        RuntimeError: Always, with `message`.
+    """
+    close_info(task, SHORT, EVENT)
+    raise RuntimeError(message)
 
 
 class EventPart(Part):
@@ -274,11 +295,9 @@ class EventPart(Part):
             stars = stars_earned(task, SHORT)
             # The walk only ends above the pick when an arrow was dropped or misread, and running that stage would spend AP on the wrong one.
             if shown > pick:
-                close_info(task, SHORT, EVENT)
-                raise RuntimeError(f"could not reach Quest {pick}")
+                give_up(task, f"could not reach Quest {pick}")
             if shown < pick and stars:
-                close_info(task, SHORT, EVENT)
-                raise RuntimeError(f"Quest {pick} is locked. Play more of the Event Story.")
+                give_up(task, f"Quest {pick} is locked. Play more of the Event Story.")
             if not stars:
                 if not affordable(task):
                     close_info(task, SHORT, EVENT)
@@ -292,8 +311,7 @@ class EventPart(Part):
                     runs = max(runs - 1, 0)
                 continue
             if stars < 3:
-                close_info(task, SHORT, EVENT)
-                raise RuntimeError(f"Quest {pick} needs 3 stars to sweep")
+                give_up(task, f"Quest {pick} needs 3 stars to sweep")
             swept = sweep(task, "AP", runs, any_amount=True, closes_to=EVENT)
             return Result.DONE if swept or fought else Result.SKIPPED
         raise RuntimeError(f"Quest {pick} was not reached")
