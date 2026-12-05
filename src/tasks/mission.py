@@ -262,17 +262,17 @@ def tab_active(task: Any, n: int) -> bool:
     return task.colour_share(x - TAB_SWATCH_LEFT, y, int(TAB_HALF * task.frame.shape[1]), TAB_BLUE) >= TAB_SHARE
 
 
-def preview(task: Any) -> tuple[int, int] | None:
+def preview(task: Any, now: int | None) -> tuple[int, int] | None:
     """Read Multi-Sweep's AP preview, the AP now and after the rounds set.
 
     Args:
         task: The running `BaseBATask`, on Multi-Sweep.
+        now: The AP now, read once off the top bar by `set_rounds`. It is cut off the front of the preview, so a preview whose arrow
+            dropped out still splits.
 
     Returns:
-        The two amounts, or None when they did not read. The AP now comes from the top bar and is cut off the front of the preview, so a
-        preview whose arrow dropped out still splits.
+        The two amounts, or None when they did not read.
     """
-    now = owned(task, AP_BOX)
     digits = re.sub(r"\D", "", " ".join(task.read_texts(PREVIEW_BOX)))
     if now is None or not digits.startswith(str(now)) or len(digits) == len(str(now)):
         return None
@@ -289,7 +289,8 @@ def set_rounds(task: Any, runs: int) -> tuple[int, int] | None:
     Returns:
         The preview after the presses, or None when it did not read.
     """
-    read = lambda: preview(task)
+    now = owned(task, AP_BOX)
+    read = lambda: preview(task, now)
     if not runs:
         return press_until_changed(task, LIST_MAX, read, MULTI_SWEEP)
     shown = press_until_changed(task, LIST_MIN, read, MULTI_SWEEP)
@@ -343,7 +344,6 @@ def sweep_list(task: Any, n: int, runs: int) -> int:
         # An unchanged preview means no AP for a round, every Hard try spent, or nothing ticked.
         if not shown or shown[0] == shown[1]:
             task.log_info(f"Mission: Multi-Sweep list {n}: nothing to sweep")
-            task.click_through(LIST_CLOSE, MULTI_SWEEP, {MISSION_AREA})
             return 0
         task.click_through(LIST_SWEEP, MULTI_SWEEP, {SWEEP_CONTENT})
         rounds = content_rounds(task, shown[0] - shown[1], runs)
@@ -354,10 +354,8 @@ def sweep_list(task: Any, n: int, runs: int) -> int:
         task.click_through(CONTENT_CONFIRM, SWEEP_CONTENT, {SWEEP_DONE})
         skip_to_summary(task)
         task.click_through(SUMMARY_CONFIRM, SWEEP_DONE, {MULTI_SWEEP})
-    except RuntimeError:
+    finally:
         task.click_through(LIST_CLOSE, MULTI_SWEEP, {MISSION_AREA})
-        raise
-    task.click_through(LIST_CLOSE, MULTI_SWEEP, {MISSION_AREA})
     task.log_info(f"Mission: swept Multi-Sweep list {n} {rounds} time(s)")
     return rounds
 

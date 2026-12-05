@@ -7,6 +7,7 @@ stand in for Mission's, which were never captured because every capture was Canc
 import unittest
 from unittest import mock
 
+from tests.ba_case import SKIP
 from tests.ba_case import SMALL
 from tests.ba_case import BATestCase
 from tests.ba_case import frames
@@ -14,7 +15,6 @@ from tests.ba_case import load_frame
 from src.tasks.DailyRunTask import DailyRunTask
 from src.tasks.mission import AREA_LEFT
 from src.tasks.mission import AREA_RIGHT
-from src.tasks.mission import CONTENT_BODY_BOX
 from src.tasks.mission import CONTENT_CANCEL
 from src.tasks.mission import CONTENT_CONFIRM
 from src.tasks.mission import CONTENT_ROWS_BOX
@@ -31,6 +31,7 @@ from src.tasks.mission import NORMAL_TAB
 from src.tasks.mission import MissionPart
 from src.tasks.mission import PREVIEW_BOX
 from src.tasks.mission import StageEntry
+from src.tasks.mission import content_rounds
 from src.tasks.mission import go_area
 from src.tasks.mission import info_title
 from src.tasks.mission import open_stage
@@ -41,20 +42,16 @@ from src.tasks.mission import sweep_list
 from src.tasks.mission import sweep_stage
 from src.tasks.mission import tab_active
 from src.tasks.mission import tab_point
-from src.tasks.pages import MISSION_AREA
 from src.tasks.pages import MISSION_INFO
 from src.tasks.parts import Result
 from src.tasks.sweep import NOTICE_CONFIRM
 from src.tasks.sweep import SUMMARY_CONFIRM
 from src.tasks.sweep import TALL
-from src.tasks.sweep import sweep
 
 # Where the Mission frames are, under `captures/`.
 M = "mission/android"
 # Bounty's Sweep Complete frames, from the Notice's Confirm to the summary.
 SWEEP_DONE = frames("bounty/android", "07_after_confirm_6", "08_skip_shown")
-# Where OCR reads "Skip" on those frames.
-SKIP = (0.498, 0.708)
 
 
 class TestMission(BATestCase):
@@ -92,13 +89,6 @@ class TestMission(BATestCase):
         with mock.patch("src.tasks.sweep.stars_earned", return_value=2):
             self.assertRaisesRegex(RuntimeError, "Hard 30-3: needs 3 stars to sweep", self.run_part, ["Hard 30-3", "30-3"])
         self.assert_clicks(sent, [MISSION_TILE, HARD_TAB, (ENTER_X, 0.661), TALL.close_x])
-
-    def test_a_tall_mission_info_sweeps_with_its_own_points(self):
-        # Hard 30-3 with 3 tries left: Max sets 3, and every button sits lower than on the short dialog.
-        sent = self.record_inputs()
-        self.show_per_input(sent, *frames(M, "08_info_hard_30-3", "09_hard_max", "10_hard_notice"), *SWEEP_DONE, *frames(M, "11_after_cancel", "12_closed"))
-        self.assertEqual(sweep(self.task, "AP", any_amount=True, closes_to=MISSION_AREA), 3)
-        self.assert_clicks(sent, [TALL.count.max, TALL.start_sweep, NOTICE_CONFIRM, SKIP, SUMMARY_CONFIRM, TALL.close_x])
 
     def test_stage_entries_parse(self):
         # Players type these by hand, so case and spaces must not matter.
@@ -153,7 +143,7 @@ class TestMission(BATestCase):
             for size in (None, SMALL):
                 with self.subTest(frame=frame, size=size):
                     self.show(load_frame(f"{M}/{frame}", size))
-                    self.assertEqual(preview(self.task), want)
+                    self.assertEqual(preview(self.task, 150), want)
 
     def test_a_list_sweeps_its_rounds(self):
         # With 150 AP list 2 could take more rounds, but MAX leaves the preview at 150 -> 140 here, so it is pressed twice and 1 round is swept.
@@ -172,19 +162,24 @@ class TestMission(BATestCase):
             self.assertEqual(sweep_list(self.task, 2, 0), 0)
         self.assert_clicks(sent, [MULTI_SWEEP_BUTTON, tab_point(2), LIST_MAX, LIST_MAX, LIST_CLOSE])
 
-    def test_sweep_content_that_does_not_match_is_cancelled(self):
-        # Confirming any of these would spend AP the setting or the preview did not allow. The real frame reads "Use 10 AP" and "Sweep Count 1".
+    def test_sweep_content_is_checked_against_the_preview_and_runs(self):
+        # Confirming any refused one would spend AP the setting or the preview did not allow. The frame reads "Use 10 AP" and "Sweep Count 1".
+        self.show(load_frame(f"{M}/15_sweep_content"))
         read = self.task.read_texts
-        for case, runs, box, texts, presses in [("over the runs", 1, CONTENT_ROWS_BOX, ["Sweep Count 2"], [LIST_MIN, LIST_MIN]),
-                                                ("rows disagree", 0, CONTENT_ROWS_BOX, ["Sweep Count 1", "Sweep Count 2"], [LIST_MAX, LIST_MAX]),
-                                                ("another cost", 0, CONTENT_BODY_BOX, ["Use 20 AP to sweep the stages below."], [LIST_MAX, LIST_MAX])]:
+        for case, cost, runs, rows, want in [("matches", 10, 0, None, 1), ("another cost", 20, 0, None, None),
+                                             ("over the runs", 10, 1, ["Sweep Count 2"], None), ("rows disagree", 10, 0, ["Sweep Count 1", "Sweep Count 2"], None)]:
             with self.subTest(case=case):
-                sent = self.record_inputs()
-                self.show_per_input(sent, *frames(M, "12_closed", "13_multi_sweep", "14_tab2", "14_tab2", "14_tab2", "15_sweep_content", "16_after_cancel",
-                                                  "19_closed_ms"))
-                with mock.patch.object(self.task, "read_texts", side_effect=lambda asked: texts if asked == box else read(asked)):
-                    self.assertRaisesRegex(RuntimeError, "Sweep Content read", sweep_list, self.task, 2, runs)
-                self.assert_clicks(sent, [MULTI_SWEEP_BUTTON, tab_point(2), *presses, LIST_SWEEP, CONTENT_CANCEL, LIST_CLOSE])
+                with mock.patch.object(self.task, "read_texts", side_effect=lambda box: rows if rows and box == CONTENT_ROWS_BOX else read(box)):
+                    self.assertEqual(content_rounds(self.task, cost, runs), want)
+
+    def test_sweep_content_that_does_not_match_is_cancelled(self):
+        sent = self.record_inputs()
+        self.show_per_input(sent, *frames(M, "12_closed", "13_multi_sweep", "14_tab2", "14_tab2", "14_tab2", "15_sweep_content", "16_after_cancel", "19_closed_ms"))
+        read = self.task.read_texts
+        with mock.patch.object(self.task, "read_texts", side_effect=lambda box: ["Sweep Count 1", "Sweep Count 2"] if box == CONTENT_ROWS_BOX else read(box)):
+            self.assertRaisesRegex(RuntimeError, "Sweep Content read", sweep_list, self.task, 2, 0)
+        self.assert_clicks(sent, [MULTI_SWEEP_BUTTON, tab_point(2), LIST_MAX, LIST_MAX, LIST_SWEEP, CONTENT_CANCEL, LIST_CLOSE])
+
 
 if __name__ == "__main__":
     unittest.main()

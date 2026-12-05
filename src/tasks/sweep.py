@@ -71,7 +71,7 @@ TALL_ABOVE = 0.17
 
 
 class CountButtons(NamedTuple):
-    """A sweep count's buttons, the box it reads in, and the page it shows on."""
+    """A sweep count's buttons and the box it reads in."""
 
     # The Max button, which sets the count to all the tickets or AP allow.
     max: tuple[float, float]
@@ -79,8 +79,6 @@ class CountButtons(NamedTuple):
     minus: tuple[float, float]
     # The count between the minus and plus buttons.
     box: tuple[float, float, float, float]
-    # The page the count shows on, which `press_count` checks between reads.
-    page: str
 
 
 class InfoLayout(NamedTuple):
@@ -97,9 +95,9 @@ class InfoLayout(NamedTuple):
 
 
 # The short Mission Info, which Bounty, Scrimmage, Commissions and a Mission stage without Concentrated Command tabs open.
-SHORT = InfoLayout(STARS, CountButtons(MAX, MINUS, COUNT_BOX, MISSION_INFO), START_SWEEP, CLOSE_X)
+SHORT = InfoLayout(STARS, CountButtons(MAX, MINUS, COUNT_BOX), START_SWEEP, CLOSE_X)
 # The tall Mission Info of a Mission stage with Concentrated Command tabs, measured on Hard 30-3 and Normal 30-5.
-TALL = InfoLayout(((0.128, 0.551), (0.128, 0.598), (0.128, 0.644)), CountButtons((0.846, 0.456), (0.669, 0.456), (0.68, 0.43, 0.78, 0.49), MISSION_INFO),
+TALL = InfoLayout(((0.128, 0.551), (0.128, 0.598), (0.128, 0.644)), CountButtons((0.846, 0.456), (0.669, 0.456), (0.68, 0.43, 0.78, 0.49)),
                   (0.73, 0.603), (0.88, 0.152))
 
 
@@ -253,12 +251,12 @@ def press_count(task: Any, point: tuple[float, float], buttons: CountButtons) ->
     Args:
         task: The running `BaseBATask`, on the count's page.
         point: The button, `buttons.max` or `buttons.minus`.
-        buttons: The count's buttons, box and page.
+        buttons: The count's buttons and box.
 
     Returns:
         The count after the clicks, or the one from before when it did not move.
     """
-    return press_until_changed(task, point, lambda: number(task.read_texts(buttons.box)), buttons.page)
+    return press_until_changed(task, point, lambda: number(task.read_texts(buttons.box)), MISSION_INFO)
 
 
 def set_count(task: Any, buttons: CountButtons, limit: int) -> int | None:
@@ -266,7 +264,7 @@ def set_count(task: Any, buttons: CountButtons, limit: int) -> int | None:
 
     Args:
         task: The running `BaseBATask`, on the count's page.
-        buttons: The count's buttons, box and page.
+        buttons: The count's buttons and box.
         limit: The most to set, from the part's setting. 0 keeps Max.
 
     Returns:

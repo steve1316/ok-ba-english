@@ -33,6 +33,8 @@ SMALL = (1280, 720)
 # Where the Notice's X template matches on each client, in frame fractions. The Android X sits far from the Steam one.
 NOTICE_X = (0.876, 0.158)
 ANDROID_NOTICE_X = (0.966, 0.059)
+# Where OCR reads "Skip" on the captured Sweep Complete frames, which Bounty's and Mission's sweep tests share.
+SKIP = (0.498, 0.708)
 # Seconds to wait for ok-script's background OCR load before the first test reads text.
 OCR_INIT_TIMEOUT = 60
 # Seconds `wait_any` holds a new page in tests. Zero, so a wait costs no time. The settle test puts the real hold back.
