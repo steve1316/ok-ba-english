@@ -194,7 +194,7 @@ def skip_to_summary(task: Any):
         task.next_frame()
 
 
-def press_until(task: Any, point: tuple[float, float], check: Callable[[], bool], page: str) -> bool:
+def press_until(task: Any, point: tuple[float, float], check: Callable[[], bool], page: str, retry_if: Callable[[], bool] | None = None) -> bool:
     """Click a button until `check` passes, clicking once more if it has not passed within `RETRY_AFTER`.
 
     Args:
@@ -202,12 +202,15 @@ def press_until(task: Any, point: tuple[float, float], check: Callable[[], bool]
         point: The button, such as a tab.
         check: Says whether the click landed, from the current frame.
         page: The page the button is on, which a stray popup is cleared back to between checks.
+        retry_if: Says whether the first click was dropped, so the second may be sent. None always sends it. Without it, `check` gets
+            the same time again with no second click.
 
     Returns:
-        True once `check` passed, False when it did not after the second click.
+        True once `check` passed, False when it did not within two rounds of `RETRY_AFTER`.
     """
-    for _ in range(2):
-        task.click_relative(*point)
+    for attempt in range(2):
+        if not attempt or retry_if is None or retry_if():
+            task.click_relative(*point)
         clicked_at = time.time()
         while time.time() - clicked_at < RETRY_AFTER:
             task.next_frame()

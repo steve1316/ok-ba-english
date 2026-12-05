@@ -185,17 +185,23 @@ class TestCrafting(BATestCase):
             self.assertLess(time.time() - started, 0.5 + 1)
 
     def test_a_node_is_bought_with_pieces_only(self):
-        """Turns Auto Fill On, fills Node 1 from the Pieces tile, unlocks it, and clicks a sub-node until the map is up."""
-        sent = self.record_inputs()
-        self.show_per_input(sent, *(f"{PC}/{name}" for name in ("w04", "w05", "w06", "w10", "w13")))
-        buy_node(self.task, 1, keystone=False)
-        self.assert_clicks(sent, [AUTO_FILL, PIECES_TILE_1, ACTION, SUB_NODES[0][0][0]])
+        """Turns Auto Fill On, fills Node 1 from the Pieces tile, clicking it again when nothing went in, then unlocks it and clicks a sub-node."""
+        cases = [
+            (("w04", "w05", "w06", "w10", "w13"), [AUTO_FILL, PIECES_TILE_1, ACTION, SUB_NODES[0][0][0]]),
+            (("w05", "w05", "w06", "w10", "w13"), [PIECES_TILE_1, PIECES_TILE_1, ACTION, SUB_NODES[0][0][0]]),
+        ]
+        for names, clicks in cases:
+            with self.subTest(frames=names), mock.patch("src.tasks.sweep.RETRY_AFTER", 0.1):
+                sent = self.record_inputs()
+                self.show_per_input(sent, *(f"{PC}/{name}" for name in names))
+                buy_node(self.task, 1, keystone=False)
+                self.assert_clicks(sent, clicks)
 
     def test_a_gift_in_the_ring_stops_before_unlock(self):
         """Raises before Unlock when a second tile went into the ring."""
         sent = self.record_inputs()
         self.show(gift_frame())
-        with self.assertRaisesRegex(RuntimeError, "ring not filled"):
+        with mock.patch("src.tasks.sweep.RETRY_AFTER", 0.1), self.assertRaisesRegex(RuntimeError, "ring not filled"):
             buy_node(self.task, 2, keystone=False)
         self.assertNotIn(ACTION, sent)
 
@@ -248,10 +254,3 @@ class TestCrafting(BATestCase):
         with self.assertRaisesRegex(RuntimeError, "Keystone Pieces not found"):
             buy_node(self.task, 1, keystone=True)
         self.assertNotIn(KEYSTONE_TILE, sent)
-
-    def test_a_dropped_tile_click_is_clicked_again(self):
-        """Clicks the Pieces tile once more when the ring shows nothing filled after the first click."""
-        sent = self.record_inputs()
-        self.show_per_input(sent, *(f"{PC}/{name}" for name in ("w05", "w05", "w06", "w10", "w13")))
-        buy_node(self.task, 1, keystone=False)
-        self.assert_clicks(sent, [PIECES_TILE_1, PIECES_TILE_1, ACTION, SUB_NODES[0][0][0]])

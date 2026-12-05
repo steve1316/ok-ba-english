@@ -1,7 +1,8 @@
 """Cut the icon templates out of saved game frames.
 
 Copies each source frame from git-ignored `captures/` into `ok_templates/` as PNG and writes its boxes into the COCO file there,
-dropping any source frame no longer listed. Then it exports the crops to `assets/templates/`, where ok-script's matcher reads them. Re-running rebuilds the same files.
+dropping any source frame no longer listed. Then it exports the crops to `assets/templates/`, where ok-script's matcher reads them.
+Re-running rebuilds the same files.
 Run it from the repo root as `python scripts/make_templates.py` after adding or moving a box in `FEATURES`.
 """
 

@@ -11,6 +11,7 @@ from typing import Any
 
 from src.tasks.BaseBATask import RETRY_AFTER
 from src.tasks.claims import press_lit
+from src.tasks.event import BACK
 from src.tasks.pages import CRAFT_LIST
 from src.tasks.pages import CRAFT_MAP
 from src.tasks.pages import CRAFT_MATERIALS
@@ -33,9 +34,7 @@ CLAIM_ALL = (0.88, 0.86)
 # The materials screen's "Auto Fill On/Off" toggle, and the box it reads in, "Auto Fill" then "on" or "off".
 AUTO_FILL = (0.70, 0.14)
 AUTO_FILL_BOX = (0.62, 0.11, 0.78, 0.17)
-# The header's back arrow.
-BACK = (0.043, 0.05)
-# Node 1's two tiles. Pieces is always clicked where `find_pieces` finds it, and the Keystone is only taken with Pieces right of it.
+# Node 1's two tiles. The Keystone is only taken while Pieces is found at `PIECES_TILE_1`, and Pieces is clicked wherever it is found.
 KEYSTONE_TILE = (0.60, 0.27)
 PIECES_TILE_1 = (0.705, 0.27)
 # The "xN" owned counts on Node 1's tiles.
@@ -52,8 +51,6 @@ ADD_ADDITIONAL = (0.64, 0.918)
 NOTICE_CONFIRM = (0.599, 0.696)
 # Seconds for the synthesis animation after Confirm, until the Crafting List is back.
 CRAFT_TIMEOUT = 30
-# Seconds a filled ring gets to light Unlock and show its badges. A tile click with no badge after `RETRY_AFTER` is clicked once more.
-RING_TIMEOUT = 4
 # Each node's five sub-nodes, as (before the first click, after the view slides left), in click order.
 SUB_NODES = (
     (((0.347, 0.77), (0.447, 0.735), (0.533, 0.657), (0.605, 0.54), (0.655, 0.385)),
@@ -313,19 +310,9 @@ def buy_node(task: Any, node: int, keystone: bool):
     if keystone and not near(pieces, PIECES_TILE_1):
         raise RuntimeError("Crafting: Node 1 does not list the Keystone before Pieces")
     tile = KEYSTONE_TILE if keystone else pieces
-    task.click_relative(*tile)
-    started = clicked_at = time.time()
-    while True:
-        task.next_frame()
-        # Pieces still where it was means the grid did not move under the click.
-        if ring_ok(task, tile) and near(find_pieces(task), pieces):
-            break
-        now = time.time()
-        if now - started >= RING_TIMEOUT:
-            raise RuntimeError("Crafting: ring not filled with Keystones or Pieces only")
-        if clicked_at and now - clicked_at > RETRY_AFTER and not filled_badges(task):
-            task.click_relative(*tile)
-            clicked_at = None
+    # Pieces still where it was means the grid did not move under the click. The tile is clicked again only when nothing went in.
+    if not press_until(task, tile, lambda: ring_ok(task, tile) and near(find_pieces(task), pieces), CRAFT_MATERIALS, lambda: not filled_badges(task)):
+        raise RuntimeError("Crafting: ring not filled with Keystones or Pieces only")
     task.click_relative(*ACTION)
     clicked_at = time.time()
 
@@ -409,7 +396,8 @@ class CraftingPart(Part):
     description = "Claims finished crafts, then starts a craft in each empty slot with Keystones or Keystone Pieces."
     info = "Never uses any other material, Quick Craft or Acceleration Tickets. Sub-nodes are picked by a fixed priority list."
     settings = (
-        Setting("Crafting nodes", 1, "How many nodes each craft goes to. Node 1 costs a Keystone or 10 Pieces, Node 2 20 Pieces, Node 3 50 Pieces.",
+        Setting("Crafting nodes", 1,
+                "How many nodes each craft goes to. Node 1 costs a Keystone or 10 Pieces, Node 2 20 Pieces, Node 3 50 Pieces.",
                 "A craft short of Pieces stops at the deepest node it can pay for.", {"min": 1, "max": 3}),
     )
 
