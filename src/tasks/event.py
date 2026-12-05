@@ -7,6 +7,7 @@ them apart by their schedule line. A stage not yet cleared is fought once with `
 import re
 import time
 from typing import Any
+from typing import Callable
 from typing import NamedTuple
 
 from src.tasks.battle import fight
@@ -153,6 +154,54 @@ def banner_changed(task: Any, before: Any) -> bool:
     return False
 
 
+def visit_events(task: Any, visit: Callable[[Any], bool]) -> bool | None:
+    """Open each running event the banner cycles through and hand its page to `visit`, until one is kept or the events run out.
+
+    Args:
+        task: The running `BaseBATask`, on Campaign.
+        visit: Called on each event's page. True keeps the bot there, False goes back to Campaign for the next event.
+
+    Returns:
+        True on the page `visit` kept. False on Campaign when every event was passed back, None there when no event runs.
+    """
+    if not any("remaining" in text for text in task.read_texts(REMAINING_BOX)):
+        task.log_info("Event: no event")
+        return None
+    seen = set()
+    for _ in range(MOST_EVENTS):
+        before = banner_patch(task)
+        task.click_through(BANNER, CAMPAIGN, {EVENT})
+        line = schedule(task)
+        # An unread schedule never matches, so a misread costs a try but cannot end the search early.
+        repeat = line is not None and line in seen
+        if not repeat and visit(task):
+            return True
+        seen.add(line)
+        task.click_through(BACK, EVENT, {CAMPAIGN})
+        if repeat or not banner_changed(task, before):
+            break
+    return False
+
+
+def open_quest_tab(task: Any) -> bool:
+    """Open the Quest tab on the event shown, when it has one.
+
+    Args:
+        task: The running `BaseBATask`, on the Event page.
+
+    Returns:
+        True with the Quest tab open. False when the event has no Quest tab.
+
+    Raises:
+        RuntimeError: The Quest tab did not open.
+    """
+    if not has_quest(task):
+        return False
+    if not quest_tab_open(task) and not press_until(task, QUEST_TAB, lambda: quest_tab_open(task), EVENT):
+        raise RuntimeError("the Quest tab did not open")
+    return True
+
+
 def open_quest_event(task: Any) -> bool:
     """Open the running event that has a Quest tab, on that tab, trying each event the banner cycles through.
 
@@ -165,26 +214,10 @@ def open_quest_event(task: Any) -> bool:
     Raises:
         RuntimeError: The Quest tab did not open.
     """
-    if not any("remaining" in text for text in task.read_texts(REMAINING_BOX)):
-        task.log_info("Event: no event")
-        return False
-    seen = set()
-    for _ in range(MOST_EVENTS):
-        before = banner_patch(task)
-        task.click_through(BANNER, CAMPAIGN, {EVENT})
-        line = schedule(task)
-        # An unread schedule never matches, so a misread costs a try but cannot end the search early.
-        repeat = line is not None and line in seen
-        if not repeat and has_quest(task):
-            if not quest_tab_open(task) and not press_until(task, QUEST_TAB, lambda: quest_tab_open(task), EVENT):
-                raise RuntimeError("the Quest tab did not open")
-            return True
-        seen.add(line)
-        task.click_through(BACK, EVENT, {CAMPAIGN})
-        if repeat or not banner_changed(task, before):
-            break
-    task.log_info("Event: no event with a Quest tab")
-    return False
+    kept = visit_events(task, open_quest_tab)
+    if kept is False:
+        task.log_info("Event: no event with a Quest tab")
+    return bool(kept)
 
 
 def quest_shown(task: Any) -> int | None:
