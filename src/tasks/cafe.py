@@ -38,8 +38,11 @@ SORT_FIELD = (0.568, 0.211)
 SORT_FIELD_BOX = (0.52, 0.19, 0.62, 0.235)
 ARROW = (0.648, 0.211)
 ARROW_BOX = (0.63, 0.18, 0.68, 0.24)
-# What OCR reads off the arrow while the list runs lowest first: an up arrow.
+# What OCR reads off the arrow: an up arrow while the list runs lowest first, a down arrow while it runs highest first.
 UP = "\u2191"
+DOWN = "\u2193"
+# Seconds to keep reading the arrow while OCR finds neither. One live read came back empty on a list already lowest first.
+ARROW_WAIT = 2.0
 # The Sort panel's Relationship Rank choice and its Confirm.
 RELATIONSHIP = (0.414, 0.443)
 SORT_CONFIRM = (0.498, 0.547)
@@ -238,16 +241,21 @@ def sorted_by_rank(task) -> bool:
     return "Relationship Rank" in " ".join(task.read_texts(SORT_FIELD_BOX))
 
 
-def arrow_up(task) -> bool:
-    """Say whether the open MomoTalk list runs lowest first.
+def arrow(task) -> str:
+    """Read the open MomoTalk list's sort arrow, on each new frame until OCR finds one.
 
     Args:
         task: The running task, showing the MomoTalk list.
 
     Returns:
-        True when the sort arrow points up.
+        `UP` while the list runs lowest first, `DOWN` while it runs highest first, or "" when neither read within `ARROW_WAIT`.
     """
-    return UP in "".join(task.read_texts(ARROW_BOX))
+    def read() -> str:
+        """Return the arrow on the current frame, or "" when OCR finds neither."""
+        text = "".join(task.read_texts(ARROW_BOX))
+        return next((sign for sign in (UP, DOWN) if sign in text), "")
+
+    return task.wait_until(read, time_out=ARROW_WAIT) or ""
 
 
 def free_rows(task) -> list[tuple[int, str]]:
@@ -421,11 +429,14 @@ class CafeInvitePart(CafePart):
             task.click_through(SORT_CONFIRM, SORT, {MOMOTALK})
             if not sorted_by_rank(task):
                 raise RuntimeError(f"{self.name}: the list would not sort by Relationship Rank")
-        if not arrow_up(task):
+        # Only a down arrow is tapped, since a tap on an unread arrow could flip a list that was right.
+        sign = arrow(task)
+        if sign == DOWN:
             task.click_relative(*ARROW)
             task.wait_any({MOMOTALK}, hold=RETRY_AFTER)
-            if not arrow_up(task):
-                raise RuntimeError(f"{self.name}: the list would not sort lowest first")
+            sign = arrow(task)
+        if sign != UP:
+            raise RuntimeError(f"{self.name}: the list would not sort lowest first")
 
 
 class CafeHeadpatPart(CafePart):

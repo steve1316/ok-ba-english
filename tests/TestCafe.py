@@ -13,6 +13,7 @@ from tests.ba_case import load_frame
 from src.tasks.BaseBATask import POPUP_ACTIONS
 from src.tasks.BaseBATask import BaseBATask
 from src.tasks.cafe import ARROW_BOX
+from src.tasks.cafe import UP
 from src.tasks.cafe import CAFE_ENTRY
 from src.tasks.cafe import CLAIM
 from src.tasks.cafe import EARNINGS
@@ -23,7 +24,7 @@ from src.tasks.cafe import PANS
 from src.tasks.cafe import CafeEarningsPart
 from src.tasks.cafe import CafeHeadpatPart
 from src.tasks.cafe import CafeInvitePart
-from src.tasks.cafe import arrow_up
+from src.tasks.cafe import arrow
 from src.tasks.cafe import find_marks
 from src.tasks.cafe import free_rows
 from src.tasks.cafe import invite_allowed
@@ -134,9 +135,16 @@ class TestCafe(BATestCase):
             (INVITE + "01_list_pinned", False),
             (blank(INVITE + "03_list_rank_lowest_first", ARROW_BOX), False),
         ]:
-            with self.subTest(frame=frame if isinstance(frame, str) else "arrow blanked"):
+            with self.subTest(frame=frame if isinstance(frame, str) else "arrow blanked"), mock.patch("src.tasks.cafe.ARROW_WAIT", 0.3):
                 self.show(frame)
-                self.assertEqual(sorted_by_rank(self.task) and arrow_up(self.task), expected)
+                self.assertEqual(sorted_by_rank(self.task) and arrow(self.task) == UP, expected)
+
+    def test_a_blank_arrow_read_does_not_flip_a_sorted_list(self):
+        # Live on MuMu, one read of the arrow came back empty on a list already lowest first, and a tap then flipped it.
+        sent = self.record_inputs()
+        self.show(blank(INVITE + "03_list_rank_lowest_first", ARROW_BOX), INVITE + "03_list_rank_lowest_first")
+        CafeInvitePart().sort_list(self.task)
+        self.assertEqual(sent, [])
 
     def test_list_under_the_sort_panel_is_not_reached_until_the_panel_closes(self):
         # MomoTalk's title reads through the panel's dim overlay, so a wait for the list must look past it.
