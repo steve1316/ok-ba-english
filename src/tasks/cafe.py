@@ -247,8 +247,6 @@ def sorted_by_rank(task) -> bool:
 def arrow_on(frame: np.ndarray) -> str:
     """Read which way the MomoTalk list's sort arrow points, from which half of its blue holds the wide head.
 
-    The arrow is read by colour, since live OCR read nothing off an up arrow for seconds at a time.
-
     Args:
         frame: The BGR frame, from `task.frame`.
 

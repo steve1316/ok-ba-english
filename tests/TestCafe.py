@@ -143,7 +143,8 @@ class TestCafe(BATestCase):
                 (INVITE + "android/05_rank_lowest_first", UP),
                 (INVITE + "android/06_lowest_first_after_tap", UP),
             ]:
-                with self.subTest(frame=frame, size=size), mock.patch.object(self.task, "read_texts", return_value=[]),                         mock.patch("src.tasks.cafe.ARROW_WAIT", 0.3):
+                with self.subTest(frame=frame, size=size), mock.patch.object(self.task, "read_texts", return_value=[]), \
+                        mock.patch("src.tasks.cafe.ARROW_WAIT", 0.3):
                     self.show(load_frame(frame, size))
                     self.assertEqual(arrow(self.task), expected)
 
