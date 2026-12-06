@@ -28,6 +28,7 @@ from src.tasks.pages import HOME
 from src.tasks.pages import LOADING
 from src.tasks.pages import LOBBY
 from src.tasks.pages import LOGIN
+from src.tasks.pages import OVERFLOW
 from src.tasks.pages import PAGES
 from src.tasks.pages import POPUPS
 from src.tasks.pages import Probe
@@ -68,6 +69,8 @@ POPUP_ACTIONS = {
     REWARD: (0.5, 0.878),
     # Confirm. The notice closes and leaves the claim unclaimed.
     FULL: (0.5, 0.732),
+    # Confirm. The AP is in the mailbox already.
+    OVERFLOW: (0.5, 0.70),
     # The Cafe visitor Guide's Confirm.
     GUIDE: (0.5, 0.638),
     # Tap anywhere. Shown only when a student ranked up, after a lesson or a headpat.
@@ -304,8 +307,9 @@ class BaseBATask(BaseTask):
     def current_page(self, names: Iterable[str] | None = None) -> str | None:
         """Name the page or popup on the current frame.
 
-        Popups are checked first, since one leaves the page under it visible. A title matches a single OCR piece or all of a box's pieces
-        joined, since OCR splits some titles into words.
+        Popups are checked first, since one leaves the page under it visible. A title matches any run of a box's OCR pieces joined, since OCR
+        splits some titles into words and a box can catch a stray word beside one. So a title read from the same box earlier hides a later
+        one even when only the later one is asked for, as "Cash Shop" split in two would otherwise pass for "Shop".
 
         Args:
             names: Page and popup names to check, from `PAGES` and `POPUPS`. None checks every one.
@@ -313,17 +317,25 @@ class BaseBATask(BaseTask):
         Returns:
             The first name whose probe matches, or None when no probe does.
         """
-        wanted = None if names is None else set(names)
-        for probe in [*DANGEROUS.values(), *LOGIN.values(), *POPUPS.values(), *DIALOGS.values(), *LOADING.values(), *PAGES.values()]:
-            if wanted is not None and probe.name not in wanted:
-                continue
+        probes = [*DANGEROUS.values(), *LOGIN.values(), *POPUPS.values(), *DIALOGS.values(), *LOADING.values(), *PAGES.values()]
+        wanted = {probe.name for probe in probes} if names is None else set(names)
+        # The boxes a wanted title is read from. Each is read once a frame, so checking the other titles in them costs no OCR.
+        shared = {probe.box for probe in probes if probe.title and probe.name in wanted}
+        # The boxes where a title not asked for already matched, which hides every later title read from them.
+        hidden = set()
+        for probe in probes:
             if probe.feature:
-                if self.find_probe(probe):
+                if probe.name in wanted and self.find_probe(probe):
                     return probe.name
                 continue
+            if probe.box not in shared or probe.box in hidden:
+                continue
             pieces = self.read_texts(probe.box)
-            if any(probe.title.search(text) for text in [*pieces, " ".join(pieces)]):
-                return probe.name
+            runs = (" ".join(pieces[start:end]) for start in range(len(pieces)) for end in range(start + 1, len(pieces) + 1))
+            if any(probe.title.search(run) for run in runs):
+                if probe.name in wanted:
+                    return probe.name
+                hidden.add(probe.box)
         return None
 
     def dialog_over(self, name: str, wanted: set[str]) -> str | None:

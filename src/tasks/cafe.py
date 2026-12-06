@@ -18,7 +18,6 @@ from src.tasks.pages import FULL
 from src.tasks.pages import INVITE
 from src.tasks.pages import LOBBY
 from src.tasks.pages import MOMOTALK
-from src.tasks.pages import OVERFLOW
 from src.tasks.pages import REWARD
 from src.tasks.pages import SORT
 from src.tasks.parts import Part
@@ -38,8 +37,17 @@ SORT_FIELD = (0.568, 0.211)
 SORT_FIELD_BOX = (0.52, 0.19, 0.62, 0.235)
 ARROW = (0.648, 0.211)
 ARROW_BOX = (0.63, 0.18, 0.68, 0.24)
-# What OCR reads off the arrow while the list runs lowest first: an up arrow.
+# Which way `arrow` reads the arrow: up while the list runs lowest first, down while it runs highest first.
 UP = "\u2191"
+DOWN = "\u2193"
+# The arrow's blue as HSV bounds for `cv2.inRange`, read at hue 103. The menu icon beside it is grey, so only the arrow falls inside.
+ARROW_BLUE = ((95, 70, 60), (115, 255, 230))
+# Least share of `ARROW_BOX` the blue must fill to count as a drawn arrow. One fills 1.6-1.9% on either client and at 1280x720.
+ARROW_SHARE = 0.008
+# How many times one half of the arrow's blue must outweigh the other to hold its wide head. Measured at 1.8-2.3x.
+HEAD_RATIO = 1.4
+# Seconds to keep reading the arrow while it reads neither way, such as on a frame still redrawing.
+ARROW_WAIT = 2.0
 # The Sort panel's Relationship Rank choice and its Confirm.
 RELATIONSHIP = (0.414, 0.443)
 SORT_CONFIRM = (0.498, 0.547)
@@ -67,8 +75,6 @@ PERCENT = re.compile(r"(\d+(?:\.\d+)?) ?%")
 # The panel's Claim, yellow while there is something to claim and grey after, and its X.
 CLAIM = (0.5, 0.73)
 PANEL_X = (0.767, 0.205)
-# The mailbox notice's Confirm. The AP is in the mailbox already.
-OVERFLOW_CONFIRM = (0.5, 0.70)
 # Frame width the headpat mark sizes below were measured at.
 MARK_WIDTH = 2137
 # HSV range of the mark's yellow strokes.
@@ -238,16 +244,39 @@ def sorted_by_rank(task) -> bool:
     return "Relationship Rank" in " ".join(task.read_texts(SORT_FIELD_BOX))
 
 
-def arrow_up(task) -> bool:
-    """Say whether the open MomoTalk list runs lowest first.
+def arrow_on(frame: np.ndarray) -> str:
+    """Read which way the MomoTalk list's sort arrow points, from which half of its blue holds the wide head.
+
+    Args:
+        frame: The BGR frame, from `task.frame`.
+
+    Returns:
+        `UP` while the list runs lowest first, `DOWN` while it runs highest first, or "" when `ARROW_BOX` holds no clear arrow.
+    """
+    height, width = frame.shape[:2]
+    x, y, to_x, to_y = ARROW_BOX
+    crop = frame[int(y * height):int(to_y * height), int(x * width):int(to_x * width)]
+    blue = cv2.inRange(cv2.cvtColor(crop, cv2.COLOR_BGR2HSV), *ARROW_BLUE) > 0
+    if blue.mean() < ARROW_SHARE:
+        return ""
+    rows = np.flatnonzero(blue.any(axis=1))
+    middle = (rows[0] + rows[-1] + 1) // 2
+    upper, lower = int(blue[:middle].sum()), int(blue[middle:].sum())
+    if upper > HEAD_RATIO * lower:
+        return UP
+    return DOWN if lower > HEAD_RATIO * upper else ""
+
+
+def arrow(task) -> str:
+    """Read the open MomoTalk list's sort arrow, on each new frame until it reads one way.
 
     Args:
         task: The running task, showing the MomoTalk list.
 
     Returns:
-        True when the sort arrow points up.
+        What `arrow_on` reads, or "" when it read neither way within `ARROW_WAIT`.
     """
-    return UP in "".join(task.read_texts(ARROW_BOX))
+    return task.wait_until(lambda: arrow_on(task.frame), time_out=ARROW_WAIT) or ""
 
 
 def free_rows(task) -> list[tuple[int, str]]:
@@ -326,11 +355,9 @@ class CafeEarningsPart(CafePart):
         try:
             if task.button_lit(*CLAIM):
                 # AP already at its limit refuses the claim, and confirming that closes the panel. AP that would pass the limit is
-                # claimed, and a notice after the reward says it went to the mailbox.
+                # claimed, and a notice after the reward says it went to the mailbox, which the wait's hold sees and clears.
                 claimed = task.click_through(CLAIM, EARNINGS_PANEL, {REWARD, FULL}) == REWARD
-                page = task.wait_any({EARNINGS_PANEL, cafe, OVERFLOW}, hold=RETRY_AFTER)
-                if page == OVERFLOW:
-                    page = task.click_through(OVERFLOW_CONFIRM, OVERFLOW, {EARNINGS_PANEL, cafe})
+                page = task.wait_any({EARNINGS_PANEL, cafe}, hold=RETRY_AFTER)
                 if page == EARNINGS_PANEL and task.button_lit(*CLAIM):
                     raise RuntimeError(f"{self.name}: Claim is still lit after the claim")
                 if not claimed:
@@ -421,11 +448,14 @@ class CafeInvitePart(CafePart):
             task.click_through(SORT_CONFIRM, SORT, {MOMOTALK})
             if not sorted_by_rank(task):
                 raise RuntimeError(f"{self.name}: the list would not sort by Relationship Rank")
-        if not arrow_up(task):
+        # Only a down arrow is tapped, since a tap on an unread arrow could flip a list that was right.
+        sign = arrow(task)
+        if sign == DOWN:
             task.click_relative(*ARROW)
             task.wait_any({MOMOTALK}, hold=RETRY_AFTER)
-            if not arrow_up(task):
-                raise RuntimeError(f"{self.name}: the list would not sort lowest first")
+            sign = arrow(task)
+        if sign != UP:
+            raise RuntimeError(f"{self.name}: the list would not sort lowest first")
 
 
 class CafeHeadpatPart(CafePart):

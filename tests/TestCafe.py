@@ -7,6 +7,7 @@ The Cafe frames were captured live and live in git-ignored `captures/`, so those
 import unittest
 from unittest import mock
 
+from tests.ba_case import SMALL
 from tests.ba_case import BATestCase
 from tests.ba_case import blank
 from tests.ba_case import load_frame
@@ -15,15 +16,16 @@ from src.tasks.BaseBATask import BaseBATask
 from src.tasks.cafe import ARROW_BOX
 from src.tasks.cafe import CAFE_ENTRY
 from src.tasks.cafe import CLAIM
+from src.tasks.cafe import DOWN
 from src.tasks.cafe import EARNINGS
 from src.tasks.cafe import MOVE
-from src.tasks.cafe import OVERFLOW_CONFIRM
 from src.tasks.cafe import PANEL_X
 from src.tasks.cafe import PANS
+from src.tasks.cafe import UP
 from src.tasks.cafe import CafeEarningsPart
 from src.tasks.cafe import CafeHeadpatPart
 from src.tasks.cafe import CafeInvitePart
-from src.tasks.cafe import arrow_up
+from src.tasks.cafe import arrow
 from src.tasks.cafe import find_marks
 from src.tasks.cafe import free_rows
 from src.tasks.cafe import invite_allowed
@@ -31,8 +33,8 @@ from src.tasks.cafe import sorted_by_rank
 from src.tasks.pages import CAFE_2
 from src.tasks.pages import FULL
 from src.tasks.pages import GUIDE
-from src.tasks.pages import LOBBY
 from src.tasks.pages import MOMOTALK
+from src.tasks.pages import OVERFLOW
 from src.tasks.pages import REWARD
 from src.tasks.parts import Result
 
@@ -57,7 +59,7 @@ class TestCafe(BATestCase):
         self.show_per_input(sent, CAFE + "02_cafe1_main", CAFE + "03_earnings_panel", CAFE + "04_reward_earnings",
                             CAFE + "05_notice_overflow_to_mailbox", CAFE + "06_earnings_claimed", CAFE + "02_cafe1_main")
         self.assertEqual(CafeEarningsPart().run(self.task), Result.DONE)
-        self.assertEqual(sent, [EARNINGS, CLAIM, POPUP_ACTIONS[REWARD], OVERFLOW_CONFIRM, PANEL_X])
+        self.assertEqual(sent, [EARNINGS, CLAIM, POPUP_ACTIONS[REWARD], POPUP_ACTIONS[OVERFLOW], PANEL_X])
 
     def test_a_claim_that_did_not_take_still_closes_the_panel(self):
         # The Cafe title reads through the panel, so a panel left open would put the next Cafe part to work under it.
@@ -75,13 +77,6 @@ class TestCafe(BATestCase):
                         (CAFE + "02_cafe1_main", 1))
         self.assertEqual(CafeEarningsPart().run(self.task), Result.SKIPPED)
         self.assertEqual(sent, [EARNINGS, CLAIM, POPUP_ACTIONS[FULL]])
-
-    def test_the_mailbox_notice_is_left_alone_outside_earnings(self):
-        # It is known by its body, so only the Earnings part, which expects it, may confirm it.
-        sent = self.record_inputs()
-        self.show(CAFE + "05_notice_overflow_to_mailbox", "lobby")
-        self.task.wait_any({LOBBY})
-        self.assertEqual(sent, [])
 
     def test_empty_earnings_are_left_without_opening_the_panel(self):
         sent = self.record_inputs()
@@ -134,9 +129,31 @@ class TestCafe(BATestCase):
             (INVITE + "01_list_pinned", False),
             (blank(INVITE + "03_list_rank_lowest_first", ARROW_BOX), False),
         ]:
-            with self.subTest(frame=frame if isinstance(frame, str) else "arrow blanked"):
+            with self.subTest(frame=frame if isinstance(frame, str) else "arrow blanked"), mock.patch("src.tasks.cafe.ARROW_WAIT", 0.3):
                 self.show(frame)
-                self.assertEqual(sorted_by_rank(self.task) and arrow_up(self.task), expected)
+                self.assertEqual(sorted_by_rank(self.task) and arrow(self.task) == UP, expected)
+
+    def test_the_sort_arrow_reads_either_way_where_ocr_reads_nothing(self):
+        # Live on MuMu, OCR read nothing off an up arrow for seven frames running, so a list sorted the right way failed.
+        for size in (None, SMALL):
+            for frame, expected in [
+                (INVITE + "03_list_rank_lowest_first", UP),
+                (INVITE + "01_list_pinned", DOWN),
+                (INVITE + "android/04_rank_highest_first", DOWN),
+                (INVITE + "android/05_rank_lowest_first", UP),
+                (INVITE + "android/06_lowest_first_after_tap", UP),
+            ]:
+                with self.subTest(frame=frame, size=size), mock.patch.object(self.task, "read_texts", return_value=[]), \
+                        mock.patch("src.tasks.cafe.ARROW_WAIT", 0.3):
+                    self.show(load_frame(frame, size))
+                    self.assertEqual(arrow(self.task), expected)
+
+    def test_a_blank_arrow_read_does_not_flip_a_sorted_list(self):
+        # Live on MuMu, one read of the arrow came back empty on a list already lowest first, and a tap then flipped it.
+        sent = self.record_inputs()
+        self.show(blank(INVITE + "03_list_rank_lowest_first", ARROW_BOX), INVITE + "03_list_rank_lowest_first")
+        CafeInvitePart().sort_list(self.task)
+        self.assertEqual(sent, [])
 
     def test_list_under_the_sort_panel_is_not_reached_until_the_panel_closes(self):
         # MomoTalk's title reads through the panel's dim overlay, so a wait for the list must look past it.

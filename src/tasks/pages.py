@@ -200,10 +200,6 @@ DIALOGS = {probe.name: probe for probe in [
     Probe(LESSON_REPORT, title=re.compile(r"^Lesson Report$"), box=(0.4, 0.16, 0.6, 0.22)),
     Probe(LOCATION_INFO, title=re.compile(r"^Location Info$"), box=(0.4, 0.13, 0.6, 0.19)),
     Probe(ALL_LOCATIONS, title=re.compile(r"^All Locations$"), box=(0.4, 0.11, 0.6, 0.17)),
-    # An Earnings claim past AP's limit, sent to the mailbox instead. Titled "Notice" like the login web view, so it is known by its body
-    # in the quit popup's box, where OCR reads "as you have" and "ownershin". Above the invite dialogs, whose Confirm probe its button
-    # matches. Only Earnings waits for it.
-    Probe(OVERFLOW, title=re.compile(r"as you have|ownersh"), box=(0.4, 0.43, 0.6, 0.5)),
     # Crafting's start Notice, above the invite dialogs, whose Confirm probe its own Confirm button matches.
     Probe(CRAFT_NOTICE, title=re.compile(r"Proceed with Material"), box=(0.30, 0.40, 0.70, 0.50)),
     # The Club Attendance Reward, over the Club page. Above the invite dialogs, whose Confirm probe its button matches.
@@ -225,6 +221,9 @@ POPUPS = {probe.name: probe for probe in [
     Probe(REWARD, title=re.compile(r"REWARD|ACQUIRED"), box=(0.25, 0.15, 0.75, 0.30)),
     # A claim that would push a capped item, such as AP, past its limit. The claim stays where it is.
     Probe(FULL, title=re.compile(r"Insufficient inventory"), box=(0.3, 0.53, 0.7, 0.63)),
+    # AP taken past its limit, by Cafe Earnings or the Free Daily Pack, and sent to the mailbox instead. Titled "Notice" like the login web
+    # view, so it is known by its body in the quit popup's box, where OCR reads "as you have" and "ownershin".
+    Probe(OVERFLOW, title=re.compile(r"as you have|ownersh"), box=(0.4, 0.43, 0.6, 0.5)),
     # The visitor list each Cafe shows on the way in when its visitors changed.
     Probe(GUIDE, title=re.compile(r"^Visiting Student List$"), box=(0.35, 0.32, 0.65, 0.39)),
     # The full-screen card after a lesson or a headpat, shown only when a student ranked up. Its banner sits near the bottom.

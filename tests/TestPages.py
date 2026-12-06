@@ -5,12 +5,15 @@ and a probe that only holds at 2137x1202 breaks on a 1280x720 window or the emul
 """
 
 import unittest
+from unittest import mock
 
 from tests.ba_case import ANDROID_FRAMES
 from tests.ba_case import SMALL
 from tests.ba_case import BATestCase
 from tests.ba_case import load_frame
 from src.tasks.BaseBATask import BaseBATask
+from src.tasks.pages import SHOP
+from src.tasks.pages import TC_RESULT
 
 # Saved frame and the page or popup it shows. Bare stems are Steam frames. The Android client draws some icons differently, so it is checked too.
 SCREENS = {
@@ -159,6 +162,16 @@ class TestPages(BATestCase):
                 with self.subTest(frame=frame, size=size):
                     self.show(load_frame(frame, size))
                     self.assertEqual(self.task.current_page(), expected)
+
+    def test_a_word_of_a_longer_title_does_not_name_its_page(self):
+        # A dim overlay splits "Cash Shop" into "Cash" and "Shop", and a live run took the Cash Shop for the Shop.
+        self.show("core_loop/shop/android/06_reward")
+        self.assertIsNone(self.task.current_page({SHOP}))
+
+    def test_a_split_title_beside_a_stray_piece_still_names_its_page(self):
+        # What the Battle Result box read live on MuMu, the end of "Season" beside the dialog included. A run timed out on it.
+        with mock.patch.object(self.task, "read_texts", return_value=["on", "Battle", "Result"]):
+            self.assertEqual(self.task.current_page({TC_RESULT}), TC_RESULT)
 
 
 if __name__ == "__main__":

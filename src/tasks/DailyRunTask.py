@@ -127,17 +127,21 @@ class DailyRunTask(BaseBATask):
         self.config[RUN_ORDER] = run_order(self.config.get(RUN_ORDER), self.parts)
 
     def run(self):
-        """Check the emulator display, run the first part and then each listed entry's switched-on parts, then log one summary line."""
+        """Check the emulator display, run the first part and then each listed entry's switched-on parts, then log one summary line.
+
+        A part after a failed one starts from the lobby, since a failure can leave anything up, such as a Notice over the page it was on.
+        """
         self.check_display()
         self.results = []
         self.info_clear()
         self.lobby_seen = False
         queue = [part for name in run_order(self.config.get(RUN_ORDER), self.parts) for part in self.parts[1:] if part.run_entry == name]
+        result = None
         for part in [self.parts[0], *queue]:
             if part.entry and not self.config.get(part.name, True):
                 continue
             try:
-                if not part.can_start_here(self):
+                if result == Result.FAILED or not part.can_start_here(self):
                     self.go_lobby()
                 result = part.run(self)
             except (TaskDisabledException, DangerousPopup):
