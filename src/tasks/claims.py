@@ -14,10 +14,14 @@ MAIL_CLAIM_ALL = (0.887, 0.926)
 TASKS_CLAIM_ALL = (0.898, 0.926)
 # The "Complete at least 8 Daily Task(s)" claim. Checked after Claim All, since claiming tasks is what fills it.
 TASKS_COMPLETE = (0.760, 0.928)
+# Most passes over the buttons. A claim can finish another task and leave Claim All lit, which took 2 passes live.
+MAX_PASSES = 5
 
 
 def press_lit(task, page: str, buttons: tuple[tuple[float, float], ...], name: str) -> bool:
-    """Press each lit button once, in order, clearing the reward popup or full-inventory notice after each.
+    """Press each lit button in order, and pass over them again while one is still lit, clearing the popup after each press.
+
+    A button refused for a full inventory stays lit, so it is not pressed again.
 
     Args:
         task: The running `BaseBATask`, on `page`.
@@ -29,15 +33,22 @@ def press_lit(task, page: str, buttons: tuple[tuple[float, float], ...], name: s
         True when a press gave a reward. A claim refused for a full inventory does not count.
     """
     claimed = False
-    for button in buttons:
-        if not task.button_lit(*button):
-            continue
-        shown = task.click_through(button, page, {REWARD, FULL})
-        task.wait_any({page})
-        if shown == REWARD:
-            claimed = True
-        else:
-            task.log_info(f"{name}: inventory full, left unclaimed")
+    refused = set()
+    for _ in range(MAX_PASSES):
+        pressed = False
+        for button in buttons:
+            if button in refused or not task.button_lit(*button):
+                continue
+            pressed = True
+            shown = task.click_through(button, page, {REWARD, FULL})
+            task.wait_any({page})
+            if shown == REWARD:
+                claimed = True
+            else:
+                refused.add(button)
+                task.log_info(f"{name}: inventory full, left unclaimed")
+        if not pressed:
+            break
     return claimed
 
 

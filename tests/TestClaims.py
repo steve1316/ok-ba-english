@@ -16,6 +16,7 @@ from src.tasks.BaseBATask import BaseBATask
 from src.tasks import club
 from src.tasks.claims import MAIL_CLAIM_ALL
 from src.tasks.claims import TASKS_CLAIM_ALL
+from src.tasks.claims import TASKS_COMPLETE
 from src.tasks.claims import MailPart
 from src.tasks.claims import TasksPart
 from src.tasks.club import ClubPart
@@ -42,6 +43,8 @@ FULL_FRAMES = "core_loop/full/"
 # The same Mail frames from the Android client, under the same names. No Tasks claim was up when they were captured.
 ANDROID_RESET = "mail_tasks/android/reset/"
 ANDROID_FULL = "mail_tasks/android/full/"
+# A Tasks page whose first Claim All and 8-daily Claim finish "Complete at least 5 Daily Task(s)", so Claim All stays lit, on the Steam client.
+TASKS_DAILY8 = "core_loop/tasks_daily8/"
 # A Free Daily Pack bought from the lobby, on the Steam client.
 SHOP = "core_loop/shop/"
 # A Club reward claimed on each client, in order: Home with the Social dot, the Social menu, the reward popup, the Club page, and Home
@@ -94,17 +97,32 @@ class TestClaims(BATestCase):
                 self.assertEqual(sent, [])
 
     def test_lit_claim_all_is_claimed_and_reward_cleared(self):
-        mail = ["03_mailbox_full", "05_reward_mail", "06_mailbox_claimed"]
-        for part, folder, frames, claim in [
-            (MailPart(), RESET, mail, MAIL_CLAIM_ALL),
-            (TasksPart(), RESET, ["08_tasks_claimable", "10_reward_tasks", "11_tasks_claimed"], TASKS_CLAIM_ALL),
-            (MailPart(), ANDROID_RESET, mail, MAIL_CLAIM_ALL),
+        stems = ["03_mailbox_full", "05_reward_mail", "06_mailbox_claimed"]
+        mail = [RESET + stem for stem in stems]
+        android_mail = [ANDROID_RESET + stem for stem in stems]
+        reward = POPUP_ACTIONS[REWARD]
+        # The Android mailbox keeps one AP mail over the cap, so Claim All stays lit and its second press is refused.
+        for part, frames, taps in [
+            (MailPart(), mail, [MAIL_CLAIM_ALL, reward]),
+            (TasksPart(), [RESET + frame for frame in ["08_tasks_claimable", "10_reward_tasks", "11_tasks_claimed"]], [TASKS_CLAIM_ALL, reward]),
+            (MailPart(), [*android_mail, ANDROID_FULL + "01_inventory_full", ANDROID_FULL + "02_after_confirm"],
+             [MAIL_CLAIM_ALL, reward, MAIL_CLAIM_ALL, POPUP_ACTIONS[FULL]]),
         ]:
-            with self.subTest(part=part.name, folder=folder):
+            with self.subTest(part=part.name, frame=frames[0]):
                 sent = self.record_inputs()
-                self.show(*[folder + frame for frame in frames])
+                self.show_per_input(sent, *frames)
                 self.assertEqual(part.run(self.task), Result.DONE)
-                self.assertEqual(sent, [claim, POPUP_ACTIONS[REWARD]])
+                self.assertEqual(sent, taps)
+
+    def test_claim_all_is_pressed_again_while_a_claim_unlocks_another(self):
+        # The 8-daily popup's late frame is left out, since its 1-2 s gap would play as a dropped click here.
+        sent = self.record_inputs()
+        frames = ["00_tasks_both_lit", "02_reward_claim_all", "03_after_claim_all_still_lit", "05_reward_daily8", "06_after_daily8_claim_all_still_lit",
+                  "07_reward_claim_all_second", "08_tasks_all_claimed"]
+        self.show_per_input(sent, *[TASKS_DAILY8 + frame for frame in frames])
+        self.assertEqual(TasksPart().run(self.task), Result.DONE)
+        reward = POPUP_ACTIONS[REWARD]
+        self.assertEqual(sent, [TASKS_CLAIM_ALL, reward, TASKS_COMPLETE, reward, TASKS_CLAIM_ALL, reward])
 
     def test_full_inventory_is_confirmed_once_and_skipped(self):
         for folder in [FULL_FRAMES, ANDROID_FULL]:
