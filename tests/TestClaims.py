@@ -97,8 +97,9 @@ class TestClaims(BATestCase):
                 self.assertEqual(sent, [])
 
     def test_lit_claim_all_is_claimed_and_reward_cleared(self):
-        mail = [RESET + frame for frame in ["03_mailbox_full", "05_reward_mail", "06_mailbox_claimed"]]
-        android_mail = [ANDROID_RESET + frame for frame in ["03_mailbox_full", "05_reward_mail", "06_mailbox_claimed"]]
+        stems = ["03_mailbox_full", "05_reward_mail", "06_mailbox_claimed"]
+        mail = [RESET + stem for stem in stems]
+        android_mail = [ANDROID_RESET + stem for stem in stems]
         reward = POPUP_ACTIONS[REWARD]
         # The Android mailbox keeps one AP mail over the cap, so Claim All stays lit and its second press is refused.
         for part, frames, taps in [
