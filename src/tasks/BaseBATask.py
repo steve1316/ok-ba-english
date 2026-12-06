@@ -307,9 +307,9 @@ class BaseBATask(BaseTask):
     def current_page(self, names: Iterable[str] | None = None) -> str | None:
         """Name the page or popup on the current frame.
 
-        Popups are checked first, since one leaves the page under it visible. A title matches a single OCR piece or all of a box's pieces
-        joined, since OCR splits some titles into words. So a title read from the same box earlier hides a later one even when only the
-        later one is asked for, as "Cash Shop" split in two would otherwise pass for "Shop".
+        Popups are checked first, since one leaves the page under it visible. A title matches any run of a box's OCR pieces joined, since OCR
+        splits some titles into words and a box can catch a stray word beside one. So a title read from the same box earlier hides a later
+        one even when only the later one is asked for, as "Cash Shop" split in two would otherwise pass for "Shop".
 
         Args:
             names: Page and popup names to check, from `PAGES` and `POPUPS`. None checks every one.
@@ -321,6 +321,7 @@ class BaseBATask(BaseTask):
         wanted = {probe.name for probe in probes} if names is None else set(names)
         # The boxes a wanted title is read from. Each is read once a frame, so checking the other titles in them costs no OCR.
         shared = {probe.box for probe in probes if probe.title and probe.name in wanted}
+        # The boxes where a title not asked for already matched, which hides every later title read from them.
         hidden = set()
         for probe in probes:
             if probe.feature:
@@ -330,7 +331,8 @@ class BaseBATask(BaseTask):
             if probe.box not in shared or probe.box in hidden:
                 continue
             pieces = self.read_texts(probe.box)
-            if any(probe.title.search(text) for text in [*pieces, " ".join(pieces)]):
+            runs = (" ".join(pieces[start:end]) for start in range(len(pieces)) for end in range(start + 1, len(pieces) + 1))
+            if any(probe.title.search(run) for run in runs):
                 if probe.name in wanted:
                     return probe.name
                 hidden.add(probe.box)
