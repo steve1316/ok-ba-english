@@ -75,6 +75,14 @@ class TestDailyRun(BATestCase):
         self.assertEqual(self.ran, ["S", "A", "B", "C1", "C2"])
         self.assertEqual(self.task.results, [("S", Result.SKIPPED), ("A", Result.DONE), ("B", Result.FAILED), ("C1", Result.SKIPPED), ("C2", Result.DONE)])
 
+    def test_a_failed_part_sends_the_next_one_to_the_lobby(self):
+        # A failed part can leave anything up. A live run left a Notice whose dim made the Cash Shop pass for the Shop.
+        for part in self.task.parts:
+            part.can_start_here = lambda task: True
+        with mock.patch.object(self.task, "go_lobby", side_effect=lambda: self.ran.append("lobby")):
+            self.task.run()
+        self.assertEqual(self.ran, ["S", "A", "B", "lobby", "C1", "C2"])
+
     def test_only_listed_entries_and_switched_on_parts_run(self):
         self.task.config.update({RUN_ORDER: ["C", "A"], "C1": False})
         self.task.run()
