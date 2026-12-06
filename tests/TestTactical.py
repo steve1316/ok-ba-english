@@ -53,9 +53,9 @@ class TestTactical(BATestCase):
                 self.assertEqual(standby_over(self.task), over)
 
     def test_only_lit_claims_are_pressed(self):
-        # Time Reward is grey on t04, Daily Reward on t07.
+        # Time Reward is grey on t04, Daily Reward on t07. The frame never changes after a press, so one pass is checked.
         for name, pressed in [("t01_tc_entry", [TIME_CLAIM, DAILY_CLAIM]), ("t04_time_claimed", [DAILY_CLAIM]), ("t07_daily_claimed", [TIME_CLAIM])]:
-            with self.subTest(name):
+            with self.subTest(name), mock.patch("src.tasks.claims.MAX_PASSES", 1):
                 self.show(f"{FRAMES}/{name}")
                 with mock.patch.object(self.task, "click_through", return_value=REWARD) as click, mock.patch.object(self.task, "wait_any"):
                     self.assertTrue(press_lit(self.task, TACTICAL, CLAIMS, "Tactical Challenge"))
