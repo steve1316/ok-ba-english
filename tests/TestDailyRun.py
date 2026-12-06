@@ -113,7 +113,7 @@ class TestDailyRun(BATestCase):
         mission = ["Mission Multi-Sweep list", "Mission Multi-Sweep runs", "Mission stages"]
         event = ["Event Story", "Event Quest stage", "Event Quest runs"]
         run_order_type = self.task.config_type[RUN_ORDER]
-        self.assertEqual(run_order_type["options_available"], ["Cafe", "Lessons", "Mail", "Free Daily Pack", "Shop", "Mission", "Event", "Bounty", "Scrimmage", "Commissions",
+        self.assertEqual(run_order_type["options_available"], ["Cafe", "Lessons", "Club", "Mail", "Free Daily Pack", "Shop", "Mission", "Event", "Bounty", "Scrimmage", "Commissions",
                                                                "Tactical Challenge", "Crafting", "Tasks"])
         self.assertTrue(run_order_type["allow_duplication"])
         self.assertEqual(set(self.task.default_config), {RUN_ORDER, "Cafe Earnings", "Cafe Invite", "Cafe Headpat", *shop, *mission, *event, "Bounty location", "Scrimmage academy",

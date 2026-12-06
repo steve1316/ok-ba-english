@@ -62,6 +62,16 @@ class TestNavigation(BATestCase):
                 self.task.go_lobby()
                 self.assert_clicks(sent, [point])
 
+    def test_go_lobby_closes_a_social_menu_left_open(self):
+        # The lobby still matches through the menu, so a menu left up would pass as the lobby or stall a wait for it.
+        sent = self.record_inputs()
+        for social, lobby in [("club/pc/w02", "club/pc/w01"), ("club/android/a02_social", "club/android/a01_home")]:
+            with self.subTest(frame=social):
+                sent.clear()
+                self.show_per_input(sent, social, lobby)
+                self.task.go_lobby()
+                self.assertEqual(sent, ["esc"])
+
     def test_dropped_click_is_retried_after_hold(self):
         sent = self.record_inputs()
         # The first click is dropped, so the lobby holds until the second. Played per input, since each probed frame takes ~0.1s.

@@ -18,6 +18,7 @@ from src.tasks.cafe import CafeHeadpatPart
 from src.tasks.cafe import CafeInvitePart
 from src.tasks.claims import MailPart
 from src.tasks.claims import TasksPart
+from src.tasks.club import ClubPart
 from src.tasks.commissions import CommissionsPart
 from src.tasks.crafting import CraftingPart
 from src.tasks.event import EventPart
@@ -33,11 +34,11 @@ from src.tasks.start_game import StartGamePart
 from src.tasks.tactical import TacticalPart
 
 # The day's workflows, in their default order. Start Game always goes first and is not in the Run order. By default Tasks goes last,
-# so what the other parts finish counts toward it, and the Cafe goes before Mail, since earned AP past its limit is sent to the mailbox.
+# so what the other parts finish counts toward it, and the Cafe and Club go before Mail, since both send AP to the mailbox.
 # Mission goes before Commissions, whose default of as many sweeps as AP allows would leave it none. Tactical Challenge goes after the AP
 # spenders, since its claims are refused at the AP limit.
 PARTS: list[Part] = [StartGamePart(), CafeEarningsPart(), CafeInvitePart(), CafeHeadpatPart(), LessonsPart(),
-                     MailPart(), FreePackPart(), ShopPart(), MissionPart(), EventPart(), BountyPart(), ScrimmagePart(), CommissionsPart(), TacticalPart(),
+                     ClubPart(), MailPart(), FreePackPart(), ShopPart(), MissionPart(), EventPart(), BountyPart(), ScrimmagePart(), CommissionsPart(), TacticalPart(),
                      CraftingPart(), TasksPart()]
 # The config key holding the entries that run after the first part, in order, repeats allowed.
 RUN_ORDER = "Run order"

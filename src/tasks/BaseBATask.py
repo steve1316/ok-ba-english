@@ -33,6 +33,7 @@ from src.tasks.pages import POPUPS
 from src.tasks.pages import Probe
 from src.tasks.pages import RANK_UP
 from src.tasks.pages import REWARD
+from src.tasks.pages import SOCIAL
 from src.tasks.pages import TITLE
 
 # Frame height that probe OCR reads at. Smaller frames are upscaled to it, since 720p titles misread ("Maillbox"). 2x splits long titles.
@@ -71,6 +72,8 @@ POPUP_ACTIONS = {
     GUIDE: (0.5, 0.638),
     # Tap anywhere. Shown only when a student ranked up, after a lesson or a headpat.
     RANK_UP: (0.5, 0.5),
+    # The lobby's Social menu has no close button.
+    SOCIAL: "esc",
 }
 # The one emulator display the templates and click points are measured on. `wm size` may report it either way round.
 ANDROID_SIZE = (1920, 1080)
@@ -436,7 +439,7 @@ class BaseBATask(BaseTask):
             checked = now
             self.next_frame()
 
-    def click_through(self, point: tuple[float, float], source: str, targets: Iterable[str], timeout: float = 10) -> str:
+    def click_through(self, point: tuple[float, float], source: str, targets: Iterable[str], timeout: float = 10, hold: float | None = None) -> str:
         """Click, then wait for one of `targets`, clicking again only if `source` held the whole `RETRY_AFTER` without moving.
 
         Args:
@@ -444,6 +447,7 @@ class BaseBATask(BaseTask):
             source: The page the click leaves, from `PAGES`.
             targets: The pages or popups the click can open, from `PAGES` and `POPUPS`.
             timeout: Seconds before giving up.
+            hold: Seconds a target must hold, as `wait_any` takes it.
 
         Returns:
             The name that showed.
@@ -466,7 +470,7 @@ class BaseBATask(BaseTask):
                 held_since = time.time()
 
         # A popup `source` is left to the retry, since its own clear lands elsewhere, such as between a reward's Go to Lobby and Confirm.
-        return self.wait_any(targets, timeout, on_miss=retry_if_dropped, keep=source)
+        return self.wait_any(targets, timeout, on_miss=retry_if_dropped, hold=hold, keep=source)
 
     def scroll_list(self, start: tuple[float, float], end: tuple[float, float]):
         """Scroll a list by dragging across it: a slow swipe on the emulator, a real-cursor drag on Steam, which ignores posted drags.
