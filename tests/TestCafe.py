@@ -7,6 +7,7 @@ The Cafe frames were captured live and live in git-ignored `captures/`, so those
 import unittest
 from unittest import mock
 
+from tests.ba_case import SMALL
 from tests.ba_case import BATestCase
 from tests.ba_case import blank
 from tests.ba_case import load_frame
@@ -15,6 +16,7 @@ from src.tasks.BaseBATask import BaseBATask
 from src.tasks.cafe import ARROW_BOX
 from src.tasks.cafe import CAFE_ENTRY
 from src.tasks.cafe import CLAIM
+from src.tasks.cafe import DOWN
 from src.tasks.cafe import EARNINGS
 from src.tasks.cafe import MOVE
 from src.tasks.cafe import PANEL_X
@@ -130,6 +132,20 @@ class TestCafe(BATestCase):
             with self.subTest(frame=frame if isinstance(frame, str) else "arrow blanked"), mock.patch("src.tasks.cafe.ARROW_WAIT", 0.3):
                 self.show(frame)
                 self.assertEqual(sorted_by_rank(self.task) and arrow(self.task) == UP, expected)
+
+    def test_the_sort_arrow_reads_either_way_where_ocr_reads_nothing(self):
+        # Live on MuMu, OCR read nothing off an up arrow for seven frames running, so a list sorted the right way failed.
+        for size in (None, SMALL):
+            for frame, expected in [
+                (INVITE + "03_list_rank_lowest_first", UP),
+                (INVITE + "01_list_pinned", DOWN),
+                (INVITE + "android/04_rank_highest_first", DOWN),
+                (INVITE + "android/05_rank_lowest_first", UP),
+                (INVITE + "android/06_lowest_first_after_tap", UP),
+            ]:
+                with self.subTest(frame=frame, size=size), mock.patch.object(self.task, "read_texts", return_value=[]),                         mock.patch("src.tasks.cafe.ARROW_WAIT", 0.3):
+                    self.show(load_frame(frame, size))
+                    self.assertEqual(arrow(self.task), expected)
 
     def test_a_blank_arrow_read_does_not_flip_a_sorted_list(self):
         # Live on MuMu, one read of the arrow came back empty on a list already lowest first, and a tap then flipped it.
