@@ -308,7 +308,8 @@ class BaseBATask(BaseTask):
         """Name the page or popup on the current frame.
 
         Popups are checked first, since one leaves the page under it visible. A title matches a single OCR piece or all of a box's pieces
-        joined, since OCR splits some titles into words.
+        joined, since OCR splits some titles into words. So a title read from the same box earlier hides a later one even when only the
+        later one is asked for, as "Cash Shop" split in two would otherwise pass for "Shop".
 
         Args:
             names: Page and popup names to check, from `PAGES` and `POPUPS`. None checks every one.
@@ -316,17 +317,23 @@ class BaseBATask(BaseTask):
         Returns:
             The first name whose probe matches, or None when no probe does.
         """
-        wanted = None if names is None else set(names)
-        for probe in [*DANGEROUS.values(), *LOGIN.values(), *POPUPS.values(), *DIALOGS.values(), *LOADING.values(), *PAGES.values()]:
-            if wanted is not None and probe.name not in wanted:
-                continue
+        probes = [*DANGEROUS.values(), *LOGIN.values(), *POPUPS.values(), *DIALOGS.values(), *LOADING.values(), *PAGES.values()]
+        wanted = {probe.name for probe in probes} if names is None else set(names)
+        # The boxes a wanted title is read from. Each is read once a frame, so checking the other titles in them costs no OCR.
+        shared = {probe.box for probe in probes if probe.title and probe.name in wanted}
+        hidden = set()
+        for probe in probes:
             if probe.feature:
-                if self.find_probe(probe):
+                if probe.name in wanted and self.find_probe(probe):
                     return probe.name
+                continue
+            if probe.box not in shared or probe.box in hidden:
                 continue
             pieces = self.read_texts(probe.box)
             if any(probe.title.search(text) for text in [*pieces, " ".join(pieces)]):
-                return probe.name
+                if probe.name in wanted:
+                    return probe.name
+                hidden.add(probe.box)
         return None
 
     def dialog_over(self, name: str, wanted: set[str]) -> str | None:
