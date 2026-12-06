@@ -37,6 +37,8 @@ CAFE_1 = "cafe_1"
 CAFE_2 = "cafe_2"
 GUIDE = "guide"
 MOMOTALK = "momotalk"
+MOMOTALK_UNREAD = "momotalk_unread"
+RELATIONSHIP_STORIES = "relationship_stories"
 SORT = "sort"
 INVITE = "invite"
 EARNINGS_PANEL = "earnings"
@@ -146,6 +148,7 @@ ENTRY = {
     CAMPAIGN: (0.94, 0.92),
     CRAFT_LIST: (0.515, 0.93),
     SOCIAL: (0.42, 0.93),
+    MOMOTALK: (0.107, 0.20),
 }
 # The red dot the lobby shows on a page's icon while that page has something to claim, by page name.
 BADGES = {
@@ -153,6 +156,8 @@ BADGES = {
     "tasks": (0.058, 0.352),
     CASH_SHOP: (0.136, 0.353),
     SOCIAL: (0.455, 0.942),
+    # The count badge, a red box with the unread count in it.
+    MOMOTALK: (0.116, 0.150),
 }
 # The house icon in every sub-page header. One click goes straight back to the lobby.
 HOME = (0.966, 0.033)
@@ -207,7 +212,11 @@ DIALOGS = {probe.name: probe for probe in [
     # The Cafe's invite flow, each over the one after it, so the topmost is named first. The invite confirm is known only by its button.
     Probe(SORT, title=re.compile(r"^Sort$"), box=(0.32, 0.26, 0.42, 0.32)),
     Probe(INVITE, title=re.compile(r"^Confirm"), box=(0.25, 0.6, 0.75, 0.88)),
-    Probe(MOMOTALK, title=re.compile(r"^MomoTalk$"), box=(0.32, 0.10, 0.48, 0.17)),
+    # MomoTalk opens from the Cafe and from the lobby, whose template still matches through it. The lobby window's title sits further left.
+    # Its chat tab and a chat's Relationship Stories panel are named over it.
+    Probe(RELATIONSHIP_STORIES, title=re.compile(r"^Relationship Stories$"), box=(0.54, 0.22, 0.75, 0.29)),
+    Probe(MOMOTALK_UNREAD, title=re.compile(r"^Unread Messages"), box=(0.17, 0.22, 0.33, 0.28)),
+    Probe(MOMOTALK, title=re.compile(r"^MomoTalk$"), box=(0.10, 0.10, 0.48, 0.20)),
     # The Cafe Earnings panel. Its title sits in the reward popup's box, so it costs no OCR of its own.
     Probe(EARNINGS_PANEL, title=re.compile(r"Cafe Earnings"), box=(0.25, 0.15, 0.75, 0.30)),
 ]}
