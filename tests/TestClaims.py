@@ -24,6 +24,7 @@ from src.tasks.pages import BADGES
 from src.tasks.pages import CASH_SHOP
 from src.tasks.pages import ENTRY
 from src.tasks.pages import FULL
+from src.tasks.pages import OVERFLOW
 from src.tasks.pages import REWARD
 from src.tasks.pages import SOCIAL
 from src.tasks.parts import Result
@@ -47,6 +48,8 @@ ANDROID_FULL = "mail_tasks/android/full/"
 TASKS_DAILY8 = "core_loop/tasks_daily8/"
 # A Free Daily Pack bought from the lobby, on the Steam client.
 SHOP = "core_loop/shop/"
+# A Free Daily Pack bought from its Daily tab with AP at 999, on the Android client, so a Notice after the reward says its AP went to the mailbox.
+ANDROID_SHOP = "core_loop/shop/android/"
 # A Club reward claimed on each client, in order: Home with the Social dot, the Social menu, the reward popup, the Club page, and Home
 # with no dot.
 CLUB_FRAMES = [[f"club/pc/{name}" for name in ["w01", "w02", "w03", "w04", "w05"]],
@@ -139,6 +142,14 @@ class TestClaims(BATestCase):
         self.show(*[SHOP + frame for frame in frames])
         self.assertEqual(FreePackPart().run(self.task), Result.DONE)
         self.assertEqual(sent, [ENTRY[CASH_SHOP], GENERAL, DAILY_TAB, FREE_PACK, CONFIRM, POPUP_ACTIONS[REWARD]])
+
+    def test_free_pack_past_the_ap_limit_clears_the_mailbox_notice(self):
+        # A live run left this Notice up, and the part timed out waiting for the Daily tab under it.
+        sent = self.record_inputs()
+        frames = ["04_daily_free_pack", "05_purchase_free_confirm", "06_reward", "07_notice_overflow", "08_daily_claimed"]
+        self.show(*[ANDROID_SHOP + frame for frame in frames])
+        self.assertEqual(FreePackPart().run(self.task), Result.DONE)
+        self.assertEqual(sent, [FREE_PACK, CONFIRM, POPUP_ACTIONS[REWARD], POPUP_ACTIONS[OVERFLOW]])
 
     def test_free_pack_already_bought_is_skipped_without_clicks(self):
         # The Daily tab with no purchase left, and the lobby with no Cash Shop badge, which skips before opening the shop.

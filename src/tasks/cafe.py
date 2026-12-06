@@ -18,7 +18,6 @@ from src.tasks.pages import FULL
 from src.tasks.pages import INVITE
 from src.tasks.pages import LOBBY
 from src.tasks.pages import MOMOTALK
-from src.tasks.pages import OVERFLOW
 from src.tasks.pages import REWARD
 from src.tasks.pages import SORT
 from src.tasks.parts import Part
@@ -70,8 +69,6 @@ PERCENT = re.compile(r"(\d+(?:\.\d+)?) ?%")
 # The panel's Claim, yellow while there is something to claim and grey after, and its X.
 CLAIM = (0.5, 0.73)
 PANEL_X = (0.767, 0.205)
-# The mailbox notice's Confirm. The AP is in the mailbox already.
-OVERFLOW_CONFIRM = (0.5, 0.70)
 # Frame width the headpat mark sizes below were measured at.
 MARK_WIDTH = 2137
 # HSV range of the mark's yellow strokes.
@@ -334,11 +331,9 @@ class CafeEarningsPart(CafePart):
         try:
             if task.button_lit(*CLAIM):
                 # AP already at its limit refuses the claim, and confirming that closes the panel. AP that would pass the limit is
-                # claimed, and a notice after the reward says it went to the mailbox.
+                # claimed, and a notice after the reward says it went to the mailbox, which the wait's hold sees and clears.
                 claimed = task.click_through(CLAIM, EARNINGS_PANEL, {REWARD, FULL}) == REWARD
-                page = task.wait_any({EARNINGS_PANEL, cafe, OVERFLOW}, hold=RETRY_AFTER)
-                if page == OVERFLOW:
-                    page = task.click_through(OVERFLOW_CONFIRM, OVERFLOW, {EARNINGS_PANEL, cafe})
+                page = task.wait_any({EARNINGS_PANEL, cafe}, hold=RETRY_AFTER)
                 if page == EARNINGS_PANEL and task.button_lit(*CLAIM):
                     raise RuntimeError(f"{self.name}: Claim is still lit after the claim")
                 if not claimed:

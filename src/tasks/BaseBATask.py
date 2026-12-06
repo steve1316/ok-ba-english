@@ -28,6 +28,7 @@ from src.tasks.pages import HOME
 from src.tasks.pages import LOADING
 from src.tasks.pages import LOBBY
 from src.tasks.pages import LOGIN
+from src.tasks.pages import OVERFLOW
 from src.tasks.pages import PAGES
 from src.tasks.pages import POPUPS
 from src.tasks.pages import Probe
@@ -68,6 +69,8 @@ POPUP_ACTIONS = {
     REWARD: (0.5, 0.878),
     # Confirm. The notice closes and leaves the claim unclaimed.
     FULL: (0.5, 0.732),
+    # Confirm. The AP is in the mailbox already.
+    OVERFLOW: (0.5, 0.70),
     # The Cafe visitor Guide's Confirm.
     GUIDE: (0.5, 0.638),
     # Tap anywhere. Shown only when a student ranked up, after a lesson or a headpat.

@@ -18,7 +18,6 @@ from src.tasks.cafe import CAFE_ENTRY
 from src.tasks.cafe import CLAIM
 from src.tasks.cafe import EARNINGS
 from src.tasks.cafe import MOVE
-from src.tasks.cafe import OVERFLOW_CONFIRM
 from src.tasks.cafe import PANEL_X
 from src.tasks.cafe import PANS
 from src.tasks.cafe import CafeEarningsPart
@@ -32,7 +31,7 @@ from src.tasks.cafe import sorted_by_rank
 from src.tasks.pages import CAFE_2
 from src.tasks.pages import FULL
 from src.tasks.pages import GUIDE
-from src.tasks.pages import LOBBY
+from src.tasks.pages import OVERFLOW
 from src.tasks.pages import MOMOTALK
 from src.tasks.pages import REWARD
 from src.tasks.parts import Result
@@ -58,7 +57,7 @@ class TestCafe(BATestCase):
         self.show_per_input(sent, CAFE + "02_cafe1_main", CAFE + "03_earnings_panel", CAFE + "04_reward_earnings",
                             CAFE + "05_notice_overflow_to_mailbox", CAFE + "06_earnings_claimed", CAFE + "02_cafe1_main")
         self.assertEqual(CafeEarningsPart().run(self.task), Result.DONE)
-        self.assertEqual(sent, [EARNINGS, CLAIM, POPUP_ACTIONS[REWARD], OVERFLOW_CONFIRM, PANEL_X])
+        self.assertEqual(sent, [EARNINGS, CLAIM, POPUP_ACTIONS[REWARD], POPUP_ACTIONS[OVERFLOW], PANEL_X])
 
     def test_a_claim_that_did_not_take_still_closes_the_panel(self):
         # The Cafe title reads through the panel, so a panel left open would put the next Cafe part to work under it.
@@ -76,13 +75,6 @@ class TestCafe(BATestCase):
                         (CAFE + "02_cafe1_main", 1))
         self.assertEqual(CafeEarningsPart().run(self.task), Result.SKIPPED)
         self.assertEqual(sent, [EARNINGS, CLAIM, POPUP_ACTIONS[FULL]])
-
-    def test_the_mailbox_notice_is_left_alone_outside_earnings(self):
-        # It is known by its body, so only the Earnings part, which expects it, may confirm it.
-        sent = self.record_inputs()
-        self.show(CAFE + "05_notice_overflow_to_mailbox", "lobby")
-        self.task.wait_any({LOBBY})
-        self.assertEqual(sent, [])
 
     def test_empty_earnings_are_left_without_opening_the_panel(self):
         sent = self.record_inputs()
