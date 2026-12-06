@@ -182,8 +182,9 @@ DIALOGS = {probe.name: probe for probe in [
     # OCR splits this title unevenly, such as "Purchase P", "Product".
     Probe(PURCHASE, title=re.compile(r"^Purchase"), box=(0.38, 0.08, 0.62, 0.15)),
     # Tactical Challenge's opponent and result dialogs, over its page. Above the invite dialogs, whose Confirm probe the result's button matches.
-    # The result's title reads at y 0.20 on a WIN. A LOSE's dialog is shorter, so its box reaches lower.
-    Probe(TC_RESULT, title=re.compile(r"^Battle Result$"), box=(0.40, 0.15, 0.60, 0.35)),
+    # The result's title reads at y 0.20 on a WIN. A LOSE's dialog is shorter, so its box reaches lower and catches the end of the "Season"
+    # label beside it, which OCR puts ahead of the title.
+    Probe(TC_RESULT, title=re.compile(r"Battle Result$"), box=(0.40, 0.15, 0.60, 0.35)),
     Probe(TC_OPPONENT, title=re.compile(r"^Battle Opponent$"), box=(0.40, 0.10, 0.60, 0.17)),
     # A sweep's dialogs, the same for Bounty, Scrimmage and Commissions, each over the one after it. Above the invite dialogs, whose
     # Confirm probe their buttons match. The Notice is titled like the login web view, so it is known by its body.
