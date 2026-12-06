@@ -1,0 +1,189 @@
+"""The MomoTalk part's readers: which unread chats carry a badge, and what a chat waits on, a Reply or a Relationship Story.
+
+A chat is worked by acting on the lowest Reply header or Relationship Story button in its pane until the pane holds still. Reply always
+takes option 1, since the choice changes nothing, and a story is skipped for its Pyroxene. A row stays badged while it is selected, so
+the list loop remembers the names it has worked.
+"""
+
+import re
+import time
+from typing import Any
+from typing import NamedTuple
+
+import cv2
+import numpy as np
+
+from src.tasks.BaseBATask import BADGE_RED
+from src.tasks.battle import skip_story
+from src.tasks.pages import MOMOTALK_UNREAD
+from src.tasks.pages import RELATIONSHIP_STORIES
+from src.tasks.pages import STORY as STORY_PAGE
+from src.tasks.sweep import press_until
+
+# The chat tab on the MomoTalk window's left rail, in frame fractions.
+UNREAD_TAB = (0.134, 0.38)
+# The MomoTalk window's X, in frame fractions.
+CLOSE = (0.875, 0.165)
+# Where a chat row is clicked, left of its badge, as a fraction of frame width.
+ROW_X = 0.30
+# The strip the row count badges sit in, as (x, y, to_x, to_y) frame fractions.
+BADGE_STRIP = (0.49, 0.28, 0.52, 0.875)
+# Least badge height, as a fraction of frame height. A full badge is 0.041 high and one cut off at the list's bottom edge 0.013.
+BADGE_HEIGHT = 0.03
+# How far above a badge's centre the student's name box starts, as a fraction of frame height.
+NAME_RISE = 0.045
+# The left and right of the name box, as fractions of frame width.
+NAME_SPAN = (0.23, 0.48)
+# The chat pane on the right, as (x, y, to_x, to_y) frame fractions.
+PANE_BOX = (0.54, 0.20, 0.90, 0.87)
+# Option 1's x, and how far below the "Reply" header it sits, measured 0.077-0.081 over three frames, in frame fractions.
+OPTION_X = 0.745
+OPTION_DROP = 0.078
+# Least y of a story button that counts, as a fraction of frame height. A new one sits at 0.817, and an old one scrolls up as the chat goes on.
+STORY_MIN_Y = 0.78
+# The Relationship Stories panel's Begin Relationship Story button, in frame fractions.
+BEGIN = (0.718, 0.785)
+# Side of the grey square the pane is shrunk to before two frames are compared, in pixels.
+PANE_SIDE = 64
+# Mean grey difference over which the pane counts as changed. Two different chat frames differ by 34-50 and one frame from itself by 0.
+CHANGED = 1.0
+# Seconds the pane must hold still with nothing to act on before the chat counts as finished. A story button came ~4 s after its message.
+QUIET = 6.0
+# Most steps one chat may take, so a chat that keeps going cannot hold the run.
+MAX_STEPS = 40
+# Seconds a story may take to start after Begin, through its title card.
+STORY_TIMEOUT = 30
+# What a step asks for.
+REPLY = "reply"
+STORY = "story"
+# The header over a chat's reply options, whose icon reads as a stray "I" before it, and the end of a Relationship Event's button.
+REPLY_HEADER = re.compile(r"^.?\s*Reply$")
+STORY_BUTTON = re.compile(r"Relationship Story$")
+
+
+class Row(NamedTuple):
+    """One badged chat on the unread list."""
+
+    # The student's name, the first OCR piece of the name box. It can carry an outfit after the name.
+    name: str
+    # The badge's centre, as a fraction of frame height.
+    y: float
+
+
+class Step(NamedTuple):
+    """What a chat waits on."""
+
+    # `REPLY` or `STORY`.
+    kind: str
+    # Where to click for it, in frame fractions.
+    point: tuple[float, float]
+
+
+def badged_rows(task: Any) -> list[Row]:
+    """Find the unread list's rows that carry a count badge, so the chat waits on the student.
+
+    Args:
+        task: The running `BaseBATask`, on `MOMOTALK_UNREAD`.
+
+    Returns:
+        The rows top to bottom. A badge cut off at the list's edge is left out.
+    """
+    height, width = task.frame.shape[:2]
+    left, top, right, bottom = (round(edge * size) for edge, size in zip(BADGE_STRIP, (width, height, width, height)))
+    hsv = cv2.cvtColor(task.frame[top:bottom, left:right], cv2.COLOR_BGR2HSV)
+    mask = np.zeros(hsv.shape[:2], np.uint8)
+    for low, high in BADGE_RED:
+        mask |= cv2.inRange(hsv, low, high)
+    count, _, stats, centres = cv2.connectedComponentsWithStats(mask)
+    rows = []
+    for label in sorted(range(1, count), key=lambda label: centres[label][1]):
+        if stats[label, cv2.CC_STAT_HEIGHT] < BADGE_HEIGHT * height:
+            continue
+        y = (top + centres[label][1]) / height
+        names = task.read_texts((NAME_SPAN[0], y - NAME_RISE, NAME_SPAN[1], y))
+        rows.append(Row(names[0] if names else "", y))
+    return rows
+
+
+def read_step(task: Any) -> Step | None:
+    """Read the lowest thing in the chat pane to act on: a Reply's option 1, or a new Relationship Story button.
+
+    Args:
+        task: The running `BaseBATask`, on `MOMOTALK_UNREAD` with a chat open.
+
+    Returns:
+        The step, or None when the pane shows neither.
+    """
+    steps = []
+    for box in task.read_boxes(PANE_BOX):
+        x, y = task.box_centre(box)
+        if REPLY_HEADER.search(box.name):
+            steps.append(Step(REPLY, (OPTION_X, y + OPTION_DROP)))
+        elif STORY_BUTTON.search(box.name) and y >= STORY_MIN_Y:
+            steps.append(Step(STORY, (x, y)))
+    return max(steps, key=lambda step: step.point[1], default=None)
+
+
+def pane_crop(task: Any) -> np.ndarray:
+    """Shrink the chat pane to a small grey square, for telling whether it changed.
+
+    Args:
+        task: The running `BaseBATask`, with a chat open.
+
+    Returns:
+        The `PANE_SIDE` square as signed integers, so two can be subtracted.
+    """
+    height, width = task.frame.shape[:2]
+    left, top, right, bottom = (round(edge * size) for edge, size in zip(PANE_BOX, (width, height, width, height)))
+    grey = cv2.cvtColor(task.frame[top:bottom, left:right], cv2.COLOR_BGR2GRAY)
+    return cv2.resize(grey, (PANE_SIDE, PANE_SIDE), interpolation=cv2.INTER_AREA).astype(np.int16)
+
+
+def next_step(task: Any) -> Step | None:
+    """Wait for the chat's next step, while the student types, until the pane holds still for `QUIET`.
+
+    Args:
+        task: The running `BaseBATask`, on `MOMOTALK_UNREAD` with a chat open.
+
+    Returns:
+        The step, or None once the pane held still with nothing to act on, so the chat is finished.
+    """
+    last, still_since = None, 0.0
+    while True:
+        task.next_frame()
+        task.wait_any({MOMOTALK_UNREAD}, hold=0)
+        step = read_step(task)
+        if step:
+            return step
+        crop = pane_crop(task)
+        if last is None or np.abs(crop - last).mean() > CHANGED:
+            still_since = time.time()
+        last = crop
+        if time.time() - still_since >= QUIET:
+            return None
+
+
+def work_chat(task: Any) -> int:
+    """Answer the open chat's Replies with option 1 and skip its Relationship Stories, until it is finished.
+
+    Args:
+        task: The running `BaseBATask`, on `MOMOTALK_UNREAD` with a chat open.
+
+    Returns:
+        How many steps were taken.
+
+    Raises:
+        RuntimeError: A reply did not send.
+    """
+    for taken in range(MAX_STEPS):
+        step = next_step(task)
+        if step is None:
+            return taken
+        if step.kind == REPLY:
+            if not press_until(task, step.point, lambda: read_step(task) != step, MOMOTALK_UNREAD):
+                raise RuntimeError("the reply did not send")
+        else:
+            task.click_through(step.point, MOMOTALK_UNREAD, {RELATIONSHIP_STORIES})
+            task.click_through(BEGIN, RELATIONSHIP_STORIES, {STORY_PAGE}, STORY_TIMEOUT)
+            skip_story(task, {MOMOTALK_UNREAD})
+    return MAX_STEPS
