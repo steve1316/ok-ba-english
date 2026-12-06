@@ -13,13 +13,13 @@ from tests.ba_case import load_frame
 from src.tasks.BaseBATask import POPUP_ACTIONS
 from src.tasks.BaseBATask import BaseBATask
 from src.tasks.cafe import ARROW_BOX
-from src.tasks.cafe import UP
 from src.tasks.cafe import CAFE_ENTRY
 from src.tasks.cafe import CLAIM
 from src.tasks.cafe import EARNINGS
 from src.tasks.cafe import MOVE
 from src.tasks.cafe import PANEL_X
 from src.tasks.cafe import PANS
+from src.tasks.cafe import UP
 from src.tasks.cafe import CafeEarningsPart
 from src.tasks.cafe import CafeHeadpatPart
 from src.tasks.cafe import CafeInvitePart
@@ -31,8 +31,8 @@ from src.tasks.cafe import sorted_by_rank
 from src.tasks.pages import CAFE_2
 from src.tasks.pages import FULL
 from src.tasks.pages import GUIDE
-from src.tasks.pages import OVERFLOW
 from src.tasks.pages import MOMOTALK
+from src.tasks.pages import OVERFLOW
 from src.tasks.pages import REWARD
 from src.tasks.parts import Result
 
