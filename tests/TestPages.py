@@ -150,6 +150,15 @@ SCREENS = {
     "club/android/a02_social": "social",
     "club/android/a03_reward": "club_reward",
     "club/android/a04_club": "club",
+    # MomoTalk from the lobby. The window is a dialog the lobby template still matches through, and the chat tab and story panel sit over it.
+    "momotalk/pc/m01_student_tab": "momotalk",
+    "momotalk/pc/m02_unread_tab": "momotalk_unread",
+    "momotalk/pc/m04_reply_two": "momotalk_unread",
+    "momotalk/pc/m16_chat_ended": "momotalk_unread",
+    "momotalk/pc/m07_story_panel": "relationship_stories",
+    "momotalk/pc/m09_story_screen": "story",
+    "momotalk/pc/m11_skip_summary": "story_skip",
+    "momotalk/pc/m12_reward": "reward",
 }
 
 

@@ -50,6 +50,8 @@ LIT_SATURATION = 100
 BADGE_RADIUS = 0.012
 # Share of that square that must be badge red. A dot fills ~3.9% of it and an icon with no dot 0%.
 BADGE_SHARE = 0.015
+# The badge red as HSV bounds for `cv2.inRange`, in two ranges since red's hue wraps past 180.
+BADGE_RED = (((0, 150, 150), (8, 255, 255)), ((172, 150, 150), (180, 255, 255)))
 # Seconds a wait may last in all, loading screens included, before it gives up on a game that never finishes loading.
 LOADING_CAP = 300
 # Popup action that clicks the popup's own template where it matched, for an icon the Android client draws elsewhere.
@@ -302,7 +304,7 @@ class BaseBATask(BaseTask):
             True when at least `BADGE_SHARE` of the square around the point is badge red.
         """
         half = int(BADGE_RADIUS * self.frame.shape[1])
-        return self.colour_share(x, y, half, ((0, 150, 150), (8, 255, 255)), ((172, 150, 150), (180, 255, 255))) >= BADGE_SHARE
+        return self.colour_share(x, y, half, *BADGE_RED) >= BADGE_SHARE
 
     def current_page(self, names: Iterable[str] | None = None) -> str | None:
         """Name the page or popup on the current frame.

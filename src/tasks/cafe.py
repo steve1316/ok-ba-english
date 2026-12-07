@@ -244,17 +244,18 @@ def sorted_by_rank(task) -> bool:
     return "Relationship Rank" in " ".join(task.read_texts(SORT_FIELD_BOX))
 
 
-def arrow_on(frame: np.ndarray) -> str:
+def arrow_on(frame: np.ndarray, box: tuple[float, float, float, float] = ARROW_BOX) -> str:
     """Read which way the MomoTalk list's sort arrow points, from which half of its blue holds the wide head.
 
     Args:
         frame: The BGR frame, from `task.frame`.
+        box: Where the arrow button is, as (x, y, to_x, to_y) frame fractions. The lobby's MomoTalk has it elsewhere than the Cafe's.
 
     Returns:
-        `UP` while the list runs lowest first, `DOWN` while it runs highest first, or "" when `ARROW_BOX` holds no clear arrow.
+        `UP` while the list runs lowest first, `DOWN` while it runs highest first, or "" when `box` holds no clear arrow.
     """
     height, width = frame.shape[:2]
-    x, y, to_x, to_y = ARROW_BOX
+    x, y, to_x, to_y = box
     crop = frame[int(y * height):int(to_y * height), int(x * width):int(to_x * width)]
     blue = cv2.inRange(cv2.cvtColor(crop, cv2.COLOR_BGR2HSV), *ARROW_BLUE) > 0
     if blue.mean() < ARROW_SHARE:
@@ -267,16 +268,17 @@ def arrow_on(frame: np.ndarray) -> str:
     return DOWN if lower > HEAD_RATIO * upper else ""
 
 
-def arrow(task) -> str:
+def arrow(task, box: tuple[float, float, float, float] = ARROW_BOX) -> str:
     """Read the open MomoTalk list's sort arrow, on each new frame until it reads one way.
 
     Args:
         task: The running task, showing the MomoTalk list.
+        box: Where the arrow button is, passed to `arrow_on`.
 
     Returns:
         What `arrow_on` reads, or "" when it read neither way within `ARROW_WAIT`.
     """
-    return task.wait_until(lambda: arrow_on(task.frame), time_out=ARROW_WAIT) or ""
+    return task.wait_until(lambda: arrow_on(task.frame, box), time_out=ARROW_WAIT) or ""
 
 
 def free_rows(task) -> list[tuple[int, str]]:
