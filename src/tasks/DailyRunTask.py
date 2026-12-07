@@ -25,6 +25,7 @@ from src.tasks.event import EventPart
 from src.tasks.item_shop import ShopPart
 from src.tasks.mission import MissionPart
 from src.tasks.lesson import LessonsPart
+from src.tasks.momotalk import MomoTalkPart
 from src.tasks.parts import DAILY_GROUP
 from src.tasks.parts import Part
 from src.tasks.parts import Result
@@ -38,7 +39,7 @@ from src.tasks.tactical import TacticalPart
 # Mission goes before Commissions, whose default of as many sweeps as AP allows would leave it none. Tactical Challenge goes after the AP
 # spenders, since its claims are refused at the AP limit.
 PARTS: list[Part] = [StartGamePart(), CafeEarningsPart(), CafeInvitePart(), CafeHeadpatPart(), LessonsPart(),
-                     ClubPart(), MailPart(), FreePackPart(), ShopPart(), MissionPart(), EventPart(), BountyPart(), ScrimmagePart(), CommissionsPart(), TacticalPart(),
+                     MomoTalkPart(), ClubPart(), MailPart(), FreePackPart(), ShopPart(), MissionPart(), EventPart(), BountyPart(), ScrimmagePart(), CommissionsPart(), TacticalPart(),
                      CraftingPart(), TasksPart()]
 # The config key holding the entries that run after the first part, in order, repeats allowed.
 RUN_ORDER = "Run order"

@@ -1,4 +1,4 @@
-"""The MomoTalk part's readers: which unread chats carry a badge, and what a chat waits on, a Reply or a Relationship Story.
+"""The MomoTalk part: answer every unread chat and claim each Relationship Story by skipping it.
 
 A chat is worked by acting on the lowest Reply header or Relationship Story button in its pane until the pane holds still. Reply always
 takes option 1, since the choice changes nothing, and a story is skipped for its Pyroxene. A row stays badged while it is selected, so
@@ -15,9 +15,13 @@ import numpy as np
 
 from src.tasks.BaseBATask import BADGE_RED
 from src.tasks.battle import skip_story
+from src.tasks.pages import LOBBY
+from src.tasks.pages import MOMOTALK
 from src.tasks.pages import MOMOTALK_UNREAD
 from src.tasks.pages import RELATIONSHIP_STORIES
 from src.tasks.pages import STORY as STORY_PAGE
+from src.tasks.parts import Part
+from src.tasks.parts import Result
 from src.tasks.sweep import press_until
 
 # The chat tab on the MomoTalk window's left rail, in frame fractions.
@@ -34,6 +38,14 @@ BADGE_HEIGHT = 0.03
 NAME_RISE = 0.045
 # The left and right of the name box, as fractions of frame width.
 NAME_SPAN = (0.23, 0.48)
+# The unread list's names, read before and after a scroll to tell whether it moved, as (x, y, to_x, to_y) frame fractions.
+LIST_BOX = (0.23, 0.28, 0.50, 0.875)
+# Where the list scroll drag starts and ends, in frame fractions. It drags the list up to show the rows below.
+SCROLL_FROM = (0.35, 0.80)
+SCROLL_TO = (0.35, 0.40)
+# Most chats and list scrolls one run may take, so a list that keeps changing cannot hold the run.
+MAX_CHATS = 30
+MAX_SCROLLS = 10
 # The chat pane on the right, as (x, y, to_x, to_y) frame fractions.
 PANE_BOX = (0.54, 0.20, 0.90, 0.87)
 # Option 1's x, and how far below the "Reply" header it sits, measured 0.077-0.081 over three frames, in frame fractions.
@@ -187,3 +199,66 @@ def work_chat(task: Any) -> int:
             task.click_through(BEGIN, RELATIONSHIP_STORIES, {STORY_PAGE}, STORY_TIMEOUT)
             skip_story(task, {MOMOTALK_UNREAD})
     return MAX_STEPS
+
+
+def work_list(task: Any) -> int:
+    """Open each badged chat on the unread list once and work it, scrolling down until the list stops moving.
+
+    A row stays badged while it is selected, even after its chat ends, so a name is opened only once a run.
+
+    Args:
+        task: The running `BaseBATask`, on `MOMOTALK_UNREAD`.
+
+    Returns:
+        How many chats were worked.
+    """
+    worked = set()
+    scrolls = 0
+    before = None
+    while len(worked) < MAX_CHATS:
+        task.next_frame()
+        row = next((row for row in badged_rows(task) if row.name not in worked), None)
+        if row:
+            task.click_relative(ROW_X, row.y)
+            work_chat(task)
+            worked.add(row.name)
+            continue
+        names = task.read_texts(LIST_BOX)
+        if names == before or scrolls == MAX_SCROLLS:
+            break
+        before = names
+        task.scroll_list(SCROLL_FROM, SCROLL_TO)
+        scrolls += 1
+    return len(worked)
+
+
+class MomoTalkPart(Part):
+    """Answer every unread MomoTalk chat and claim each Relationship Story."""
+
+    name = "MomoTalk"
+    description = "Answers every unread MomoTalk chat and claims each Relationship Story by skipping it."
+    info = "Picks reply option 1. Runs after Lessons, since a relationship rank-up can unlock a new chat or story."
+
+    def run(self, task) -> Result:
+        """Open MomoTalk's unread chats when the lobby shows its badge, work through them, and close the window again.
+
+        Args:
+            task: The running `DailyRunTask`.
+
+        Returns:
+            DONE when a chat was worked. SKIPPED when the lobby showed no badge or no row carried one.
+        """
+        if task.nothing_badged(MOMOTALK):
+            return Result.SKIPPED
+        task.go(MOMOTALK)
+        try:
+            if task.current_page({MOMOTALK_UNREAD}) != MOMOTALK_UNREAD:
+                task.click_through(UNREAD_TAB, MOMOTALK, {MOMOTALK_UNREAD})
+            worked = work_list(task)
+        finally:
+            # `go_lobby` has no Home button to press on this window, so the part closes it. A failure can leave an old frame behind.
+            task.next_frame()
+            shown = task.current_page({MOMOTALK, MOMOTALK_UNREAD})
+            if shown:
+                task.click_through(CLOSE, shown, {LOBBY})
+        return Result.DONE if worked else Result.SKIPPED

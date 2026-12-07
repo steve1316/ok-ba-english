@@ -7,20 +7,31 @@ import unittest
 from unittest import mock
 
 from tests.ba_case import BATestCase
+from tests.ba_case import blank
 from tests.ba_case import load_frame
 from src.tasks import battle
 from src.tasks.BaseBATask import POPUP_ACTIONS
 from src.tasks.BaseBATask import BaseBATask
 from src.tasks.momotalk import BEGIN
+from src.tasks.momotalk import CLOSE
 from src.tasks.momotalk import REPLY
+from src.tasks.momotalk import ROW_X
 from src.tasks.momotalk import STORY
+from src.tasks.momotalk import UNREAD_TAB
+from src.tasks.momotalk import MomoTalkPart
 from src.tasks.momotalk import badged_rows
 from src.tasks.momotalk import next_step
 from src.tasks.momotalk import read_step
 from src.tasks.momotalk import work_chat
+from src.tasks.momotalk import work_list
+from src.tasks.pages import ENTRY
+from src.tasks.pages import MOMOTALK
 from src.tasks.pages import REWARD
+from src.tasks.parts import Result
 
 PC = "momotalk/pc/"
+# The lobby, the Student tab, the unread list, then the list after each of three chats and the scroll, then the lobby after the close.
+OPENED = [PC + frame for frame in ("m00_lobby", "m01_student_tab", "m02_unread_tab", *["m16_chat_ended"] * 4, "m00_lobby")]
 
 
 def pasted(base: str, source: str, rows: tuple[float, float], to_y: float):
@@ -91,15 +102,15 @@ class TestMomoTalk(BATestCase):
         self.assert_step(read_step(self.task), REPLY, (0.745, 0.696))
 
     def test_a_finished_chat_reads_no_step(self):
-        for frame in ("m16_chat_ended", "m14_typing"):
+        for frame in ("m16_chat_ended", "m14_typing", "m03_iroha_waiting"):
             with self.subTest(frame=frame):
                 self.show(PC + frame)
                 self.assertIsNone(read_step(self.task))
 
     def test_a_changing_pane_keeps_the_chat_open(self):
-        # Each frame lasts less than QUIET, so only a wait that ignores the changes would give up before the Reply shows.
-        self.show_timed((PC + "m14_typing", 0.6), (PC + "m16_chat_ended", 0.6), (PC + "m14_typing", 0.6), (PC + "m16_chat_ended", 0.6),
-                        (PC + "m15_reply_two_b", 1))
+        # Each frame lasts less than QUIET, so only a wait that ignores the changes would give up before the Reply shows. No frame comes back,
+        # since two reads a loop apart on the same frame would look still.
+        self.show_timed((PC + "m14_typing", 0.6), (PC + "m16_chat_ended", 0.6), (PC + "m03_iroha_waiting", 0.6), (PC + "m15_reply_two_b", 1))
         with mock.patch("src.tasks.momotalk.QUIET", 1.0):
             step = next_step(self.task)
         self.assertIsNotNone(step)
@@ -117,6 +128,41 @@ class TestMomoTalk(BATestCase):
         with mock.patch("src.tasks.momotalk.QUIET", 0.5):
             self.assertEqual(work_chat(self.task), 2)
         self.assert_clicks(sent, [(0.745, 0.817), BEGIN, battle.MENU, battle.MENU_SKIP, battle.SKIP_CONFIRM, POPUP_ACTIONS[REWARD], (0.745, 0.696)])
+
+    def test_no_lobby_badge_is_skipped_without_a_click(self):
+        sent = self.record_inputs()
+        # The box is twice the badge, so the median colour it is painted is the background, not the badge red.
+        self.show(blank(PC + "m00_lobby", (0.08, 0.11, 0.15, 0.19)))
+        self.assertEqual(MomoTalkPart().run(self.task), Result.SKIPPED)
+        self.assertEqual(sent, [])
+
+    def test_the_unread_chats_are_opened_and_the_window_closed(self):
+        sent = self.record_inputs()
+        self.show_per_input(sent, *OPENED)
+        with mock.patch("src.tasks.momotalk.work_chat", return_value=1):
+            self.assertEqual(MomoTalkPart().run(self.task), Result.DONE)
+        # m16 never changes, so one scroll reads the same list and ends it.
+        self.assertEqual(sent.count("scroll"), 1)
+        # The close's retry can send it twice when the first read after it, on the frame from before, is slower than `RETRY_AFTER`.
+        self.assertEqual(sent[-1], CLOSE)
+        self.assert_clicks([item for item in sent if item not in ("scroll", CLOSE)], [ENTRY[MOMOTALK], UNREAD_TAB, (ROW_X, 0.453), (ROW_X, 0.560), (ROW_X, 0.667)])
+
+    def test_a_worked_row_is_not_opened_again(self):
+        # Kotori stays badged "1" while selected after her chat ended, so only the worked names keep her from a third click.
+        sent = self.record_inputs()
+        self.show(PC + "m16_chat_ended")
+        with mock.patch("src.tasks.momotalk.work_chat", return_value=1):
+            self.assertEqual(work_list(self.task), 2)
+        self.assertEqual(sent.count("scroll"), 1)
+        self.assert_clicks([item for item in sent if item != "scroll"], [(ROW_X, 0.560), (ROW_X, 0.667)])
+
+    def test_the_window_closes_after_a_failure(self):
+        sent = self.record_inputs()
+        self.show_per_input(sent, *OPENED[:4], OPENED[-1])
+        with mock.patch("src.tasks.momotalk.work_chat", side_effect=RuntimeError("the reply did not send")):
+            with self.assertRaises(RuntimeError):
+                MomoTalkPart().run(self.task)
+        self.assertEqual(sent[-1], CLOSE)
 
 
 if __name__ == "__main__":
