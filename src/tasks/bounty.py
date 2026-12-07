@@ -4,6 +4,7 @@ Campaign opens Bounty's Location Select, and `TicketSweepPart` does the rest. On
 """
 
 from src.tasks.pages import BOUNTY_SELECT
+from src.tasks.parts import OFF
 from src.tasks.parts import Setting
 from src.tasks.sweep import TicketSweepPart
 
@@ -24,10 +25,10 @@ class BountyPart(TicketSweepPart):
     description = "Sweeps your Bounty tickets on the latest stage at the location you pick."
     info = "Only a 3-starred stage can be swept. Each location drops Tech Notes and Artifacts for different academies."
     settings = (
-        Setting("Bounty location", "Overpass", "Which Bounty location to sweep.",
+        Setting("Bounty location", "Overpass", "Which Bounty location to sweep. Off sweeps nothing.",
                 "Overpass: Gehenna, Shanhaijing, Valkyrie, Highlander. Desert Railroad: Trinity, Hyakkiyako, Arius. "
                 "Classroom: Millennium, Abydos, Red Winter, Wildhunt.",
-                {"type": "drop_down", "options": list(LOCATIONS)}),
+                {"type": "drop_down", "options": [OFF, *LOCATIONS]}),
     )
     tile = BOUNTY_TILE
     select_page = BOUNTY_SELECT

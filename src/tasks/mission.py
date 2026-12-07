@@ -15,6 +15,7 @@ from src.tasks.pages import MISSION_INFO
 from src.tasks.pages import MULTI_SWEEP
 from src.tasks.pages import SWEEP_CONTENT
 from src.tasks.pages import SWEEP_DONE
+from src.tasks.parts import OFF
 from src.tasks.parts import Part
 from src.tasks.parts import Result
 from src.tasks.parts import Setting
@@ -389,10 +390,10 @@ class MissionPart(Part):
     description = "Sweeps your Multi-Sweep list and the Mission stages you name with AP."
     info = "Only a 3-starred stage can be swept. Each Hard stage has 3 tries a day."
     settings = (
-        Setting("Mission Multi-Sweep list", "Off", "Which Multi-Sweep list to sweep.", "Set the list up in game. The bot never changes it.",
-                {"type": "drop_down", "options": ["Off", "1", "2", "3", "4", "5", "6", "7"]}),
+        Setting("Mission Multi-Sweep list", OFF, "Which Multi-Sweep list to sweep.", "Set the list up in game. The bot never changes it.",
+                {"type": "drop_down", "options": [OFF, "1", "2", "3", "4", "5", "6", "7"]}),
         Setting("Mission Multi-Sweep runs", 0, "How many rounds to sweep the list. 0 sweeps as many as your AP allows.",
-                "Each round sweeps every ticked stage once.", {"min": 0, "max": 99}),
+                "Each round sweeps every ticked stage once.", {"min": 0, "max": 99}, needs="Mission Multi-Sweep list"),
         Setting("Mission stages", [], "Stages to sweep after the list, such as 24-3 x5 or Hard 24-3 x3.",
                 "No x sweeps as many times as your AP or the Hard tries allow.", None),
     )
@@ -415,12 +416,12 @@ class MissionPart(Part):
         except ValueError as err:
             raise RuntimeError(str(err)) from err
         multi_sweep = config["Mission Multi-Sweep list"]
-        if multi_sweep == "Off" and not entries:
+        if multi_sweep == OFF and not entries:
             task.log_info("Mission: nothing set")
             return Result.SKIPPED
         task.go(CAMPAIGN)
         task.click_through(MISSION_TILE, CAMPAIGN, {MISSION_AREA})
-        swept = sweep_list(task, int(multi_sweep), config["Mission Multi-Sweep runs"]) if multi_sweep != "Off" else 0
+        swept = sweep_list(task, int(multi_sweep), config["Mission Multi-Sweep runs"]) if multi_sweep != OFF else 0
         for entry in entries:
             swept += sweep_stage(task, entry)
         return Result.DONE if swept else Result.SKIPPED

@@ -13,6 +13,7 @@ from src.tasks.DailyRunTask import PARTS
 from src.tasks.DailyRunTask import RUN_ORDER
 from src.tasks.DailyRunTask import DailyRunTask
 from src.tasks.DailyRunTask import run_order
+from src.tasks.parts import OFF
 from src.tasks.parts import Part
 from src.tasks.parts import Result
 from src.tasks.parts import Setting
@@ -28,7 +29,7 @@ class FakePart(Part):
         """Set up the fake.
 
         Args:
-            name: Part name, also its on/off config key when `entry` is set.
+            name: Part name.
             result: What `run` returns, or the exception it raises.
             ran: Shared list each run appends `name` to.
             entry: The Run order entry it shares with other parts, or empty to be its own.
@@ -65,7 +66,7 @@ class TestDailyRun(BATestCase):
                            [("S", Result.SKIPPED, ""), ("A", Result.DONE, ""), ("B", RuntimeError("B broke"), ""), ("C1", Result.SKIPPED, "C"),
                             ("C2", Result.DONE, "C")]]
         # The task and its config outlive each test, so a saved order or switch would leak into the next one.
-        self.task.config.update({RUN_ORDER: ["A", "B", "C"], "C1": True, "C2": True})
+        self.task.config.update({RUN_ORDER: ["A", "B", "C"], "C": True})
         patcher = mock.patch.object(self.task, "go_lobby")
         patcher.start()
         self.addCleanup(patcher.stop)
@@ -83,10 +84,13 @@ class TestDailyRun(BATestCase):
             self.task.run()
         self.assertEqual(self.ran, ["S", "A", "B", "lobby", "C1", "C2"])
 
-    def test_only_listed_entries_and_switched_on_parts_run(self):
-        self.task.config.update({RUN_ORDER: ["C", "A"], "C1": False})
-        self.task.run()
-        self.assertEqual(self.ran, ["S", "C2", "A"])
+    def test_only_listed_and_switched_on_entries_run(self):
+        for switched, expected in [(True, ["S", "C1", "C2", "A"]), (False, ["S", "A"])]:
+            with self.subTest(switched=switched):
+                self.ran.clear()
+                self.task.config.update({RUN_ORDER: ["C", "A"], "C": switched})
+                self.task.run()
+                self.assertEqual(self.ran, expected)
 
     def test_dangerous_popup_ends_the_run(self):
         # Carrying on would hand the next part a screen with a purchase prompt on it.
@@ -114,7 +118,7 @@ class TestDailyRun(BATestCase):
         self.assertEqual(self.task.info_get("C2"), "DONE")
 
     def test_run_order_offers_the_cafe_once_and_allows_repeats(self):
-        # Against the real `PARTS`: the Cafe's three parts are one pickable entry with their own switches, no other part has a switch,
+        # Against the real `PARTS`: the Cafe's three parts are one pickable entry with one switch, no other entry has a switch,
         # and the Shop's, Mission's, Event's, Bounty's, Scrimmage's, Commissions', Tactical Challenge's and Crafting's own settings each get a
         # section of their own.
         shop = ["Normal items", "Tactical Challenge items", "Tactical Challenge refreshes"]
@@ -124,11 +128,19 @@ class TestDailyRun(BATestCase):
         self.assertEqual(run_order_type["options_available"], ["Cafe", "Lessons", "MomoTalk", "Club", "Mail", "Free Daily Pack", "Shop", "Mission", "Event", "Bounty", "Scrimmage", "Commissions",
                                                                "Tactical Challenge", "Crafting", "Tasks"])
         self.assertTrue(run_order_type["allow_duplication"])
-        self.assertEqual(set(self.task.default_config), {RUN_ORDER, "Cafe Earnings", "Cafe Invite", "Cafe Headpat", *shop, *mission, *event, "Bounty location", "Scrimmage academy",
+        self.assertEqual(set(self.task.default_config), {RUN_ORDER, "Cafe", *shop, *mission, *event, "Bounty location", "Scrimmage academy",
                                                             "Commissions request", "Commissions sweeps", "Tactical Challenge tickets", "Crafting nodes"})
-        self.assertEqual(self.task.config_sections, [("Cafe", ["Cafe Earnings", "Cafe Invite", "Cafe Headpat"]), ("Shop", shop), ("Mission", mission), ("Event", event),
+        self.assertEqual(self.task.config_sections, [("Shop", shop), ("Mission", mission), ("Event", event),
                                                        ("Bounty", ["Bounty location"]), ("Scrimmage", ["Scrimmage academy"]), ("Commissions", ["Commissions request", "Commissions sweeps"]),
                                                        ("Tactical Challenge", ["Tactical Challenge tickets"]), ("Crafting", ["Crafting nodes"])])
+
+    def test_dependent_rows_name_a_setting_that_can_be_off(self):
+        # A misspelled or un-turn-off-able `needs` would leave the row never locking, with nothing to show for it.
+        self.assertEqual(len(self.task.config_needs), 4)
+        for key, needed in self.task.config_needs.items():
+            with self.subTest(key):
+                types = self.task.config_type[needed]
+                self.assertTrue(OFF in types.get("options", []) or "options_available" in types)
 
     def test_wrong_android_display_stops_the_run_before_any_part(self):
         # MuMu reports its size portrait, and an override line beats the physical one.

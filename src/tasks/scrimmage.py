@@ -4,6 +4,7 @@ Campaign opens Scrimmage's Academy Select, and `TicketSweepPart` does the rest. 
 """
 
 from src.tasks.pages import SCRIMMAGE_SELECT
+from src.tasks.parts import OFF
 from src.tasks.parts import Setting
 from src.tasks.sweep import TicketSweepPart
 
@@ -24,9 +25,9 @@ class ScrimmagePart(TicketSweepPart):
     description = "Sweeps your Scrimmage tickets on the latest stage at the academy you pick."
     info = "Only a 3-starred stage can be swept. Each sweep also costs AP."
     settings = (
-        Setting("Scrimmage academy", "Trinity", "Which academy's Scrimmage to sweep.",
+        Setting("Scrimmage academy", "Trinity", "Which academy's Scrimmage to sweep. Off sweeps nothing.",
                 "Each academy drops Exclusive Weapon Growth materials for its own students.",
-                {"type": "drop_down", "options": list(ACADEMIES)}),
+                {"type": "drop_down", "options": [OFF, *ACADEMIES]}),
     )
     tile = SCRIMMAGE_TILE
     select_page = SCRIMMAGE_SELECT

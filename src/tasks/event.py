@@ -20,6 +20,7 @@ from src.tasks.pages import EVENT
 from src.tasks.pages import MISSION_INFO
 from src.tasks.pages import REWARD
 from src.tasks.pages import STORY
+from src.tasks.parts import OFF
 from src.tasks.parts import Part
 from src.tasks.parts import Result
 from src.tasks.parts import Setting
@@ -449,10 +450,10 @@ class EventPart(Part):
     settings = (
         Setting("Event Story", False, "Plays the running event's Story: skips each episode and fights each battle.",
                 "Runs before the Quest runs, since the Story unlocks Quest stages. Each entry costs AP like a stage."),
-        Setting("Event Quest stage", "Off", "Which Quest stage to run on the event.", "Only an event with a Quest tab is used.",
-                {"type": "drop_down", "options": ["Off", *map(str, range(1, QUESTS + 1))]}),
+        Setting("Event Quest stage", OFF, "Which Quest stage to run on the event.", "Only an event with a Quest tab is used.",
+                {"type": "drop_down", "options": [OFF, *map(str, range(1, QUESTS + 1))]}),
         Setting("Event Quest runs", 0, "How many times to run it. 0 runs as many as your AP allows.",
-                "A stage not cleared yet is fought once first, and that counts as a run.", {"min": 0, "max": 99}),
+                "A stage not cleared yet is fought once first, and that counts as a run.", {"min": 0, "max": 99}, needs="Event Quest stage"),
     )
 
     def run(self, task) -> Result:
@@ -468,7 +469,7 @@ class EventPart(Part):
             RuntimeError: A Story row did not clear, or the Quest pick is locked, out of reach or has 1-2 stars, or a fight or sweep failed.
         """
         config = task.part_config()
-        if not config["Event Story"] and config["Event Quest stage"] == "Off":
+        if not config["Event Story"] and config["Event Quest stage"] == OFF:
             task.log_info("Event: nothing set")
             return Result.SKIPPED
         task.go(CAMPAIGN)
@@ -490,7 +491,7 @@ class EventPart(Part):
 
             visit_events(task, clear)
         quest = Result.SKIPPED
-        if config["Event Quest stage"] != "Off":
+        if config["Event Quest stage"] != OFF:
             quest = self.run_quest(task, int(config["Event Quest stage"]), config["Event Quest runs"])
         return Result.DONE if played or quest == Result.DONE else Result.SKIPPED
 

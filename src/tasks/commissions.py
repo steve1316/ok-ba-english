@@ -5,6 +5,7 @@ sweeps as many times as its own setting asks, and its Notice names the AP total 
 """
 
 from src.tasks.pages import COMMISSIONS_SELECT
+from src.tasks.parts import OFF
 from src.tasks.parts import Setting
 from src.tasks.sweep import AP_BOX
 from src.tasks.sweep import TicketSweepPart
@@ -25,10 +26,10 @@ class CommissionsPart(TicketSweepPart):
     description = "Sweeps the latest stage of the Commission you pick with AP."
     info = "Only a 3-starred stage can be swept."
     settings = (
-        Setting("Commissions request", "Base Defense", "Which Commission to sweep.", "Base Defense drops Student EXP items. Item Retrieval drops Credits.",
-                {"type": "drop_down", "options": list(REQUESTS)}),
+        Setting("Commissions request", "Base Defense", "Which Commission to sweep. Off sweeps nothing.", "Base Defense drops Student EXP items. Item Retrieval drops Credits.",
+                {"type": "drop_down", "options": [OFF, *REQUESTS]}),
         Setting("Commissions sweeps", 0, "How many times to sweep. 0 sweeps as many times as your AP allows.",
-                "Each sweep costs AP. Fewer are swept when the AP runs short.", {"min": 0, "max": 99}),
+                "Each sweep costs AP. Fewer are swept when the AP runs short.", {"min": 0, "max": 99}, needs="Commissions request"),
     )
     tile = COMMISSIONS_TILE
     select_page = COMMISSIONS_SELECT

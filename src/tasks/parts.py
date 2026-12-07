@@ -12,6 +12,10 @@ from src.tasks.BaseBATask import BaseBATask
 # The task tabs: Daily Run on one, the tasks that run a single part on the other.
 DAILY_GROUP = "Daily"
 SINGLE_GROUP = "Single Parts"
+# The dropdown choice, or number choice, that turns a setting off.
+OFF = "Off"
+# The choices of a small count that can be turned off.
+COUNT_OPTIONS = [OFF, "1", "2", "3"]
 
 
 class Setting(NamedTuple):
@@ -27,6 +31,20 @@ class Setting(NamedTuple):
     info: str
     # The row's ok-script `config_type` entry, such as a list's options or a number's range. None leaves the editor to the default.
     type: dict | None = None
+    # The key of the setting this one depends on. The row is locked while that one is `OFF` or an empty list.
+    needs: str = ""
+
+
+def off_as_zero(choice: str) -> int:
+    """Read a `COUNT_OPTIONS` pick as a number.
+
+    Args:
+        choice: The saved value of a setting offering `COUNT_OPTIONS`.
+
+    Returns:
+        The count, 0 for `OFF`.
+    """
+    return 0 if choice == OFF else int(choice)
 
 
 class Result(Enum):
@@ -40,15 +58,18 @@ class Result(Enum):
 class Part:
     """One workflow in a daily run, such as collecting mail."""
 
-    # Shown in the run summary and used as the on/off config key of a part with a switch.
+    # Shown in the run summary.
     name = ""
-    # One line saying what it does, under its switch or on its single-part task.
+    # One line saying what it does, on its single-part task.
     description = ""
-    # The fine print on the switch's info icon.
+    # The fine print behind its single-part task's Instructions button.
     info = ""
-    # The Run order entry the part shares with the parts that run alongside it, such as the Cafe's three. Each part in a shared entry gets
-    # an on/off switch under a header of that name. Empty makes the part its own entry, run whenever it is listed, with no switch.
+    # The Run order entry the part shares with the parts that run alongside it, such as the Cafe's three. A shared entry gets one on/off
+    # switch keyed by its name. Empty makes the part its own entry, run whenever it is listed, with no switch.
     entry = ""
+    # The line under a shared entry's switch, and the fine print on its info icon.
+    entry_description = ""
+    entry_info = ""
     # The part's own settings. Parts read them through `task.part_config()`, so a part run alone sees what Daily Run saved.
     settings: tuple[Setting, ...] = ()
 

@@ -247,6 +247,12 @@ class TestCrafting(BATestCase):
                 if outcomes[0]:
                     self.assertIn(f"Crafting: slot 1 {outcomes[0][0]}", lines)
 
+    def test_off_claims_and_starts_nothing(self):
+        with mock.patch.object(self.task, "go"), mock.patch.object(self.task, "part_config", return_value={"Crafting nodes": "Off"}), \
+                mock.patch("src.tasks.crafting.press_lit", return_value=True), mock.patch("src.tasks.crafting.craft_slot") as craft:
+            self.assertEqual(CraftingPart().run(self.task), Result.DONE)
+        craft.assert_not_called()
+
     def test_a_keystone_is_only_taken_beside_the_pieces(self):
         """Refuses Node 1's Keystone tile, before any tile click, when the Pieces icon is not right of it."""
         sent = self.record_inputs()

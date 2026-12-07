@@ -17,9 +17,11 @@ from src.tasks.pages import CRAFT_MAP
 from src.tasks.pages import CRAFT_MATERIALS
 from src.tasks.pages import CRAFT_NOTICE
 from src.tasks.pages import CRAFT_READY
+from src.tasks.parts import COUNT_OPTIONS
 from src.tasks.parts import Part
 from src.tasks.parts import Result
 from src.tasks.parts import Setting
+from src.tasks.parts import off_as_zero
 from src.tasks.sweep import press_until
 
 # The Crafting List's three slots, top to bottom.
@@ -396,13 +398,15 @@ class CraftingPart(Part):
     description = "Claims finished crafts, then starts a craft in each empty slot with Keystones or Keystone Pieces."
     info = "Never uses any other material, Quick Craft or Acceleration Tickets. Sub-nodes are picked by a fixed priority list."
     settings = (
-        Setting("Crafting nodes", 1,
-                "How many nodes each craft goes to. Node 1 costs a Keystone or 10 Pieces, Node 2 20 Pieces, Node 3 50 Pieces.",
-                "A craft short of Pieces stops at the deepest node it can pay for.", {"min": 1, "max": 3}),
+        Setting("Crafting nodes", "1",
+                "How many nodes each craft goes to. Node 1 costs a Keystone or 10 Pieces, Node 2 20 Pieces, Node 3 50 Pieces. Off only claims finished crafts.",
+                "A craft short of Pieces stops at the deepest node it can pay for.", {"type": "drop_down", "options": COUNT_OPTIONS}),
     )
 
     def run(self, task) -> Result:
-        """Open the Crafting List, press Claim All when lit, and fill the empty slots until Node 1 cannot be paid. Ends on the list.
+        """Open the Crafting List, press Claim All when lit, and unless the setting is Off fill the empty slots until Node 1 cannot be paid.
+
+        Ends on the list.
 
         Args:
             task: The running `DailyRunTask`.
@@ -415,9 +419,9 @@ class CraftingPart(Part):
         """
         task.go(CRAFT_LIST)
         claimed = press_lit(task, CRAFT_LIST, (CLAIM_ALL,), self.name)
-        wanted = task.part_config()[self.settings[0].key]
+        wanted = off_as_zero(task.part_config()[self.settings[0].key])
         crafted = 0
-        for slot in empty_slots(task):
+        for slot in empty_slots(task) if wanted else ():
             picks = craft_slot(task, slot, wanted)
             if picks is None:
                 task.log_info(f"{self.name}: not enough Keystones or Pieces")
