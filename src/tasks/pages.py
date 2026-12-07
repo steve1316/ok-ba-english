@@ -40,6 +40,7 @@ MOMOTALK = "momotalk"
 MOMOTALK_UNREAD = "momotalk_unread"
 RELATIONSHIP_STORIES = "relationship_stories"
 SORT = "sort"
+MOMOTALK_SORT = "momotalk_sort"
 INVITE = "invite"
 EARNINGS_PANEL = "earnings"
 OVERFLOW = "mail_overflow"
@@ -211,6 +212,8 @@ DIALOGS = {probe.name: probe for probe in [
     Probe(CLUB_REWARD, title=re.compile(r"Club Attendance"), box=(0.30, 0.19, 0.70, 0.27)),
     # The Cafe's invite flow, each over the one after it, so the topmost is named first. The invite confirm is known only by its button.
     Probe(SORT, title=re.compile(r"^Sort$"), box=(0.32, 0.26, 0.42, 0.32)),
+    # The lobby window's own Sort panel, over its unread list and left of the Cafe's.
+    Probe(MOMOTALK_SORT, title=re.compile(r"^Sort$"), box=(0.17, 0.29, 0.25, 0.36)),
     Probe(INVITE, title=re.compile(r"^Confirm"), box=(0.25, 0.6, 0.75, 0.88)),
     # MomoTalk opens from the Cafe and from the lobby, whose template still matches through it. The lobby window's title sits further left.
     # Its chat tab and a chat's Relationship Stories panel are named over it.

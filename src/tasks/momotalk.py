@@ -1,8 +1,8 @@
 """The MomoTalk part: answer every unread chat and claim each Relationship Story by skipping it.
 
-A chat is worked by acting on the lowest Reply header or Relationship Story button in its pane until the pane holds still. Reply always
-takes option 1, since the choice changes nothing, and a story is skipped for its Pyroxene. A row stays badged while it is selected, so
-the list loop remembers the names it has worked.
+The list is first sorted by Unread, highest first, so the badged chats lead it. A chat is worked by acting on the lowest Reply header or
+Relationship Story button in its pane until the pane holds still. Reply always takes option 1, since the choice changes nothing, and a story
+is skipped for its Pyroxene. A row stays badged while it is selected, so the list loop remembers the names it has worked.
 """
 
 import re
@@ -14,10 +14,15 @@ import cv2
 import numpy as np
 
 from src.tasks.BaseBATask import BADGE_RED
+from src.tasks.BaseBATask import RETRY_AFTER
 from src.tasks.battle import skip_story
+from src.tasks.cafe import DOWN
+from src.tasks.cafe import UP
+from src.tasks.cafe import arrow
 from src.tasks.pages import ENTRY
 from src.tasks.pages import LOBBY
 from src.tasks.pages import MOMOTALK
+from src.tasks.pages import MOMOTALK_SORT
 from src.tasks.pages import MOMOTALK_UNREAD
 from src.tasks.pages import RELATIONSHIP_STORIES
 from src.tasks.pages import STORY as STORY_PAGE
@@ -29,6 +34,15 @@ from src.tasks.sweep import press_until
 UNREAD_TAB = (0.134, 0.38)
 # The MomoTalk window's X, in frame fractions.
 CLOSE = (0.875, 0.165)
+# The unread list's sort field, which opens its Sort panel, and where its name is read.
+SORT_FIELD = (0.415, 0.246)
+SORT_FIELD_BOX = (0.37, 0.22, 0.46, 0.275)
+# The button that flips the unread list's order, and where its arrow is read.
+SORT_ORDER = (0.494, 0.246)
+SORT_ORDER_BOX = (0.47, 0.215, 0.525, 0.28)
+# The Sort panel's Unread choice and its Confirm.
+SORT_UNREAD = (0.434, 0.411)
+SORT_CONFIRM = (0.35, 0.66)
 # Where a chat row is clicked, left of its badge, as a fraction of frame width.
 ROW_X = 0.30
 # The strip the row count badges sit in, as (x, y, to_x, to_y) frame fractions.
@@ -94,6 +108,46 @@ class Step(NamedTuple):
     kind: str
     # Where to click for it, in frame fractions.
     point: tuple[float, float]
+
+
+def sorted_by_unread(task: Any) -> bool:
+    """Say whether the unread list's sort field reads Unread, either way round.
+
+    Args:
+        task: The running `BaseBATask`, on `MOMOTALK_UNREAD`.
+
+    Returns:
+        True when it does.
+    """
+    return "Unread" in " ".join(task.read_texts(SORT_FIELD_BOX))
+
+
+def sort_unread(task: Any):
+    """Sort the unread list by Unread, highest first, touching only what is not set already.
+
+    Args:
+        task: The running `BaseBATask`, on `MOMOTALK_UNREAD`.
+
+    Raises:
+        RuntimeError: The list still did not read as sorted afterwards.
+    """
+    if not sorted_by_unread(task):
+        # The panel slides in and takes a moment to register a choice, like the Cafe's. A tap on either too soon is lost.
+        task.click_through(SORT_FIELD, MOMOTALK_UNREAD, {MOMOTALK_SORT})
+        task.wait_any({MOMOTALK_SORT}, hold=RETRY_AFTER)
+        task.click_relative(*SORT_UNREAD)
+        task.wait_any({MOMOTALK_SORT}, hold=RETRY_AFTER)
+        task.click_through(SORT_CONFIRM, MOMOTALK_SORT, {MOMOTALK_UNREAD})
+        if not sorted_by_unread(task):
+            raise RuntimeError("the unread list would not sort by Unread")
+    # Only an up arrow is tapped, since a tap on an unread arrow could flip a list that was right.
+    sign = arrow(task, SORT_ORDER_BOX)
+    if sign == UP:
+        task.click_relative(*SORT_ORDER)
+        task.wait_any({MOMOTALK_UNREAD}, hold=RETRY_AFTER)
+        sign = arrow(task, SORT_ORDER_BOX)
+    if sign != DOWN:
+        raise RuntimeError("the unread list would not sort highest first")
 
 
 def badged_rows(task: Any) -> list[Row]:
@@ -265,6 +319,7 @@ class MomoTalkPart(Part):
             task.go_lobby()
             if task.click_through(ENTRY[MOMOTALK], LOBBY, {MOMOTALK, MOMOTALK_UNREAD}) == MOMOTALK:
                 task.click_through(UNREAD_TAB, MOMOTALK, {MOMOTALK_UNREAD})
+            sort_unread(task)
             worked = work_list(task)
         finally:
             # `go_lobby` has no Home button to press on this window, so the part closes it. A failure can leave an old frame behind.

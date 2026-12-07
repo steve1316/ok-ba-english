@@ -1,6 +1,6 @@
 """Checks the MomoTalk part: which unread rows it opens, which reply or story it acts on, and when a chat counts as finished.
 
-The frames were captured live on the Steam client and live in git-ignored `captures/momotalk/pc/`, so these tests skip elsewhere.
+The frames were captured live on the Steam client and MuMu and live in git-ignored `captures/momotalk/`, so these tests skip elsewhere.
 """
 
 import unittest
@@ -16,12 +16,17 @@ from src.tasks.momotalk import BEGIN
 from src.tasks.momotalk import CLOSE
 from src.tasks.momotalk import REPLY
 from src.tasks.momotalk import ROW_X
+from src.tasks.momotalk import SORT_CONFIRM
+from src.tasks.momotalk import SORT_FIELD
+from src.tasks.momotalk import SORT_ORDER
+from src.tasks.momotalk import SORT_UNREAD
 from src.tasks.momotalk import STORY
 from src.tasks.momotalk import UNREAD_TAB
 from src.tasks.momotalk import MomoTalkPart
 from src.tasks.momotalk import badged_rows
 from src.tasks.momotalk import next_step
 from src.tasks.momotalk import read_step
+from src.tasks.momotalk import sort_unread
 from src.tasks.momotalk import work_chat
 from src.tasks.momotalk import work_list
 from src.tasks.pages import ENTRY
@@ -30,6 +35,7 @@ from src.tasks.pages import REWARD
 from src.tasks.parts import Result
 
 PC = "momotalk/pc/"
+ANDROID = "momotalk/android/"
 # The lobby, the Student tab, the unread list, then the list after each of three chats and the scroll, then the lobby after the close.
 OPENED = [PC + frame for frame in ("m00_lobby", "m01_student_tab", "m02_unread_tab", *["m16_chat_ended"] * 4, "m00_lobby")]
 
@@ -70,6 +76,13 @@ def without_dots():
 
 class TestMomoTalk(BATestCase):
     task_class = BaseBATask
+
+    def setUp(self):
+        super().setUp()
+        # The part's flow frames are the Steam walkthrough's, whose list is sorted by Newest. The sort has its own test.
+        patcher = mock.patch("src.tasks.momotalk.sort_unread")
+        patcher.start()
+        self.addCleanup(patcher.stop)
 
     def assert_step(self, step, kind: str, point: tuple[float, float]):
         """Check a step's kind and that its point lands within 0.02 of a measured one.
@@ -160,6 +173,20 @@ class TestMomoTalk(BATestCase):
         with mock.patch("src.tasks.momotalk.QUIET", 0.5):
             self.assertEqual(work_chat(self.task), 1)
         self.assertEqual(len(sent), 6, sent)
+
+    def test_the_list_is_sorted_by_unread_highest_first(self):
+        # Lowest first, the badged chats sit at the end of a list far longer than `MAX_SCROLLS` reaches.
+        done, panel = ANDROID + "a01_unread_desc", ANDROID + "a02_sort_panel"
+        for case, frames, expected in [
+            ("already sorted", [done], []),
+            ("lowest first", [ANDROID + "a03_unread_asc", done], [SORT_ORDER]),
+            ("another field", [PC + "m02_unread_tab", panel, panel, done], [SORT_FIELD, SORT_UNREAD, SORT_CONFIRM]),
+        ]:
+            with self.subTest(case):
+                sent = self.record_inputs()
+                self.show_per_input(sent, *frames)
+                sort_unread(self.task)
+                self.assert_clicks(sent, expected)
 
     def test_no_lobby_badge_is_skipped_without_a_click(self):
         sent = self.record_inputs()
