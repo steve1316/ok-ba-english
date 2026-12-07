@@ -54,6 +54,20 @@ def pasted(base: str, source: str, rows: tuple[float, float], to_y: float):
     return frame
 
 
+def without_dots():
+    """Load the typing frame with two of its typing dots painted over, one step of their animation.
+
+    Returns:
+        The edited frame.
+    """
+    frame = load_frame(PC + "m14_typing")
+    height, width = frame.shape[:2]
+    # Fractions of the 2137x1202 capture: the left two dots, and a pixel of the bubble's own colour.
+    colour = frame[int(height * 600 / 1202), int(width * 1295 / 2137)].copy()
+    frame[int(height * 605 / 1202):int(height * 630 / 1202), int(width * 1300 / 2137):int(width * 1340 / 2137)] = colour
+    return frame
+
+
 class TestMomoTalk(BATestCase):
     task_class = BaseBATask
 
@@ -116,6 +130,15 @@ class TestMomoTalk(BATestCase):
         self.assertIsNotNone(step)
         self.assertEqual(step.kind, REPLY)
 
+    def test_typing_dots_keep_the_chat_open(self):
+        # Only the dots move while a student types, a few hundred pixels of the pane.
+        dots = without_dots()
+        self.show_timed((PC + "m14_typing", 0.6), (dots, 0.6), (PC + "m14_typing", 0.6), (dots, 0.6), (PC + "m15_reply_two_b", 1))
+        with mock.patch("src.tasks.momotalk.QUIET", 1.0):
+            step = next_step(self.task)
+        self.assertIsNotNone(step)
+        self.assertEqual(step.kind, REPLY)
+
     def test_a_still_pane_ends_the_chat(self):
         self.show(PC + "m16_chat_ended")
         with mock.patch("src.tasks.momotalk.QUIET", 0.5):
@@ -128,6 +151,15 @@ class TestMomoTalk(BATestCase):
         with mock.patch("src.tasks.momotalk.QUIET", 0.5):
             self.assertEqual(work_chat(self.task), 2)
         self.assert_clicks(sent, [(0.745, 0.817), BEGIN, battle.MENU, battle.MENU_SKIP, battle.SKIP_CONFIRM, POPUP_ACTIONS[REWARD], (0.745, 0.696)])
+
+    def test_a_claimed_story_button_is_not_pressed_again(self):
+        # The chat can end on its Relationship Event box, which keeps its button after the story is claimed.
+        sent = self.record_inputs()
+        self.show_per_input(sent, *[PC + frame for frame in ("m17_relationship_event_b", "m07_story_panel", "m09_story_screen", "m10_story_menu",
+                                                             "m11_skip_summary", "m12_reward", "m17_relationship_event_b")])
+        with mock.patch("src.tasks.momotalk.QUIET", 0.5):
+            self.assertEqual(work_chat(self.task), 1)
+        self.assertEqual(len(sent), 6, sent)
 
     def test_no_lobby_badge_is_skipped_without_a_click(self):
         sent = self.record_inputs()
@@ -146,6 +178,14 @@ class TestMomoTalk(BATestCase):
         # The close's retry can send it twice when the first read after it, on the frame from before, is slower than `RETRY_AFTER`.
         self.assertEqual(sent[-1], CLOSE)
         self.assert_clicks([item for item in sent if item not in ("scroll", CLOSE)], [ENTRY[MOMOTALK], UNREAD_TAB, (ROW_X, 0.453), (ROW_X, 0.560), (ROW_X, 0.667)])
+
+    def test_a_window_that_opens_on_the_unread_tab_is_worked_and_closed(self):
+        sent = self.record_inputs()
+        self.show_per_input(sent, OPENED[0], *OPENED[2:])
+        with mock.patch("src.tasks.momotalk.work_chat", return_value=1):
+            self.assertEqual(MomoTalkPart().run(self.task), Result.DONE)
+        self.assertNotIn(UNREAD_TAB, sent)
+        self.assertEqual(sent[-1], CLOSE)
 
     def test_a_worked_row_is_not_opened_again(self):
         # Kotori stays badged "1" while selected after her chat ended, so only the worked names keep her from a third click.

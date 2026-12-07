@@ -15,6 +15,7 @@ import numpy as np
 
 from src.tasks.BaseBATask import BADGE_RED
 from src.tasks.battle import skip_story
+from src.tasks.pages import ENTRY
 from src.tasks.pages import LOBBY
 from src.tasks.pages import MOMOTALK
 from src.tasks.pages import MOMOTALK_UNREAD
@@ -55,12 +56,16 @@ OPTION_DROP = 0.078
 STORY_MIN_Y = 0.78
 # The Relationship Stories panel's Begin Relationship Story button, in frame fractions.
 BEGIN = (0.718, 0.785)
-# Side of the grey square the pane is shrunk to before two frames are compared, in pixels.
-PANE_SIDE = 64
-# Mean grey difference over which the pane counts as changed. Two different chat frames differ by 34-50 and one frame from itself by 0.
-CHANGED = 1.0
+# Side of the grey square the pane is resized to before two frames are compared, so the pixel count below holds at any resolution.
+PANE_SIDE = 480
+# Least grey difference for a pixel of that square to count as changed, and how many such pixels mean the pane moved. A still pane has
+# none, and two typing dots going out is about 50.
+PIXEL_CHANGE = 30
+CHANGED_PIXELS = 15
 # Seconds the pane must hold still with nothing to act on before the chat counts as finished. A story button came ~4 s after its message.
 QUIET = 6.0
+# Most seconds to wait for one step, so a pane that never holds still cannot hold the run.
+STEP_TIMEOUT = 60
 # Most steps one chat may take, so a chat that keeps going cannot hold the run.
 MAX_STEPS = 40
 # Seconds a story may take to start after Begin, through its title card.
@@ -137,7 +142,7 @@ def read_step(task: Any) -> Step | None:
 
 
 def pane_crop(task: Any) -> np.ndarray:
-    """Shrink the chat pane to a small grey square, for telling whether it changed.
+    """Resize the chat pane to a grey square, for telling whether it changed.
 
     Args:
         task: The running `BaseBATask`, with a chat open.
@@ -151,32 +156,35 @@ def pane_crop(task: Any) -> np.ndarray:
     return cv2.resize(grey, (PANE_SIDE, PANE_SIDE), interpolation=cv2.INTER_AREA).astype(np.int16)
 
 
-def next_step(task: Any) -> Step | None:
+def next_step(task: Any, claimed: bool = False) -> Step | None:
     """Wait for the chat's next step, while the student types, until the pane holds still for `QUIET`.
 
     Args:
         task: The running `BaseBATask`, on `MOMOTALK_UNREAD` with a chat open.
+        claimed: Whether `work_chat` already claimed a story here. Its button stays in the chat, so story buttons are then ignored.
 
     Returns:
-        The step, or None once the pane held still with nothing to act on, so the chat is finished.
+        The step, or None once the pane held still with nothing to act on, or after `STEP_TIMEOUT`, so the chat is finished.
     """
     last, still_since = None, 0.0
-    while True:
+    deadline = time.time() + STEP_TIMEOUT
+    while time.time() < deadline:
         task.next_frame()
         task.wait_any({MOMOTALK_UNREAD}, hold=0)
         step = read_step(task)
-        if step:
+        if step and not (claimed and step.kind == STORY):
             return step
         crop = pane_crop(task)
-        if last is None or np.abs(crop - last).mean() > CHANGED:
+        if last is None or np.count_nonzero(np.abs(crop - last) > PIXEL_CHANGE) > CHANGED_PIXELS:
             still_since = time.time()
         last = crop
         if time.time() - still_since >= QUIET:
             return None
+    return None
 
 
 def work_chat(task: Any) -> int:
-    """Answer the open chat's Replies with option 1 and skip its Relationship Stories, until it is finished.
+    """Answer the open chat's Replies with option 1 and skip its Relationship Story, until it is finished.
 
     Args:
         task: The running `BaseBATask`, on `MOMOTALK_UNREAD` with a chat open.
@@ -187,8 +195,9 @@ def work_chat(task: Any) -> int:
     Raises:
         RuntimeError: A reply did not send.
     """
+    claimed = False
     for taken in range(MAX_STEPS):
-        step = next_step(task)
+        step = next_step(task, claimed)
         if step is None:
             return taken
         if step.kind == REPLY:
@@ -198,6 +207,7 @@ def work_chat(task: Any) -> int:
             task.click_through(step.point, MOMOTALK_UNREAD, {RELATIONSHIP_STORIES})
             task.click_through(BEGIN, RELATIONSHIP_STORIES, {STORY_PAGE}, STORY_TIMEOUT)
             skip_story(task, {MOMOTALK_UNREAD})
+            claimed = True
     return MAX_STEPS
 
 
@@ -250,9 +260,10 @@ class MomoTalkPart(Part):
         """
         if task.nothing_badged(MOMOTALK):
             return Result.SKIPPED
-        task.go(MOMOTALK)
         try:
-            if task.current_page({MOMOTALK_UNREAD}) != MOMOTALK_UNREAD:
+            # Not `go`, since the window can open on either tab and `go` waits for one name.
+            task.go_lobby()
+            if task.click_through(ENTRY[MOMOTALK], LOBBY, {MOMOTALK, MOMOTALK_UNREAD}) == MOMOTALK:
                 task.click_through(UNREAD_TAB, MOMOTALK, {MOMOTALK_UNREAD})
             worked = work_list(task)
         finally:
