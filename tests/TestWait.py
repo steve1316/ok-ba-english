@@ -16,12 +16,15 @@ from src.tasks.BaseBATask import POPUP_ACTIONS
 from src.tasks.pages import REWARD
 from src.tasks.pages import TITLE
 from src.tasks.parts import Result
+from src.tasks.start_game import IDLE_TAP
 from src.tasks.start_game import StartGamePart
 
 # Live captures of a game start on each client, and of the popups the lobby throws after a daily reset.
 START = "core_loop/start/"
 ANDROID_START = "core_loop/start/android/"
 RESET = "core_loop/reset/"
+# The lobby after the game sat idle, with nothing on it to read, and as one tap brought it back.
+IDLE = "start_game/android/"
 
 
 class TestWait(BATestCase):
@@ -85,6 +88,20 @@ class TestWait(BATestCase):
                 self.task.lobby_seen = False
                 self.show(*frames)
                 with mock.patch("src.tasks.start_game.LOBBY_HOLD", 0.5):
+                    self.assertEqual(StartGamePart().run(self.task), Result.DONE)
+                self.assert_clicks(sent, clicks)
+
+    def test_start_game_taps_an_idle_lobby_awake(self):
+        # A screen that goes unnamed only briefly, such as a transition, is left alone.
+        for case, idle, clicks in [("stays idle", 60, [IDLE_TAP]), ("passes on its own", 0.5, [])]:
+            with self.subTest(case):
+                sent = self.record_inputs()
+                self.task.lobby_seen = False
+                if clicks:
+                    self.show_per_input(sent, IDLE + "lobby_bare", IDLE + "lobby")
+                else:
+                    self.show_timed((IDLE + "lobby_bare", idle), (IDLE + "lobby", 60))
+                with mock.patch("src.tasks.start_game.LOBBY_HOLD", 0.5), mock.patch("src.tasks.start_game.IDLE_TAP_AFTER", 2.0):
                     self.assertEqual(StartGamePart().run(self.task), Result.DONE)
                 self.assert_clicks(sent, clicks)
 
