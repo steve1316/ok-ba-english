@@ -53,6 +53,7 @@ RANK_UP = "rank_up"
 SHOP = "shop"
 SHOP_BUY = "shop_buy"
 SHOP_REFRESH = "shop_refresh"
+SHOP_NO_REFRESH = "shop_no_refresh"
 CAMPAIGN = "campaign"
 BOUNTY_SELECT = "bounty_select"
 SCRIMMAGE_SELECT = "scrimmage_select"
@@ -195,6 +196,8 @@ DIALOGS = {probe.name: probe for probe in [
     # The Shop's purchase ("Notice") and refresh ("Guide") dialogs share their titles with other popups, so each is known by its body.
     Probe(SHOP_BUY, title=re.compile(r"purchase the selected"), box=(0.25, 0.19, 0.75, 0.27)),
     Probe(SHOP_REFRESH, title=re.compile(r"Refresh purchase"), box=(0.3, 0.31, 0.7, 0.37)),
+    # The Notice once today's refreshes are used up. Above the invite dialogs, whose Confirm probe its button matches.
+    Probe(SHOP_NO_REFRESH, title=re.compile(r"Cannot refresh"), box=(0.35, 0.43, 0.65, 0.50)),
     # OCR splits this title unevenly, such as "Purchase P", "Product".
     Probe(PURCHASE, title=re.compile(r"^Purchase"), box=(0.38, 0.08, 0.62, 0.15)),
     # Tactical Challenge's opponent and result dialogs, over its page. Above the invite dialogs, whose Confirm probe the result's button matches.

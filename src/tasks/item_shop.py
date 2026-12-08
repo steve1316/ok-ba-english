@@ -13,6 +13,7 @@ from src.tasks.BaseBATask import number
 from src.tasks.pages import REWARD
 from src.tasks.pages import SHOP
 from src.tasks.pages import SHOP_BUY
+from src.tasks.pages import SHOP_NO_REFRESH
 from src.tasks.pages import SHOP_REFRESH
 from src.tasks.parts import COUNT_OPTIONS
 from src.tasks.parts import OFF
@@ -20,6 +21,7 @@ from src.tasks.parts import Part
 from src.tasks.parts import Result
 from src.tasks.parts import Setting
 from src.tasks.parts import off_as_zero
+from src.tasks.sweep import press_until
 
 # The grid's reading box, in frame fractions. Its top edge is where a scrolled row's names start to be cut off.
 GRID_BOX = (0.49, 0.18, 0.95, 0.85)
@@ -50,7 +52,7 @@ TAB_SCROLL = ((0.12, 0.72), (0.12, 0.30))
 # A drag that scrolls the grid down about one row.
 ROW_SCROLL = ((0.72, 0.80), (0.72, 0.45))
 # The bottom bar: its "N product(s) currently selected" line, and its buttons.
-BAR_BOX = (0.50, 0.88, 0.75, 0.97)
+BAR_BOX = (0.485, 0.88, 0.75, 0.97)
 BAR_COUNT = re.compile(r"(\d+) product")
 PURCHASE_SELECTED = (0.909, 0.92)
 CANCEL_SELECTION = (0.795, 0.92)
@@ -70,6 +72,8 @@ REFRESHES = re.compile(r"(\d+)/(\d+)")
 REFRESH_COST_BOX = (0.50, 0.52, 0.65, 0.58)
 REFRESH_CONFIRM = (0.598, 0.668)
 REFRESH_CANCEL = (0.402, 0.668)
+# Confirm on the "Cannot refresh anymore." Notice.
+NO_REFRESH_CONFIRM = (0.499, 0.70)
 # The Tactical Challenge coins the player holds, top right. It still reads with the refresh dialog up.
 COINS_BOX = (0.55, 0.09, 0.70, 0.15)
 
@@ -273,6 +277,24 @@ def settle(task: Any):
     task.wait_any({SHOP})
 
 
+def bar_counts(bar: str, ticked: int) -> bool:
+    """Say whether the selection bar agrees with the number of cards ticked.
+
+    OCR drops a lone "1", so a bar with no number is accepted for a single tick. The purchase dialog's total and names are still checked.
+
+    Args:
+        bar: The text read in `BAR_BOX`.
+        ticked: How many cards were ticked.
+
+    Returns:
+        True when the bar's number matches.
+    """
+    selected = BAR_COUNT.search(bar)
+    if selected:
+        return int(selected.group(1)) == ticked
+    return ticked == 1 and bar.startswith("product")
+
+
 def refreshes_to_use(available: int, total: int, wanted: int) -> int:
     """Count the refreshes still to use today, counting the ones already spent against the setting.
 
@@ -314,7 +336,8 @@ def tick_picks(task: Any, items: list[Item], picks: list[str]) -> set[tuple[int,
                 continue
             if card.lit:
                 ticked.add(slot)
-                task.click_relative(*checkbox(card))
+                # A tick right on the heels of the last one is dropped, so the bar has to count each. A tick is a toggle, so it is never pressed twice.
+                press_until(task, checkbox(card), lambda: bar_counts(" ".join(task.read_texts(BAR_BOX)), len(ticked)), SHOP, retry_if=lambda: False)
             else:
                 passed.add(slot)
                 task.log_info(f"Shop: {item.option} is sold out")
@@ -348,8 +371,7 @@ def buy_tab(task: Any, items: list[Item], picks: list[str]) -> bool:
     if not ticked:
         return False
     settle(task)
-    selected = BAR_COUNT.search(" ".join(task.read_texts(BAR_BOX)))
-    if not selected or int(selected.group(1)) != len(ticked):
+    if not bar_counts(" ".join(task.read_texts(BAR_BOX)), len(ticked)):
         task.click_relative(*CANCEL_SELECTION)
         raise RuntimeError(f"Shop bar does not count the {len(ticked)} ticked, left unbought")
     task.click_through(PURCHASE_SELECTED, SHOP, {SHOP_BUY})
@@ -392,7 +414,10 @@ def refresh_tc(task: Any, picks: list[str], wanted: int) -> bool:
     bought = False
     refreshed = 0
     while wanted:
-        task.click_through(REFRESH, SHOP, {SHOP_REFRESH})
+        if task.click_through(REFRESH, SHOP, {SHOP_REFRESH, SHOP_NO_REFRESH}) == SHOP_NO_REFRESH:
+            task.click_through(NO_REFRESH_CONFIRM, SHOP_NO_REFRESH, {SHOP})
+            task.log_info("Shop: no refreshes left today")
+            break
         left = REFRESHES.search(" ".join(task.read_texts(REFRESHES_BOX)))
         cost, coins = number(task.read_texts(REFRESH_COST_BOX)), number(task.read_texts(COINS_BOX))
         task.step(f"Shop: the refresh reads a cost of {cost} with {coins} coins")
