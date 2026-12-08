@@ -1,9 +1,12 @@
 """One task per Daily Run part, so a part can be run on its own while it is built or tested.
 
-Each task starts the game first, then runs its one part. Unlike Daily Run, it lets an exception reach the executor, which shows it
-with its screenshot. The class names are fixed, since the MCP bridge and each task's config file are keyed by them.
+Each task starts the game first, then runs its one part, showing that part's settings, which are Daily Run's own values. Unlike Daily Run,
+it lets an exception reach the executor, which shows it with its screenshot. The class names are fixed, since the MCP bridge is keyed by them.
 """
 
+from collections.abc import Callable
+from collections.abc import Iterator
+from collections.abc import MutableMapping
 from typing import Any
 
 from src.fixes.task_icons import game_art
@@ -25,8 +28,98 @@ from src.tasks.parts import Part
 PARTS_BY_NAME = {part.name: part for part in PARTS}
 
 
+class SharedSettings(MutableMapping):
+    """One part's settings as a single-part task shows them: a window onto Daily Run's config, so there is one saved value for both."""
+
+    def __init__(self, source: Callable[[], Any], defaults: dict):
+        """Take the keys to show.
+
+        Args:
+            source: Returns Daily Run's config. Called on each use, since the config loads after the tasks are built.
+            defaults: The part's setting keys and their default values, in the order the card shows them.
+        """
+        self.source = source
+        self.defaults = defaults
+
+    def __getitem__(self, key: str) -> Any:
+        """Read one of the part's settings.
+
+        Args:
+            key: The config key.
+
+        Returns:
+            Daily Run's saved value.
+
+        Raises:
+            KeyError: The key is not one of this part's.
+        """
+        if key not in self.defaults:
+            raise KeyError(key)
+        return self.source()[key]
+
+    def __setitem__(self, key: str, value: Any):
+        """Save a setting to Daily Run's config.
+
+        Args:
+            key: The config key.
+            value: The new value, from the settings card or the MCP bridge.
+        """
+        self.source()[key] = value
+
+    def __delitem__(self, key: str):
+        """Refuse to drop a setting, which would take it from Daily Run.
+
+        Args:
+            key: The config key.
+
+        Raises:
+            TypeError: Always.
+        """
+        raise TypeError(f"{key} belongs to Daily Run")
+
+    def __iter__(self) -> Iterator[str]:
+        """List the part's setting keys.
+
+        Returns:
+            An iterator over the keys.
+        """
+        return iter(self.defaults)
+
+    def __len__(self) -> int:
+        """Count the part's settings.
+
+        Returns:
+            How many there are.
+        """
+        return len(self.defaults)
+
+    def has_user_config(self) -> bool:
+        """Tell ok-script's settings card there are rows to show.
+
+        Returns:
+            True.
+        """
+        return True
+
+    def get_default(self, key: str) -> Any:
+        """Give a setting's default, which the card's editors ask for.
+
+        Args:
+            key: The config key.
+
+        Returns:
+            The default value, or None for another key.
+        """
+        return self.defaults.get(key)
+
+    def reset_to_default(self):
+        """Put this part's settings back to their defaults, leaving the rest of Daily Run's alone."""
+        for key, value in self.defaults.items():
+            self[key] = value
+
+
 class SinglePartTask(BaseBATask):
-    """A one-time task that starts the game, then runs `part` alone. It has no settings of its own."""
+    """A one-time task that starts the game, then runs `part` alone, with the part's settings on its card."""
 
     # The part this task runs, set by each subclass.
     part: Part
@@ -44,10 +137,25 @@ class SinglePartTask(BaseBATask):
         self.name = self.part.name
         self.description = self.part.description
         self.instructions = self.part.info
-        self.default_config = {}
+        settings = self.part.settings
+        self.default_config = {setting.key: setting.default for setting in settings}
+        self.config_description = {setting.key: setting.description for setting in settings}
+        self.config_type = {setting.key: setting.type for setting in settings if setting.type}
+        # For `src.fixes.sections` and `src.fixes.row_hints`, as on Daily Run.
+        self.config_info = {setting.key: setting.info for setting in settings}
+        self.config_needs = {setting.key: setting.needs for setting in settings if setting.needs}
+        self.config_sections = [(self.part.run_entry, list(self.default_config))] if settings else []
+        self.config_section_icons = {title: game_art(title) for title, _ in self.config_sections}
         self.group_name = SINGLE_GROUP
         self.icon = game_art(self.name)
         self.group_icon = two_tone("parts")
+
+    def load_config(self):
+        """Show Daily Run's values for the part's settings, or load an empty config for a part without any."""
+        if not self.default_config:
+            super().load_config()
+            return
+        self.config = SharedSettings(self.part_config, self.default_config)
 
     def part_config(self) -> dict:
         """Read the part's settings from Daily Run, where the player sets them.

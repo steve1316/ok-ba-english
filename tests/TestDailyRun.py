@@ -200,7 +200,7 @@ class TestDailyRun(BATestCase):
                         self.assertRaisesRegex(RuntimeError, "1920x1080 at 240 DPI", self.task.run)
                 self.assertEqual(bool(self.ran), runs)
 
-    def test_every_part_but_the_first_has_a_settingless_single_task(self):
+    def test_every_part_but_the_first_has_a_single_task_with_its_settings(self):
         # Against the real `PARTS`, so a workflow PR that adds a part without its task, or a task that inherits dead switches, fails here.
         classes = SinglePartTask.__subclasses__()
         # A single task for a Cafe part tours both Cafes, so Daily Run's part per Cafe shares it.
@@ -209,7 +209,7 @@ class TestDailyRun(BATestCase):
         for cls in classes:
             with self.subTest(cls.__name__):
                 self.assertIn(cls.__name__, registered)
-                self.assertEqual(cls(self.task.executor, None).default_config, {})
+                self.assertEqual(cls(self.task.executor, None).default_config, {setting.key: setting.default for setting in cls.part.settings})
 
     def test_part_settings_land_in_their_own_section(self):
         # Built fresh, since __init__ reads PARTS. A settings key missing from the form would leave the part on its default forever.
@@ -225,7 +225,7 @@ class TestDailyRun(BATestCase):
         self.assertIn(("P", ["Picks", "Count"]), task.config_sections)
 
     def test_single_part_task_reads_daily_runs_settings(self):
-        # A single-part task has no settings of its own, so a part run alone must see what the player set on Daily Run.
+        # A single-part task keeps no values of its own, so a part run alone must see what the player set on Daily Run.
         task = RunMail(self.task.executor, None)
         self.assertIs(task.part_config(), task.get_task_by_class(DailyRunTask).config)
 
