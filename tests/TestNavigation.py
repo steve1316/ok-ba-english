@@ -17,6 +17,7 @@ from src.tasks.BaseBATask import SWIPE_TIME
 from src.tasks.BaseBATask import BaseBATask
 from src.tasks.pages import ENTRY
 from src.tasks.pages import HOME
+from src.tasks.pages import MISSION_INFO
 
 # Stands in for `RETRY_AFTER` so the retry tests take a fraction of a second.
 SHORT_RETRY = 0.2
@@ -122,6 +123,11 @@ class TestNavigation(BATestCase):
                 mock.patch.object(self.task, "next_frame", side_effect=TaskDisabledException()), self.assertRaises(TaskDisabledException):
             self.task.scroll_list((0.72, 0.80), (0.72, 0.45))
         hands.do_mouse_up.assert_called_once()
+
+    def test_a_split_mission_info_title_still_reads(self):
+        self.show("event/pc/quest_01_info")
+        with mock.patch.object(self.task, "read_texts", return_value=["Mission", "n Info"]):
+            self.assertEqual(self.task.current_page({MISSION_INFO}), MISSION_INFO)
 
 
 if __name__ == "__main__":

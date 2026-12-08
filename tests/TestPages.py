@@ -14,6 +14,8 @@ from tests.ba_case import SMALL
 from tests.ba_case import BATestCase
 from tests.ba_case import load_frame
 from src.tasks.BaseBATask import BaseBATask
+from src.tasks.pages import CAFE_2
+from src.tasks.pages import CRAFT_NOTICE
 from src.tasks.pages import SHOP
 from src.tasks.pages import SWEEP_NOTICE
 from src.tasks.pages import TC_RESULT
@@ -184,6 +186,13 @@ class TestPages(BATestCase):
         # What the Battle Result box read live on MuMu, the end of "Season" beside the dialog included. A run timed out on it.
         with mock.patch.object(self.task, "read_texts", return_value=["on", "Battle", "Result"]):
             self.assertEqual(self.task.current_page({TC_RESULT}), TC_RESULT)
+
+    def test_live_misreads_still_name_their_screen(self):
+        # Both read this way on Steam: a stray letter inside the Notice, and "Cafe No.1" as "Cafe No.7".
+        with mock.patch.object(self.task, "read_texts", return_value=["Proceed", "I with Material", "Synthesis?"]):
+            self.assertEqual(self.task.current_page({CRAFT_NOTICE}), CRAFT_NOTICE)
+        self.show("run1208/cafe2")
+        self.assertEqual(self.task.current_page({CAFE_2}), CAFE_2)
 
     def test_words_on_one_line_are_joined_left_to_right(self):
         # OCR splits the Scrimmage sweep Notice into words a few pixels apart in height, and "Sweep" sat above the "to" it follows.

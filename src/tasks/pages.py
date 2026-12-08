@@ -101,9 +101,9 @@ PAGES = {probe.name: probe for probe in [
     # The Cash Shop's General > Daily tab, named by its one card. Before `CASH_SHOP`, whose title it shares.
     Probe(SHOP_DAILY, title=re.compile(r"^Free Daily Pack$"), box=(0.2, 0.48, 0.4, 0.54)),
     Probe(CASH_SHOP, title=re.compile(r"^Cash Shop$")),
-    # OCR reads the button as "Move to Cafe No.2", with no space.
+    # OCR reads the button as "Move to Cafe No.2", with no space, and sometimes the 1 as a 7.
     Probe(CAFE_1, title=re.compile(r"Cafe No\.? ?2"), box=MOVE_BOX),
-    Probe(CAFE_2, title=re.compile(r"Cafe No\.? ?1"), box=MOVE_BOX),
+    Probe(CAFE_2, title=re.compile(r"Cafe No\.? ?[17]"), box=MOVE_BOX),
     # The list of locations, and one location's map. The All Locations panel opens over the map.
     Probe(LESSON, title=re.compile(r"^Lesson$")),
     Probe(LOCATION, title=re.compile(r"^Select Location$")),
@@ -195,7 +195,8 @@ DIALOGS = {probe.name: probe for probe in [
     # Confirm probe their buttons match. The Notice is titled like the login web view, so it is known by its body.
     Probe(SWEEP_NOTICE, title=re.compile(r"to Sweep"), box=(0.30, 0.41, 0.70, 0.51)),
     Probe(SWEEP_DONE, title=re.compile(r"^Sweep Complete$"), box=(0.40, 0.11, 0.60, 0.17)),
-    Probe(MISSION_INFO, title=re.compile(r"^Mission Info$"), box=MISSION_INFO_BOX),
+    # Steam's OCR flips between "Mission Info" and "Mission n Info" from frame to frame.
+    Probe(MISSION_INFO, title=re.compile(r"^Mission( n)? Info$"), box=MISSION_INFO_BOX),
     # An Event Story episode's dialog, over the Event page, and the story player's skip question, over the player.
     Probe(EPISODE_INFO, title=re.compile(r"^Episode Info$"), box=(0.40, 0.19, 0.60, 0.26)),
     Probe(STORY_SKIP, title=re.compile(r"Skip this story"), box=(0.35, 0.59, 0.65, 0.65)),
@@ -207,7 +208,8 @@ DIALOGS = {probe.name: probe for probe in [
     Probe(LOCATION_INFO, title=re.compile(r"^Location Info$"), box=(0.4, 0.13, 0.6, 0.19)),
     Probe(ALL_LOCATIONS, title=re.compile(r"^All Locations$"), box=(0.4, 0.11, 0.6, 0.17)),
     # Crafting's start Notice, above the invite dialogs, whose Confirm probe its own Confirm button matches.
-    Probe(CRAFT_NOTICE, title=re.compile(r"Proceed with Material"), box=(0.30, 0.40, 0.70, 0.50)),
+    # OCR can put a stray letter inside the Notice's "Proceed with Material".
+    Probe(CRAFT_NOTICE, title=re.compile(r"Proceed\b.*Material"), box=(0.30, 0.40, 0.70, 0.50)),
     # The Club Attendance Reward, over the Club page. Above the invite dialogs, whose Confirm probe its button matches.
     Probe(CLUB_REWARD, title=re.compile(r"Club Attendance"), box=(0.30, 0.19, 0.70, 0.27)),
     # The Cafe's invite flow, each over the one after it, so the topmost is named first. The invite confirm is known only by its button.
