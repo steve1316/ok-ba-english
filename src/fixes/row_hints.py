@@ -47,21 +47,24 @@ def wrapped(text: str, metrics: QFontMetrics, width: int) -> str:
     """Break text into lines no wider than `width`, splitting only between words.
 
     Args:
-        text: The fine print, one paragraph.
+        text: The fine print. Its own newlines are kept.
         metrics: The metrics of the font the card is drawn in.
         width: The widest a line may be, in pixels. A single word wider than this keeps a line to itself.
 
     Returns:
         The text with newlines where it wraps.
     """
-    lines, line = [], ""
-    for word in text.split():
-        candidate = f"{line} {word}" if line else word
-        if line and metrics.horizontalAdvance(candidate) > width:
-            lines.append(line)
-            candidate = word
-        line = candidate
-    return "\n".join([*lines, line])
+    lines = []
+    for paragraph in text.split("\n"):
+        line = ""
+        for word in paragraph.split():
+            candidate = f"{line} {word}" if line else word
+            if line and metrics.horizontalAdvance(candidate) > width:
+                lines.append(line)
+                candidate = word
+            line = candidate
+        lines.append(line)
+    return "\n".join(lines)
 
 
 class HoverCard(QWidget):
