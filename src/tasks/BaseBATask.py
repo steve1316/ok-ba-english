@@ -679,6 +679,7 @@ class BaseBATask(BaseTask):
     def wait_any(self, names: Iterable[str], timeout: float = 10, on_miss: Callable[[], None] | None = None, hold: float | None = None, keep: str | None = None) -> str:
         """Wait for one of `names` to show and hold, checking every frame, and clear known popups on the way.
 
+        Once a popup in `names` has shown, `on_miss` is not called again, so a misread frame cannot make it click the popup away.
         A popup that is still up after its click is left alone for `RETRY_AFTER`, so a fading popup is not clicked again. A popup named in
         `names` is returned, not cleared, so the caller's next wait clears it. Time on a `LOADING` screen does not count toward `timeout`.
 
@@ -702,6 +703,7 @@ class BaseBATask(BaseTask):
         deadline = start + timeout
         handled = None
         handled_at = 0.0
+        popup_shown = False
         # What the last probe named, and when that began showing on an unbroken run of frames.
         shown, shown_at = None, 0.0
         while True:
@@ -715,6 +717,7 @@ class BaseBATask(BaseTask):
                 self.logged_page = last
             if last in DANGEROUS:
                 raise DangerousPopup(f"stopped on {last}")
+            popup_shown = popup_shown or (last in targets and last in POPUPS)
             if last in targets and now - shown_at >= hold:
                 # Checked once the hold is up, not on every frame. A covered target starts its hold again once the dialog closes.
                 cover = self.dialog_over(last, targets)
@@ -728,7 +731,7 @@ class BaseBATask(BaseTask):
                 elif last in popups:
                     if last != handled or now - handled_at > RETRY_AFTER:
                         handled, handled_at = self.dismiss_popup(last), now
-                elif on_miss:
+                elif on_miss and not popup_shown:
                     on_miss()
                 if now > deadline or now - start > LOADING_CAP:
                     raise TimeoutError(f"waited {now - start:.0f}s for {sorted(targets)}, last saw {last}")

@@ -61,6 +61,14 @@ class TestWait(BATestCase):
             self.task.wait_any({"lobby"}, timeout=0.5)
         self.assertEqual(sent, [])
 
+    def test_a_reward_that_misreads_for_a_moment_is_not_clicked_away(self):
+        # The mailbox title reads through the popup, so a misread frame looked like a dropped click and the retry closed the reward.
+        sent = self.record_inputs()
+        self.show_timed(("run1208/mail_empty", 0.1), (RESET + "01_reward_monthly", 0.3), ("run1208/mail_empty", 0.6), (RESET + "01_reward_monthly", 30))
+        with mock.patch("src.tasks.BaseBATask.RETRY_AFTER", 0.6):
+            self.assertEqual(self.task.click_through((0.887, 0.926), "mailbox", {REWARD}, hold=0.6), REWARD)
+        self.assertEqual(sent, [(0.887, 0.926)])
+
     def test_loading_does_not_count_toward_the_timeout(self):
         self.show_timed((START + "03_loading", 1.5), ("lobby", 1))
         self.assertEqual(self.task.wait_any({"lobby"}, timeout=0.5), "lobby")
