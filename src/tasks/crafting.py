@@ -10,13 +10,14 @@ import time
 from typing import Any
 
 from src.tasks.BaseBATask import RETRY_AFTER
-from src.tasks.claims import press_lit
 from src.tasks.pages import BACK
 from src.tasks.pages import CRAFT_LIST
 from src.tasks.pages import CRAFT_MAP
 from src.tasks.pages import CRAFT_MATERIALS
 from src.tasks.pages import CRAFT_NOTICE
 from src.tasks.pages import CRAFT_READY
+from src.tasks.pages import FULL
+from src.tasks.pages import REWARD
 from src.tasks.parts import COUNT_OPTIONS
 from src.tasks.parts import Part
 from src.tasks.parts import Result
@@ -31,8 +32,10 @@ SLOT_LABELS_BOX = (0.62, 0.33, 0.87, 0.80)
 EMPTY_SLOT = re.compile(r"^Start Crafting")
 # How far a label may sit from its slot's point, as a fraction of frame height. The slots are 0.17 apart.
 SLOT_REACH = 0.08
-# The Crafting List's Claim All, lit yellow when a craft is done.
+# Claim All stays lit while crafts run, and then offers to finish them with tickets. So it is pressed only while a finished slot shows Receive.
 CLAIM_ALL = (0.88, 0.86)
+RECEIVE_BOX = (0.82, 0.31, 0.95, 0.75)
+RECEIVE = re.compile(r"^Receive$")
 # The materials screen's "Auto Fill On/Off" toggle, and the box it reads in, "Auto Fill" then "on" or "off".
 AUTO_FILL = (0.70, 0.14)
 AUTO_FILL_BOX = (0.62, 0.11, 0.78, 0.17)
@@ -174,6 +177,34 @@ def empty_slots(task: Any) -> list[tuple[float, float]]:
     """
     labels = [task.box_centre(text)[1] for text in task.read_boxes(SLOT_LABELS_BOX) if EMPTY_SLOT.match(text.name)]
     return [slot for slot in SLOTS if any(abs(y - slot[1]) < SLOT_REACH for y in labels)]
+
+
+def claim_finished(task: Any) -> bool:
+    """Press Claim All when a slot shows Receive, clearing the reward.
+
+    Args:
+        task: The running `BaseBATask`, on the Crafting List.
+
+    Returns:
+        True when the press gave a reward. A claim refused for a full inventory does not count.
+
+    Raises:
+        RuntimeError: Claim All opened neither, such as its offer to finish crafts with tickets. Esc closed it unconfirmed.
+    """
+    if not any(RECEIVE.match(text) for text in task.read_texts(RECEIVE_BOX)):
+        return False
+    task.step("Crafting: claiming the finished crafts")
+    try:
+        shown = task.click_through(CLAIM_ALL, CRAFT_LIST, {REWARD, FULL})
+    except TimeoutError as err:
+        # Esc cancels a Notice and never confirms one.
+        task.send_key("esc")
+        raise RuntimeError("Claim All gave no reward, so whatever it opened was closed") from err
+    task.wait_any({CRAFT_LIST})
+    if shown == FULL:
+        task.log_info("Crafting: inventory full, left unclaimed")
+        return False
+    return True
 
 
 def owned_counts(task: Any) -> tuple[int, int]:
@@ -420,7 +451,7 @@ class CraftingPart(Part):
             RuntimeError: A count did not read, or a ring was not filled with Keystones or Pieces only.
         """
         task.go(CRAFT_LIST)
-        claimed = press_lit(task, CRAFT_LIST, (CLAIM_ALL,), self.name)
+        claimed = claim_finished(task)
         if claimed:
             task.tally("Claimed", "Finished crafts", "claimed the finished crafts")
         wanted = off_as_zero(task.part_config()[self.settings[0].key])

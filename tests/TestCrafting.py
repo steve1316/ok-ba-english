@@ -15,6 +15,7 @@ from src.tasks.crafting import ACTION
 from src.tasks.crafting import ADD_ADDITIONAL
 from src.tasks.crafting import AUTO_FILL
 from src.tasks.crafting import BACK
+from src.tasks.crafting import CLAIM_ALL
 from src.tasks.crafting import KEYSTONE_TILE
 from src.tasks.crafting import PIECES_TILE_1
 from src.tasks.crafting import SLOTS
@@ -23,6 +24,7 @@ from src.tasks.crafting import CraftingPart
 from src.tasks.crafting import affordable
 from src.tasks.crafting import best
 from src.tasks.crafting import buy_node
+from src.tasks.crafting import claim_finished
 from src.tasks.crafting import craft_slot
 from src.tasks.crafting import empty_slots
 from src.tasks.crafting import find_pieces
@@ -237,7 +239,7 @@ class TestCrafting(BATestCase):
         ]
         for claimed, outcomes, calls, result in cases:
             with self.subTest(claimed=claimed, outcomes=outcomes), mock.patch.object(self.task, "go"), \
-                    mock.patch("src.tasks.crafting.press_lit", return_value=claimed), mock.patch("src.tasks.crafting.empty_slots", return_value=list(SLOTS)), \
+                    mock.patch("src.tasks.crafting.claim_finished", return_value=claimed), mock.patch("src.tasks.crafting.empty_slots", return_value=list(SLOTS)), \
                     mock.patch("src.tasks.crafting.craft_slot", side_effect=outcomes) as craft, mock.patch.object(self.task, "log_info") as log, \
                     mock.patch.object(self.task, "step") as step:
                 self.assertEqual(CraftingPart().run(self.task), result)
@@ -250,9 +252,21 @@ class TestCrafting(BATestCase):
 
     def test_off_claims_and_starts_nothing(self):
         with mock.patch.object(self.task, "go"), mock.patch.object(self.task, "part_config", return_value={"Crafting Nodes": "Off"}), \
-                mock.patch("src.tasks.crafting.press_lit", return_value=True), mock.patch("src.tasks.crafting.craft_slot") as craft:
+                mock.patch("src.tasks.crafting.claim_finished", return_value=True), mock.patch("src.tasks.crafting.craft_slot") as craft:
             self.assertEqual(CraftingPart().run(self.task), Result.DONE)
         craft.assert_not_called()
+
+    def test_only_a_finished_craft_is_claimed(self):
+        # Claim All stays lit while crafts run and then offers to finish them with tickets, so nothing is pressed without a Receive.
+        sent = self.record_inputs()
+        for name in ("w37", "w61"):
+            with self.subTest(running=name):
+                self.show(f"{PC}/{name}")
+                self.assertFalse(claim_finished(self.task))
+        self.assertEqual(sent, [])
+        self.show_per_input(sent, f"{PC}/w01", f"{PC}/w02", f"{PC}/w03")
+        self.assertTrue(claim_finished(self.task))
+        self.assertEqual(sent[0], CLAIM_ALL)
 
     def test_a_keystone_is_only_taken_beside_the_pieces(self):
         """Refuses Node 1's Keystone tile, before any tile click, when the Pieces icon is not right of it."""
