@@ -28,7 +28,7 @@ class CommissionsPart(TicketSweepPart):
     settings = (
         Setting("Commissions Request", OFF, "Which Commission to sweep. Off sweeps nothing.", "Base Defense drops Student EXP items. Item Retrieval drops Credits.",
                 {"type": "drop_down", "options": [OFF, *REQUESTS]}),
-        Setting("Commissions Sweeps", 0, "How many times to sweep. 0 sweeps as many times as your AP allows.",
+        Setting("Commissions Sweeps", 0, "How many times to sweep. 0 will sweep as many times as your AP allows.",
                 "Each sweep costs AP. Fewer are swept when the AP runs short.", {"min": 0, "max": 99}, needs="Commissions Request"),
     )
     tile = COMMISSIONS_TILE

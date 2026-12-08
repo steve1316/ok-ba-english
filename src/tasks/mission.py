@@ -412,10 +412,10 @@ class MissionPart(CampaignPart):
     settings = (
         Setting("Mission Multi-Sweep List", OFF, "Which Multi-Sweep list to sweep.", "Set the list up in game. The bot never changes it.",
                 {"type": "drop_down", "options": [OFF, "1", "2", "3", "4", "5", "6", "7"]}),
-        Setting("Mission Multi-Sweep Runs", 0, "How many rounds to sweep the list. 0 sweeps as many as your AP allows.",
+        Setting("Mission Multi-Sweep Runs", 0, "How many rounds to sweep the list. 0 will sweep as many as your AP allows.",
                 "Each round sweeps every ticked stage once.", {"min": 0, "max": 99}, needs="Mission Multi-Sweep List"),
         Setting("Mission Stages", [], "Stages to sweep after the list, such as 24-3 x5 or Hard 24-3 x3.",
-                "No x sweeps as many times as your AP or the Hard tries allow.", None),
+                "An entry without a count, such as 24-3, sweeps as many times as your AP or the Hard tries allow.", None),
     )
 
     def run(self, task) -> Result:
