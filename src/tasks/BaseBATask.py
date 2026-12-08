@@ -26,6 +26,7 @@ from src.tasks.pages import CAFE_2
 from src.tasks.pages import DANGEROUS
 from src.tasks.pages import DIALOGS
 from src.tasks.pages import ENTRY
+from src.tasks.pages import FAQ
 from src.tasks.pages import FULL
 from src.tasks.pages import GUIDE
 from src.tasks.pages import HOME
@@ -65,6 +66,8 @@ POPUP_ACTIONS = {
     # Cancel. Confirm, beside it at (0.598, 0.699), quits the game.
     "quit": (0.401, 0.700),
     "menu": "esc",
+    # The help slides' X.
+    FAQ: (0.794, 0.184),
     # "CLICK TO START", or "TOUCH TO START" on Android.
     TITLE: (0.5, 0.868),
     # The Notice web view's X.
@@ -818,7 +821,7 @@ class BaseBATask(BaseTask):
             raise RuntimeError("the list drag did not reach the game - see the app log")
 
     def go_lobby(self):
-        """Return to the lobby: Home from a sub-page, Esc from a screen no probe knows.
+        """Return to the lobby: Home from a sub-page, Esc from a screen no probe knows, then Home if that lands on a sub-page.
 
         Raises:
             TimeoutError: The lobby did not show within the default wait.
@@ -834,7 +837,10 @@ class BaseBATask(BaseTask):
             self.step("Going to the Lobby")
             if page is None:
                 self.send_key("esc")
-            self.wait_any({LOBBY})
+            # Closing a popup or an unknown screen can leave the sub-page under it.
+            landed = self.wait_any(set(PAGES))
+            if landed != LOBBY:
+                self.click_through(HOME, landed, {LOBBY})
 
     def go(self, page: str, timeout: float = 10):
         """Open `page` from wherever the game is, by way of the lobby.

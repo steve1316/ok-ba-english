@@ -15,7 +15,9 @@ from tests.ba_case import NOTICE_X
 from src.tasks.BaseBATask import SETTLE
 from src.tasks.BaseBATask import SWIPE_TIME
 from src.tasks.BaseBATask import BaseBATask
+from src.tasks.BaseBATask import POPUP_ACTIONS
 from src.tasks.pages import ENTRY
+from src.tasks.pages import FAQ
 from src.tasks.pages import HOME
 from src.tasks.pages import MISSION_INFO
 
@@ -47,6 +49,12 @@ class TestNavigation(BATestCase):
         self.show("mailbox_empty", "lobby")
         self.task.go_lobby()
         self.assertEqual(sent, [HOME])
+
+    def test_go_lobby_closes_the_help_slides_then_leaves_the_page_under_them(self):
+        sent = self.record_inputs()
+        self.show_per_input(sent, "run1208/faq", "bounty/android/02_location_select", "lobby")
+        self.task.go_lobby()
+        self.assertEqual(sent, [POPUP_ACTIONS[FAQ], HOME])
 
     def test_go_lobby_clicks_a_popup_icon_away(self):
         sent = self.record_inputs()

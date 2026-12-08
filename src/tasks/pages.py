@@ -84,6 +84,7 @@ CRAFT_MAP = "craft_map"
 CRAFT_READY = "craft_ready"
 CRAFT_NOTICE = "craft_notice"
 SOCIAL = "social"
+FAQ = "faq"
 CLUB = "club"
 CLUB_REWARD = "club_reward"
 # The Cafe's "Move to Cafe No. N" button, top left. It names the other Cafe, so it tells the two apart.
@@ -231,6 +232,8 @@ POPUPS = {probe.name: probe for probe in [
     Probe("menu", title=re.compile(r"^Menu Tab$"), box=(0.42, 0.22, 0.58, 0.28)),
     # The lobby with its UI hidden. Its restore button shows for a few seconds after any input, and Esc there opens Quit?.
     Probe("lobby_idle", feature="lobby_restore"),
+    # A page's help slides, opened by its "?". Its pictures hold sample dialogs with a Confirm, which must never be pressed.
+    Probe(FAQ, title=re.compile(r"^FAQ$"), box=(0.40, 0.15, 0.60, 0.22)),
     # Mail, tasks, attendance, shop and login rewards all show this one popup.
     Probe(REWARD, title=re.compile(r"REWARD|ACQUIRED"), box=(0.25, 0.15, 0.75, 0.30)),
     # A claim that would push a capped item, such as AP, past its limit. The claim stays where it is.
