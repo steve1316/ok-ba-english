@@ -48,6 +48,10 @@ PARTS: list[Part] = [StartGamePart(), CafeEarningsPart(), CafeInvitePart(CAFE_1)
                      CraftingPart(), TasksPart()]
 # The config key holding the entries that run after the first part, in order, repeats allowed.
 RUN_ORDER = "Run Order"
+# The positions in the Run Order that are disabled. The underscore keeps it out of the settings form.
+RUN_ORDER_OFF = "_run_order_off"
+# The Info row of a part that is disabled in the Run Order. `src.fixes.info_table` colours its name by it.
+DISABLED = "Disabled"
 # The entries listed until the player changes the Run Order, the rest being there to add. Tasks follows the parts that count toward it,
 # and Mail goes last to collect what was sent to the mailbox.
 DEFAULT_ORDER = ["Cafe", "Lessons", "Club", "Crafting", "Free Daily Pack", "Bounty", "Scrimmage", "Tactical Challenge", "Tasks", "Mail"]
@@ -58,7 +62,7 @@ RUN_ORDER_INFO = ("By default Tasks runs after everything that counts toward it,
                   "Listing a part twice runs it again at that point, such as Mail at the end as well.")
 RUN_ORDER_HELP = ("Click a part to add it to the end. The same part can be added more than once.\n"
                   "Drag a part, or use Move Up and Move Down, to change when it runs.\n"
-                  "Remove takes the selected part out.")
+                  "Disable skips the selected part but keeps its place. Remove takes it out.")
 RUN_ORDER_HEADINGS = ("Parts", "Click a part to add it to the end.", "Run Order: top runs first")
 # The text behind Daily Run's Instructions button, one paragraph per setup rule.
 INSTRUCTIONS = ("Start Blue Archive yourself first. Daily Run takes over from the title screen or the Lobby.\n\n"
@@ -112,10 +116,10 @@ class DailyRunTask(BaseBATask):
         self.parts = list(PARTS)
         names = entries(self.parts)
         switches = {part.entry_switch: part for part in self.parts if part.entry}
-        self.default_config = {RUN_ORDER: run_order(None, self.parts), **{switch: True for switch in switches}}
+        self.default_config = {RUN_ORDER: run_order(None, self.parts), RUN_ORDER_OFF: [], **{switch: True for switch in switches}}
         self.config_description = {RUN_ORDER: RUN_ORDER_DESCRIPTION, **{switch: part.entry_description for switch, part in switches.items()}}
         self.config_type = {RUN_ORDER: {"options_available": names, "allow_duplication": True, "list_help": RUN_ORDER_HELP,
-                                       "list_headings": RUN_ORDER_HEADINGS}}
+                                       "list_headings": RUN_ORDER_HEADINGS, "list_off": RUN_ORDER_OFF}}
         # Header title -> the settings under it, for `src.fixes.sections`. The Run Order is in none, so it stays above.
         sections = {}
         for part in self.parts:
@@ -141,34 +145,40 @@ class DailyRunTask(BaseBATask):
     def load_config(self):
         """Load the saved config, then clean its run order so the settings row shows the order a run will use."""
         super().load_config()
-        self.config[RUN_ORDER] = run_order(self.config.get(RUN_ORDER), self.parts)
+        saved, off = self.config.get(RUN_ORDER) or [], self.config.get(RUN_ORDER_OFF) or []
+        order = run_order(self.config.get(RUN_ORDER), self.parts)
+        # Dropping an entry that no longer exists moves the rows after it up, and their disabled marks with them.
+        kept = [position for position, name in enumerate(saved) if name in order]
+        self.config[RUN_ORDER_OFF] = [new for new, old in enumerate(kept) if old in off]
+        self.config[RUN_ORDER] = order
 
-    def queued(self) -> list[tuple[Part, str]]:
+    def queued(self) -> list[tuple[Part, bool, str]]:
         """List the parts of the next run in order, from the Run Order and the switches.
 
         Returns:
-            Each part with its Info row. A part listed again is numbered, "Event (2)", so it has a row of its own.
+            Each part with whether it is enabled and its Info row. A part listed again is numbered, "Event (2)", so it has a row of its own.
         """
-        order = (run_order(self.config.get(RUN_ORDER), self.parts))
-        queue = [part for name in order for part in self.parts[1:] if part.run_entry == name]
+        off = self.config.get(RUN_ORDER_OFF) or []
+        order = enumerate(run_order(self.config.get(RUN_ORDER), self.parts))
+        queue = [(part, position not in off) for position, name in order for part in self.parts[1:] if part.run_entry == name]
         queued, listed = [], Counter()
-        for part in [self.parts[0], *queue]:
+        for part, on in [(self.parts[0], True), *queue]:
             if not part.entry or self.config.get(part.entry_switch, True):
                 listed[part.name] += 1
-                queued.append((part, part.name if listed[part.name] == 1 else f"{part.name} ({listed[part.name]})"))
+                queued.append((part, on, part.name if listed[part.name] == 1 else f"{part.name} ({listed[part.name]})"))
         return queued
 
     def info_preview(self) -> dict:
         """List the rows a run would fill, so the Info tab shows them before the first one.
 
         Returns:
-            The elapsed, Log and Summary rows, then a row per part, empty.
+            The elapsed, Log and Summary rows, then a row per part, empty or marked disabled.
         """
-        parts = {row: UNREAD for _, row in self.queued()}
+        parts = {row: UNREAD if on else DISABLED for _, on, row in self.queued()}
         return {**dict.fromkeys((ELAPSED_ROW, LOG_ROW, SUMMARY_ROW), UNREAD), **parts}
 
     def run(self):
-        """Check the emulator display, run the first part and then the parts of each listed, switched-on entry, then log one summary line.
+        """Check the emulator display, run the first part and then the parts of each enabled, switched-on entry, then log one summary line.
 
         A part after a failed one starts from the lobby, since a failure can leave anything up, such as a Notice over the page it was on.
         """
@@ -179,10 +189,10 @@ class DailyRunTask(BaseBATask):
         queue = self.queued()
         self.info[LOG_ROW] = UNREAD
         self.info[SUMMARY_ROW] = UNREAD
-        self.info.update({row: WAITING for _, row in queue})
+        self.info.update({row: WAITING if on else DISABLED for _, on, row in queue})
         result = None
-        for part, row in queue:
-            if part.entry and not self.config.get(part.entry_switch, True):
+        for part, on, row in queue:
+            if not on:
                 continue
             try:
                 result = self.run_part(part, row, from_lobby=result == Result.FAILED)

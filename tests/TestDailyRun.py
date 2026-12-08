@@ -163,7 +163,7 @@ class TestDailyRun(BATestCase):
         self.assertEqual(run_order_type["options_available"], ["Cafe", "Lessons", "MomoTalk", "Club", "Mail", "Free Daily Pack", "Shop", "Mission", "Event", "Bounty", "Scrimmage", "Commissions",
                                                                "Tactical Challenge", "Crafting", "Tasks"])
         self.assertTrue(run_order_type["allow_duplication"])
-        self.assertEqual(set(self.task.default_config), {RUN_ORDER, "Claim Cafe", *shop, *mission, *event, "Bounty Location", "Scrimmage Academy",
+        self.assertEqual(set(self.task.default_config), {RUN_ORDER, "_run_order_off", "Claim Cafe", *shop, *mission, *event, "Bounty Location", "Scrimmage Academy",
                                                             "Commissions Request", "Commissions Sweeps", "Tactical Challenge Tickets", "Crafting Slots", "Crafting Nodes"})
         self.assertEqual(self.task.config_sections, [("Cafe", ["Claim Cafe"]), ("Shop", shop), ("Mission", mission), ("Event", event),
                                                        ("Bounty", ["Bounty Location"]), ("Scrimmage", ["Scrimmage Academy"]), ("Commissions", ["Commissions Request", "Commissions Sweeps"]),
