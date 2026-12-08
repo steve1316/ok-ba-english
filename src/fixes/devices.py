@@ -16,6 +16,7 @@ from ok import Logger
 from ok.alas.emulator_windows import Emulator
 from ok.alas.emulator_windows import EmulatorManager
 from ok.device.DeviceManager import DeviceManager
+from ok.util.window import windows_graphics_available
 
 logger = Logger.get_logger(__name__)
 
@@ -158,6 +159,35 @@ def falling_back_to_pc(original: Callable) -> Callable:
     return set_preferred_device
 
 
+def naming_a_pc_method(original: Callable) -> Callable:
+    """Wrap `DeviceManager.use_windows_capture` so the PC window's saved capture names a method this Windows can run.
+
+    PC and emulator share the one saved value, which the run bar prints as it is. An emulator captured through its window is left alone.
+
+    Args:
+        original: The framework's `use_windows_capture`.
+
+    Returns:
+        The wrapped method.
+    """
+    def use_windows_capture(self: DeviceManager) -> Any:
+        """Swap a capture that cannot run for the first one that can, then start capture as the framework would.
+
+        Args:
+            self: The `DeviceManager`.
+
+        Returns:
+            What the framework's `use_windows_capture` returns.
+        """
+        if (self.get_preferred_device() or {}).get("device") == "windows":
+            usable = [name for name in self.windows_capture_config.get("capture_method", []) if name != "WGC" or windows_graphics_available()]
+            if usable and self.config.get("capture") not in usable:
+                self.config["capture"] = usable[0]
+        return original(self)
+
+    return use_windows_capture
+
+
 def apply():
     """List and fall back to the PC window first, dial only listening emulators, and find running ones by name."""
     global _patched
@@ -166,6 +196,7 @@ def apply():
     DeviceManager.get_devices = pc_first(DeviceManager.get_devices)
     DeviceManager.set_preferred_device = falling_back_to_pc(DeviceManager.set_preferred_device)
     DeviceManager.adb_connect = dialling_only_listening(DeviceManager.adb_connect)
+    DeviceManager.use_windows_capture = naming_a_pc_method(DeviceManager.use_windows_capture)
     EmulatorManager.iter_running_emulator = staticmethod(running_emulators)
     _patched = True
     logger.info("PC window listed first and used when the saved pick is gone, emulators dialled only while listening")

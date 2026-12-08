@@ -23,6 +23,7 @@ from ok.util import GlobalConfig
 
 from src.bridge import remote
 from src.config import config
+from src.fixes import devices
 from src.fixes import forms
 from src.fixes import info_table
 from src.fixes import order_list
@@ -127,6 +128,20 @@ class TestConfig(unittest.TestCase):
         mock.patch.stopall()
         self.assertTrue(two_tone("no-such-icon").isNull())
 
+    def test_the_pc_window_never_keeps_a_capture_it_cannot_run(self):
+        """The run bar prints the saved value as it is, so an emulator's "adb" showed beside the PC window."""
+        cases = (("left over from an emulator", "windows", "adb", False, "BitBlt_RenderFull"),
+                 ("left over, where WGC works", "windows", "adb", True, "WGC"),
+                 ("WGC on a Windows too old for it", "windows", "WGC", False, "BitBlt_RenderFull"),
+                 ("a working pick is kept", "windows", "BitBlt_RenderFull", True, "BitBlt_RenderFull"),
+                 ("an emulator captured by its window is left alone", "adb", "windows", False, "windows"))
+        for why, kind, saved, has_wgc, expected in cases:
+            with self.subTest(why), mock.patch.object(devices, "windows_graphics_available", return_value=has_wgc):
+                manager = SimpleNamespace(config={"capture": saved}, windows_capture_config={"capture_method": ["WGC", "BitBlt_RenderFull"]},
+                                          get_preferred_device=lambda: {"device": kind})
+                used = []
+                devices.naming_a_pc_method(lambda m: used.append(m.config["capture"]))(manager)
+                self.assertEqual([expected], used)
 
 if __name__ == "__main__":
     unittest.main()
