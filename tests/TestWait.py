@@ -4,6 +4,7 @@ a screen it does not know. Start Game is one such wait, from the title screen to
 Clicks and keys are recorded instead of sent, so each test also pins exactly what the task would have pressed.
 """
 
+import time
 import unittest
 from unittest import mock
 
@@ -80,8 +81,8 @@ class TestWait(BATestCase):
 
     def test_start_game_reaches_a_settled_lobby(self):
         sent = self.record_inputs()
-        # The monthly-pass reward and the Android Notice land a moment after the lobby first shows, so the lobby has to hold before it counts,
-        # even when the run starts on it.
+        # The monthly-pass reward and the Android Notice land a moment after the lobby first shows, so the lobby has to hold before it counts.
+        # A run that starts on the lobby only gives it the usual settle.
         for frames, clicks in [
             ([START + "05_title_blink", START + "04_title", START + "06_loading_after_tap", START + "07_loading_faded", START + "08_black_loading",
               RESET + "00_notice", START + "09_lobby", RESET + "01_reward_monthly", RESET + "02_lobby_badges"],
@@ -95,22 +96,21 @@ class TestWait(BATestCase):
                 sent.clear()
                 self.task.lobby_seen = False
                 self.show(*frames)
-                with mock.patch("src.tasks.start_game.LOBBY_HOLD", 0.5):
+                with mock.patch("src.tasks.start_game.LOBBY_HOLD", 0.5), mock.patch("src.tasks.BaseBATask.SETTLE", 0.5):
                     self.assertEqual(StartGamePart().run(self.task), Result.DONE)
                 self.assert_clicks(sent, clicks)
 
-    def test_start_game_taps_an_idle_lobby_awake(self):
-        # A screen that goes unnamed only briefly, such as a transition, is left alone.
-        for case, idle, clicks in [("stays idle", 60, [IDLE_TAP]), ("passes on its own", 0.5, [])]:
+    def test_start_game_does_not_sit_out_the_login_hold_on_a_lobby_already_there(self):
+        # Up already, or hidden by sitting idle: one tap brings it back, and neither waits `LOBBY_HOLD`.
+        for case, frames, clicks in [("up", [IDLE + "lobby"], []), ("idle", [IDLE + "lobby_bare", IDLE + "lobby"], [IDLE_TAP])]:
             with self.subTest(case):
                 sent = self.record_inputs()
                 self.task.lobby_seen = False
-                if clicks:
-                    self.show_per_input(sent, IDLE + "lobby_bare", IDLE + "lobby")
-                else:
-                    self.show_timed((IDLE + "lobby_bare", idle), (IDLE + "lobby", 60))
-                with mock.patch("src.tasks.start_game.LOBBY_HOLD", 0.5), mock.patch("src.tasks.start_game.IDLE_TAP_AFTER", 2.0):
+                self.show_per_input(sent, *frames)
+                started = time.time()
+                with mock.patch("src.tasks.start_game.LOBBY_HOLD", 10):
                     self.assertEqual(StartGamePart().run(self.task), Result.DONE)
+                self.assertLess(time.time() - started, 8)
                 self.assert_clicks(sent, clicks)
 
     def test_start_game_skips_a_game_already_up(self):
