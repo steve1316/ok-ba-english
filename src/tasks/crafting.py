@@ -16,7 +16,9 @@ from src.tasks.pages import CRAFT_MAP
 from src.tasks.pages import CRAFT_MATERIALS
 from src.tasks.pages import CRAFT_NOTICE
 from src.tasks.pages import CRAFT_READY
+from src.tasks.pages import ENTRY
 from src.tasks.pages import FULL
+from src.tasks.pages import LOBBY
 from src.tasks.pages import REWARD
 from src.tasks.parts import COUNT_OPTIONS
 from src.tasks.parts import Part
@@ -413,9 +415,40 @@ def craft_slot(task: Any, slot: tuple[float, float], wanted: int) -> list[str] |
             task.click_through(ADD_ADDITIONAL, CRAFT_READY, {CRAFT_MATERIALS})
         buy_node(task, node, node == 1 and keystones >= KEYSTONE_COST)
         picks.append(pick_sub_node(task, node))
+    start_craft(task)
+    return picks
+
+
+def start_craft(task: Any):
+    """Press Start Crafting and confirm, ending back on the Crafting List.
+
+    Args:
+        task: The running `BaseBATask`, on `CRAFT_READY`.
+    """
     task.click_through(ACTION, CRAFT_READY, {CRAFT_NOTICE})
     task.click_through(NOTICE_CONFIRM, CRAFT_NOTICE, {CRAFT_LIST}, CRAFT_TIMEOUT)
-    return picks
+
+
+def open_list(task: Any) -> bool:
+    """Open the Crafting List. The game reopens on a craft left set up but not started, which is started first since it is paid for.
+
+    Args:
+        task: The running `BaseBATask`.
+
+    Returns:
+        True when such a craft was started.
+
+    Raises:
+        TimeoutError: Neither the list nor a set up craft showed.
+    """
+    if task.current_page({CRAFT_LIST}) == CRAFT_LIST:
+        return False
+    if task.current_page({CRAFT_READY}) != CRAFT_READY:
+        task.go_lobby()
+        if task.click_through(ENTRY[CRAFT_LIST], LOBBY, {CRAFT_LIST, CRAFT_READY}) == CRAFT_LIST:
+            return False
+    start_craft(task)
+    return True
 
 
 # //////////////////////////////////////////////////////////////////////////////////////////////////
@@ -450,7 +483,10 @@ class CraftingPart(Part):
         Raises:
             RuntimeError: A count did not read, or a ring was not filled with Keystones or Pieces only.
         """
-        task.go(CRAFT_LIST)
+        resumed = open_list(task)
+        if resumed:
+            task.tally("Crafts started", 1, "1 craft(s) started")
+            task.step(f"{self.name}: started the craft left set up")
         claimed = claim_finished(task)
         if claimed:
             task.tally("Claimed", "Finished crafts", "claimed the finished crafts")
@@ -463,6 +499,7 @@ class CraftingPart(Part):
                 task.log_info(f"{self.name}: not enough Keystones or Pieces")
                 break
             crafted += 1
-            task.tally("Crafts started", crafted, f"{crafted} craft(s) started")
+            started = crafted + resumed
+            task.tally("Crafts started", started, f"{started} craft(s) started")
             task.step(f"Crafting slot {SLOTS.index(slot) + 1}: {' > '.join(picks)}")
-        return Result.DONE if claimed or crafted else Result.SKIPPED
+        return Result.DONE if resumed or claimed or crafted else Result.SKIPPED
