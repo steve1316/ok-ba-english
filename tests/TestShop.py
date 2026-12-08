@@ -26,11 +26,11 @@ from src.tasks.item_shop import TOTAL_COST_BOX
 from src.tasks.item_shop import Card
 from src.tasks.item_shop import ShopPart
 from src.tasks.item_shop import buy_tab
+from src.tasks.item_shop import place
 from src.tasks.item_shop import read_cards
 from src.tasks.item_shop import refresh_tc
 from src.tasks.item_shop import refreshes_to_use
 from src.tasks.item_shop import same
-from src.tasks.item_shop import slot_rows
 from src.tasks.item_shop import tick_picks
 
 # Where the Shop frames are, under `captures/`.
@@ -51,7 +51,7 @@ class TestShop(BATestCase):
             for size in (None, SMALL):
                 with self.subTest(frame=frame, size=size):
                     self.show(load_frame(f"{FRAMES}/{frame}", size))
-                    self.assertEqual(sorted(set(slot_rows(read_cards(self.task), items).values())), rows)
+                    self.assertEqual(sorted({item.row for _, item in place(read_cards(self.task), items)}), rows)
 
     def test_a_sold_out_card_reads_unlit(self):
         self.show(f"{FRAMES}/tc_sold_out")
@@ -110,8 +110,8 @@ class TestShop(BATestCase):
         self.assertNotIn(BUY_CONFIRM, sent)
         self.assertEqual(sent[-1], BUY_CANCEL)
 
-    def test_a_card_that_does_not_match_its_slot_is_not_ticked(self):
-        # Three of row 0's four cards still match, so the row is named row 0, but Miyu's slot now holds another Eleph at the same price.
+    def test_a_card_that_is_not_a_pick_is_not_ticked(self):
+        # Miyu's spot now holds an Eleph the table does not know, at the same price.
         row = [Card(0, 0.48, "Lesser Energy Drink (30 AP)", "x1", True), Card(1, 0.48, "Normal Energy Drink (60 AP)", "x1", True),
                Card(2, 0.48, "Hina's Eleph", "x5", True), Card(3, 0.48, "Miyako's Eleph", "x5", True)]
         sent = self.record_inputs()

@@ -1,7 +1,7 @@
 """The Shop part: buy the player's picks on the Normal and Tactical Challenge tabs, then refresh Tactical Challenge and buy again.
 
-Both tabs sell fixed cards in fixed slots, kept here as tables. A card is matched to its slot by its printed name and count, never by
-position alone, so a reshuffled shop leaves a card unmatched instead of buying the wrong one. Nothing is bought unless the bar counts
+Both tabs sell fixed cards in a fixed order, kept here as tables. A bought card moves to the end of the list, so a card is matched by its
+printed name and count, never by position, and an unknown card is left unmatched instead of bought. Nothing is bought unless the bar counts
 the ticked cards and the dialog's total is their summed price.
 """
 
@@ -31,8 +31,6 @@ NAME_SPAN = (0.30, 0.22)
 NAME_REACH = 0.28
 # How far above the Purchase label the count badge ("x5") sits: from, to.
 COUNT_SPAN = (0.13, 0.07)
-# Purchase labels this close in height are one grid row.
-ROW_GAP = 0.03
 # The checkbox's offset from a card's column centre and Purchase label, in frame fractions.
 CHECKBOX_OFFSET = (-0.039, -0.204)
 # Where a card's button brightness is read: this far left of the column centre, beside the label's white letters.
@@ -209,33 +207,27 @@ def read_cards(task: Any) -> list[Card]:
     return sorted(cards, key=lambda card: (card.purchase_y, card.column))
 
 
-def slot_rows(cards: list[Card], items: list[Item]) -> dict[float, int]:
-    """Name each grid row on screen by the table row whose items match the most of its cards, by column, name and count.
+def place(cards: list[Card], items: list[Item]) -> list[tuple[Card, Item]]:
+    """Name each card on screen by the table item with its printed name and count, wherever on the grid it sits.
+
+    A bought card moves to the end of the list and the cards after it shift up, so a card's grid position does not name it.
 
     Args:
         cards: The cards from `read_cards`.
         items: The tab's table, `NORMAL_ITEMS` or `TC_ITEMS`.
 
     Returns:
-        The table row for each card's `purchase_y`. A grid row that matches no table row, or two equally, is left out.
+        Each card the table knows, with its item. A name that fits two items takes the one listed closest to its nearest sure neighbor.
     """
-    groups: list[list[Card]] = []
-    for card in cards:
-        if groups and card.purchase_y - groups[-1][0].purchase_y <= ROW_GAP:
-            groups[-1].append(card)
-        else:
-            groups.append([card])
-    rows = {}
-    for group in groups:
-        scores = {}
-        for item in items:
-            hits = sum(card.column == item.column and same(card.name, item.name) and same(card.amount, item.amount) for card in group)
-            scores[item.row] = scores.get(item.row, 0) + hits
-        best = max(scores.values())
-        winners = [row for row, score in scores.items() if score == best]
-        if best and len(winners) == 1:
-            rows.update({card.purchase_y: winners[0] for card in group})
-    return rows
+    matches = [[i for i, item in enumerate(items) if same(card.name, item.name) and (not card.amount or same(card.amount, item.amount))] for card in cards]
+    sure = {at: found[0] for at, found in enumerate(matches) if len(found) == 1}
+    placed = []
+    for at, (card, found) in enumerate(zip(cards, matches)):
+        if not found:
+            continue
+        near = sure[min(sure, key=lambda other: abs(other - at))] if sure else 0
+        placed.append((card, items[min(found, key=lambda i: abs(i - near))]))
+    return placed
 
 
 def checkbox(card: Card) -> tuple[float, float]:
@@ -296,7 +288,9 @@ def refreshes_to_use(available: int, total: int, wanted: int) -> int:
 
 
 def tick_picks(task: Any, items: list[Item], picks: list[str]) -> set[tuple[int, int]]:
-    """Tick every lit card in a picked slot, scrolling down the grid one row at a time until the deepest pick has shown.
+    """Tick every lit card that is picked, scrolling down the grid until a card listed after the last pick shows.
+
+    A pick that has not shown by then was bought earlier and moved to the end of the list.
 
     Args:
         task: The running `BaseBATask`, on the Shop tab that sells `items`.
@@ -304,35 +298,33 @@ def tick_picks(task: Any, items: list[Item], picks: list[str]) -> set[tuple[int,
         picks: The tab's setting, as `Item.option` names.
 
     Returns:
-        The `(row, column)` slots ticked. A sold-out pick, a slot whose card is another item, or one not reached in `MAX_SCROLLS` is left out.
+        The table `(row, column)` slots ticked. A sold-out or already bought pick, or one not reached in `MAX_SCROLLS`, is left out.
     """
     wanted = {(item.row, item.column): item for item in items if item.option in picks}
-    # Slots already sold out or holding another item, so each is logged once.
+    # Slots already sold out, so each is logged once.
     ticked, passed = set(), set()
     if not wanted:
         return ticked
-    deepest = max(row for row, _ in wanted)
+    deepest = max(wanted)
     for scrolls in range(MAX_SCROLLS + 1):
-        cards = read_cards(task)
-        rows = slot_rows(cards, items)
-        for card in cards:
-            slot = (rows.get(card.purchase_y), card.column)
+        placed = place(read_cards(task), items)
+        for card, item in placed:
+            slot = (item.row, item.column)
             if slot not in wanted or slot in ticked or slot in passed:
                 continue
-            item = wanted[slot]
-            if not same(card.name, item.name) or (card.amount and not same(card.amount, item.amount)):
-                passed.add(slot)
-                task.log_info(f"Shop: {card.name} {card.amount} sits in {item.option}'s slot, skipped")
-            elif card.lit:
-                task.click_relative(*checkbox(card))
+            if card.lit:
                 ticked.add(slot)
+                task.click_relative(*checkbox(card))
             else:
                 passed.add(slot)
                 task.log_info(f"Shop: {item.option} is sold out")
-        if max(rows.values(), default=-1) >= deepest or scrolls == MAX_SCROLLS:
+        past = any((item.row, item.column) > deepest for _, item in placed)
+        if past or len(ticked | passed) == len(wanted) or scrolls == MAX_SCROLLS:
             break
         task.scroll_list(*ROW_SCROLL)
         settle(task)
+    for slot in sorted(set(wanted) - ticked - passed):
+        task.log_info(f"Shop: {wanted[slot].option} is not in its spot, already bought")
     return ticked
 
 
