@@ -38,7 +38,7 @@ FRAMES = "tactical_challenge/android"
 # One fight's frames: the page after Standby, the opponent dialog, the formation, and the WIN result.
 FIGHT = (f"{FRAMES}/t13_standby_done", f"{FRAMES}/t08_opponent", f"{FRAMES}/t09_formation", f"{FRAMES}/t10_after_mobilize_c")
 # Covers the ticked Skip Battle box on t09.
-TICK_AREA = (0.86, 0.82, 0.885, 0.85)
+TICK_AREA = (0.86, 0.82, 0.89, 0.85)
 # Covers the Tactical Challenge tile's dot on Campaign.
 DOT_AREA = (0.71, 0.82, 0.745, 0.865)
 
@@ -91,7 +91,9 @@ class TestTactical(BATestCase):
         self.assertEqual(self.task.current_page(), TC_RESULT)
 
     def test_skip_battle_tick_reads(self):
-        for name, frame, ticked in [("ticked", f"{FRAMES}/t09_formation", True), ("unticked", blank(f"{FRAMES}/t09_formation", TICK_AREA), False)]:
+        # Steam draws the box further right than MuMu.
+        for name, frame, ticked in [("ticked", f"{FRAMES}/t09_formation", True), ("unticked", blank(f"{FRAMES}/t09_formation", TICK_AREA), False),
+                                    ("Steam ticked", "tactical_challenge/pc/formation_ticked", True), ("Steam unticked", "tactical_challenge/pc/formation_unticked", False)]:
             with self.subTest(name):
                 self.show(frame)
                 self.assertEqual(skip_ticked(self.task), ticked)
@@ -108,6 +110,13 @@ class TestTactical(BATestCase):
         self.show_per_input(sent, *FIGHT[:2], unticked, unticked)
         self.assertRaises(RuntimeError, fight_bottom, self.task)
         self.assert_clicks(sent, [BOTTOM_ROW, ATTACK, SKIP_BATTLE])
+
+    def test_a_tick_that_draws_late_is_waited_for_and_not_pressed_again(self):
+        sent = self.record_inputs()
+        self.show_per_input(sent, *FIGHT[:3], FIGHT[2], FIGHT[3], f"{FRAMES}/t13_standby_done")
+        with mock.patch("src.tasks.tactical.skip_ticked", side_effect=[False, False, True]):
+            fight_bottom(self.task)
+        self.assert_clicks(sent, [BOTTOM_ROW, ATTACK, SKIP_BATTLE, MOBILIZE, (0.501, 0.733)])
 
     def test_an_unread_result_confirm_raises(self):
         sent = self.record_inputs()

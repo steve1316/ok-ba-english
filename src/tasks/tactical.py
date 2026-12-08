@@ -21,6 +21,7 @@ from src.tasks.parts import CampaignPart
 from src.tasks.parts import Result
 from src.tasks.parts import Setting
 from src.tasks.sweep import owned
+from src.tasks.sweep import press_until
 
 # Campaign's Tactical Challenge tile, above its label.
 TC_TILE = (0.68, 0.80)
@@ -41,8 +42,8 @@ STANDBY_TIMEOUT = 40
 BOTTOM_ROW = (0.50, 0.79)
 # The Battle Opponent dialog's Attack Formation button.
 ATTACK = (0.50, 0.795)
-# The Skip Battle tick box on the Attack Formation page.
-SKIP_BATTLE = (0.871, 0.836)
+# The Skip Battle tick box on the Attack Formation page. Steam draws it further right than MuMu, and this spot is inside both.
+SKIP_BATTLE = (0.879, 0.836)
 # The ticked box's bright blue, measured hue 93-94, sat 150-170, value ~250. The unticked box around it is duller, sat ~105, value ~190.
 TICK_BLUE = ((88, 140, 235), (98, 255, 255))
 # Half the tick patch's side, as a fraction of frame width.
@@ -106,11 +107,9 @@ def fight_bottom(task: Any):
     wait_standby(task)
     task.click_through(BOTTOM_ROW, TACTICAL, {TC_OPPONENT})
     task.click_through(ATTACK, TC_OPPONENT, {TC_FORMATION})
-    if not skip_ticked(task):
-        task.click_relative(*SKIP_BATTLE)
-        task.next_frame()
-        if not skip_ticked(task):
-            raise RuntimeError("could not tick Skip Battle")
+    # The tick takes a moment to draw. It is a toggle, so it is never pressed a second time.
+    if not skip_ticked(task) and not press_until(task, SKIP_BATTLE, lambda: skip_ticked(task), TC_FORMATION, retry_if=lambda: False):
+        raise RuntimeError("could not tick Skip Battle")
     task.click_through(MOBILIZE, TC_FORMATION, {TC_RESULT}, MOBILIZE_TIMEOUT)
     confirm = task.find_probe(RESULT_CONFIRM)
     if confirm is None:
