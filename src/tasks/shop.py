@@ -59,6 +59,7 @@ class FreePackPart(Part):
             RuntimeError: The card's purchases left did not read, or the card or the purchase dialog did not read "Free". Nothing was bought.
         """
         if task.nothing_badged(CASH_SHOP):
+            task.log_info(f"{self.name}: already claimed")
             return Result.SKIPPED
         if task.current_page({SHOP_DAILY}) != SHOP_DAILY:
             task.go(CASH_SHOP)
@@ -68,6 +69,7 @@ class FreePackPart(Part):
         if not left:
             raise RuntimeError(f"{self.name} purchases left do not read, left unbought")
         if left.group(1) == "0":
+            task.log_info(f"{self.name}: already claimed")
             return Result.SKIPPED
         if "Free" not in task.read_texts(PRICE_BOX):
             raise RuntimeError(f"{self.name} does not read free, left unbought")
@@ -77,4 +79,5 @@ class FreePackPart(Part):
             raise RuntimeError(f"{self.name} purchase does not cost free, cancelled")
         task.click_through(CONFIRM, PURCHASE, {REWARD})
         task.wait_any({SHOP_DAILY})
+        task.log_info(f"{self.name}: claimed the pack")
         return Result.DONE

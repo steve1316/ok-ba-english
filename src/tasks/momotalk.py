@@ -58,6 +58,8 @@ LIST_BOX = (0.23, 0.28, 0.50, 0.875)
 # Where the list scroll drag starts and ends, in frame fractions. It drags the list up to show the rows below.
 SCROLL_FROM = (0.35, 0.80)
 SCROLL_TO = (0.35, 0.40)
+# Least y of a badge that means unread chats may go on below, as a fraction of frame height. The list's last full row is at or under it.
+MORE_BELOW_Y = 0.74
 # Most chats and list scrolls one run may take, so a list that keeps changing cannot hold the run.
 MAX_CHATS = 30
 MAX_SCROLLS = 10
@@ -66,8 +68,8 @@ PANE_BOX = (0.54, 0.20, 0.90, 0.87)
 # Option 1's x, and how far below the "Reply" header it sits, measured 0.077-0.081 over three frames, in frame fractions.
 OPTION_X = 0.745
 OPTION_DROP = 0.078
-# Least y of a story button that counts, as a fraction of frame height. A new one sits at 0.817, and an old one scrolls up as the chat goes on.
-STORY_MIN_Y = 0.78
+# How far below a story button other text may sit with the button still new, as a fraction of frame height. Steam's "Space" hint is 0.029 below.
+UNDER_BUTTON = 0.05
 # The Relationship Stories panel's Begin Relationship Story button, in frame fractions.
 BEGIN = (0.718, 0.785)
 # Side of the grey square the pane is resized to before two frames are compared, so the pixel count below holds at any resolution.
@@ -179,6 +181,8 @@ def badged_rows(task: Any) -> list[Row]:
 def read_step(task: Any) -> Step | None:
     """Read the lowest thing in the chat pane to act on: a Reply's option 1, or a new Relationship Story button.
 
+    A story button is new only while no message sits below it. A short chat leaves it high in the pane, and an old one has messages after it.
+
     Args:
         task: The running `BaseBATask`, on `MOMOTALK_UNREAD` with a chat open.
 
@@ -186,11 +190,12 @@ def read_step(task: Any) -> Step | None:
         The step, or None when the pane shows neither.
     """
     steps = []
-    for box in task.read_boxes(PANE_BOX):
-        x, y = task.box_centre(box)
-        if REPLY_HEADER.search(box.name):
+    texts = [(box.name, *task.box_centre(box)) for box in task.read_boxes(PANE_BOX)]
+    lowest = max((y for _, _, y in texts), default=0.0)
+    for name, x, y in texts:
+        if REPLY_HEADER.search(name):
             steps.append(Step(REPLY, (OPTION_X, y + OPTION_DROP)))
-        elif STORY_BUTTON.search(box.name) and y >= STORY_MIN_Y:
+        elif STORY_BUTTON.search(name) and lowest - y <= UNDER_BUTTON:
             steps.append(Step(STORY, (x, y)))
     return max(steps, key=lambda step: step.point[1], default=None)
 
@@ -266,9 +271,10 @@ def work_chat(task: Any) -> int:
 
 
 def work_list(task: Any) -> int:
-    """Open each badged chat on the unread list once and work it, scrolling down until the list stops moving.
+    """Open each badged chat on the unread list once and work it, scrolling down only while the badges reach the bottom row.
 
-    A row stays badged while it is selected, even after its chat ends, so a name is opened only once a run.
+    A row stays badged while it is selected, even after its chat ends, so a name is opened only once a run. The list is sorted by Unread, so a
+    row without a badge below the last badged one means no unread chat is further down.
 
     Args:
         task: The running `BaseBATask`, on `MOMOTALK_UNREAD`.
@@ -279,18 +285,25 @@ def work_list(task: Any) -> int:
     worked = set()
     scrolls = 0
     before = None
+    lowest = 0.0
     while len(worked) < MAX_CHATS:
         task.next_frame()
-        row = next((row for row in badged_rows(task) if row.name not in worked), None)
+        rows = badged_rows(task)
+        # Kept across looks, since an answered row loses its badge.
+        lowest = max([lowest, *(row.y for row in rows)])
+        row = next((row for row in rows if row.name not in worked), None)
         if row:
+            task.step(f"MomoTalk: answering {row.name}")
             task.click_relative(ROW_X, row.y)
             work_chat(task)
             worked.add(row.name)
+            task.tally("Chats answered", len(worked), f"{len(worked)} chat(s) answered")
             continue
         names = task.read_texts(LIST_BOX)
-        if names == before or scrolls == MAX_SCROLLS:
+        if lowest < MORE_BELOW_Y or names == before or scrolls == MAX_SCROLLS:
             break
         before = names
+        lowest = 0.0
         task.scroll_list(SCROLL_FROM, SCROLL_TO)
         scrolls += 1
     return len(worked)
@@ -300,6 +313,7 @@ class MomoTalkPart(Part):
     """Answer every unread MomoTalk chat and claim each Relationship Story."""
 
     name = "MomoTalk"
+    counts = ("Chats answered",)
     description = "Answers every unread MomoTalk chat and claims each Relationship Story by skipping it."
     info = "Picks reply option 1. Runs after Lessons, since a relationship rank-up can unlock a new chat or story."
 
@@ -313,6 +327,7 @@ class MomoTalkPart(Part):
             DONE when a chat was worked. SKIPPED when the lobby showed no badge or no row carried one.
         """
         if task.nothing_badged(MOMOTALK):
+            task.log_info(f"{self.name}: nothing unread")
             return Result.SKIPPED
         try:
             # Not `go`, since the window can open on either tab and `go` waits for one name.
@@ -327,4 +342,8 @@ class MomoTalkPart(Part):
             shown = task.current_page({MOMOTALK, MOMOTALK_UNREAD})
             if shown:
                 task.click_through(CLOSE, shown, {LOBBY})
+        if worked:
+            task.step(f"{self.name}: answered {worked} chat(s)")
+        else:
+            task.log_info(f"{self.name}: nothing unread")
         return Result.DONE if worked else Result.SKIPPED

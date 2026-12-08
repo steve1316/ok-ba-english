@@ -3,8 +3,12 @@
 The parts are fakes, so these tests pin the runner alone. The single-part tasks are checked here too, against the real `PARTS`.
 """
 
+import re
+import time
 import unittest
 from unittest import mock
+
+from ok import TaskDisabledException
 
 from tests.ba_case import BATestCase
 from src.config import config
@@ -116,8 +120,37 @@ class TestDailyRun(BATestCase):
         self.task.config[RUN_ORDER] = ["C", "A", "C"]
         self.task.run()
         self.assertEqual(self.ran, ["S", "C1", "C2", "A", "C1", "C2"])
-        # Each result lands on the Info tab as the part ends.
-        self.assertEqual(self.task.info_get("C2"), "DONE")
+        # An entry listed again gets rows of its own rather than writing over the first ones.
+        self.assertEqual(list(self.task.info), ["Log", "Summary", "S", "C1", "C2", "A", "C1 (2)", "C2 (2)"])
+        self.assertEqual(self.task.info_get("C2 (2)"), "Done in 0:00")
+
+    def test_each_row_says_how_its_part_stands(self):
+        # Every part is listed before the first one runs, and a row carries only what its own part logged as "<name>: ...".
+        seen = []
+
+        def talk(task):
+            seen.append(dict(task.info))
+            task.log_info("A: swept 6 at Overpass")
+            task.log_info("Elsewhere: not this part")
+            return Result.DONE
+
+        self.task.parts[1].run = talk
+        self.task.config[RUN_ORDER] = ["A", "B"]
+        self.task.run()
+        self.assertEqual({key: seen[0][key] for key in ("S", "A", "B")}, {"S": "Skipped in 0:00", "A": "Running", "B": "Waiting"})
+        self.assertEqual(self.task.info_get("A"), "Done in 0:00: Swept 6 at Overpass")
+        self.assertEqual(self.task.info_get("B"), "Failed in 0:00\nB broke.")
+
+    def test_a_stopped_run_marks_its_part_and_keeps_its_time_on_top(self):
+        self.task.parts[1].result = TaskDisabledException()
+        with self.assertRaises(TaskDisabledException):
+            self.task.run()
+        self.assertEqual((self.task.info_get("A"), self.task.info_get("B")), ("Stopped in 0:00", "Waiting"))
+        self.task.start_time = time.time() - 65
+        # `disable` also talks to the executor, so only the row it adds is checked.
+        with mock.patch.object(type(self.task), "enabled", new_callable=mock.PropertyMock, return_value=True), mock.patch("ok.BaseTask.disable"):
+            self.task.disable()
+        self.assertEqual(next(iter(self.task.info.items())), ("Time Elapsed", "1:05"))
 
     def test_run_order_offers_the_cafe_once_and_allows_repeats(self):
         # Against the real `PARTS`: the Cafe's three parts are one pickable entry with one switch, no other entry has a switch,
@@ -125,26 +158,26 @@ class TestDailyRun(BATestCase):
         # section of their own.
         shop = ["Normal Items", "Tactical Challenge Items", "Tactical Challenge Refreshes"]
         mission = ["Mission Multi-Sweep List", "Mission Multi-Sweep Runs", "Mission Stages"]
-        event = ["Event Story", "Event Quest Stage", "Event Quest Runs"]
+        event = ["Event Story", "Event Quest Stage", "Event Quest Clearing", "Event Quest Runs"]
         run_order_type = self.task.config_type[RUN_ORDER]
         self.assertEqual(run_order_type["options_available"], ["Cafe", "Lessons", "MomoTalk", "Club", "Mail", "Free Daily Pack", "Shop", "Mission", "Event", "Bounty", "Scrimmage", "Commissions",
                                                                "Tactical Challenge", "Crafting", "Tasks"])
         self.assertTrue(run_order_type["allow_duplication"])
-        self.assertEqual(set(self.task.default_config), {RUN_ORDER, "Claim Cafe", *shop, *mission, *event, "Bounty Location", "Scrimmage Academy",
-                                                            "Commissions Request", "Commissions Sweeps", "Tactical Challenge Tickets", "Crafting Nodes"})
+        self.assertEqual(set(self.task.default_config), {RUN_ORDER, "_run_order_off", "Claim Cafe", *shop, *mission, *event, "Bounty Location", "Scrimmage Academy",
+                                                            "Commissions Request", "Commissions Sweeps", "Tactical Challenge Tickets", "Crafting Slots", "Crafting Nodes"})
         self.assertEqual(self.task.config_sections, [("Cafe", ["Claim Cafe"]), ("Shop", shop), ("Mission", mission), ("Event", event),
                                                        ("Bounty", ["Bounty Location"]), ("Scrimmage", ["Scrimmage Academy"]), ("Commissions", ["Commissions Request", "Commissions Sweeps"]),
-                                                       ("Tactical Challenge", ["Tactical Challenge Tickets"]), ("Crafting", ["Crafting Nodes"])])
+                                                       ("Tactical Challenge", ["Tactical Challenge Tickets"]), ("Crafting", ["Crafting Slots", "Crafting Nodes"])])
 
     def test_every_task_and_section_has_its_art(self):
         # The art is found by name, so a renamed part would quietly lose its icon.
-        for name in [self.task.name, *(part.name for part in PARTS[1:]), *self.task.config_section_icons]:
+        for name in [self.task.name, *(cls.part.name for cls in SinglePartTask.__subclasses__()), *self.task.config_section_icons]:
             with self.subTest(name):
                 self.assertFalse(game_art(name).isNull())
 
     def test_dependent_rows_name_a_setting_that_can_be_off(self):
         # A misspelled or un-turn-off-able `needs` would leave the row never locking, with nothing to show for it.
-        self.assertEqual(len(self.task.config_needs), 4)
+        self.assertEqual(len(self.task.config_needs), 6)
         for key, needed in self.task.config_needs.items():
             with self.subTest(key):
                 types = self.task.config_type[needed]
@@ -167,15 +200,16 @@ class TestDailyRun(BATestCase):
                         self.assertRaisesRegex(RuntimeError, "1920x1080 at 240 DPI", self.task.run)
                 self.assertEqual(bool(self.ran), runs)
 
-    def test_every_part_but_the_first_has_a_settingless_single_task(self):
+    def test_every_part_but_the_first_has_a_single_task_with_its_settings(self):
         # Against the real `PARTS`, so a workflow PR that adds a part without its task, or a task that inherits dead switches, fails here.
         classes = SinglePartTask.__subclasses__()
-        self.assertEqual(sorted(cls.part.name for cls in classes), sorted(part.name for part in PARTS[1:]))
+        # A single task for a Cafe part tours both Cafes, so Daily Run's part per Cafe shares it.
+        self.assertEqual(sorted(cls.part.name for cls in classes), sorted({re.sub(r" [12]", "", part.name) for part in PARTS[1:]}))
         registered = {name for _, name in config["onetime_tasks"]}
         for cls in classes:
             with self.subTest(cls.__name__):
                 self.assertIn(cls.__name__, registered)
-                self.assertEqual(cls(self.task.executor, None).default_config, {})
+                self.assertEqual(cls(self.task.executor, None).default_config, {setting.key: setting.default for setting in cls.part.settings})
 
     def test_part_settings_land_in_their_own_section(self):
         # Built fresh, since __init__ reads PARTS. A settings key missing from the form would leave the part on its default forever.
@@ -191,7 +225,7 @@ class TestDailyRun(BATestCase):
         self.assertIn(("P", ["Picks", "Count"]), task.config_sections)
 
     def test_single_part_task_reads_daily_runs_settings(self):
-        # A single-part task has no settings of its own, so a part run alone must see what the player set on Daily Run.
+        # A single-part task keeps no values of its own, so a part run alone must see what the player set on Daily Run.
         task = RunMail(self.task.executor, None)
         self.assertIs(task.part_config(), task.get_task_by_class(DailyRunTask).config)
 
@@ -207,7 +241,7 @@ class TestDailyRun(BATestCase):
         with mock.patch.object(RunMail.part, "run", lambda task: calls.append("Mail") or Result.DONE):
             task.run()
         self.assertEqual(calls, ["Start Game", "Mail"])
-        self.assertEqual(task.info_get("Mail"), "DONE")
+        self.assertEqual(task.info_get("Result"), "Done in 0:00")
         with mock.patch.object(RunMail.part, "run", side_effect=RuntimeError("Mail broke")), self.assertRaises(RuntimeError):
             task.run()
 

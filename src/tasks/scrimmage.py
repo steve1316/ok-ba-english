@@ -10,6 +10,8 @@ from src.tasks.sweep import TicketSweepPart
 
 # The Scrimmage tile on Campaign.
 SCRIMMAGE_TILE = (0.555, 0.85)
+# The tile's dot, shown while there are tickets to spend.
+SCRIMMAGE_BADGE = (0.5743, 0.842)
 # Each academy's row on Academy Select, in the order the game lists them.
 ACADEMIES = {
     "Trinity": (0.74, 0.28),
@@ -25,11 +27,12 @@ class ScrimmagePart(TicketSweepPart):
     description = "Sweeps your Scrimmage tickets on the latest stage at the academy you pick."
     info = "Only a 3-starred stage can be swept. Each sweep also costs AP."
     settings = (
-        Setting("Scrimmage Academy", "Trinity", "Which academy's Scrimmage to sweep. Off sweeps nothing.",
-                "Each academy drops Exclusive Weapon Growth materials for its own students.",
+        Setting("Scrimmage Academy", "Trinity", "Which Academy's Scrimmage to sweep. Off sweeps nothing.",
+                "Each Academy drops Exclusive Weapon Growth materials for its own students.",
                 {"type": "drop_down", "options": [OFF, *ACADEMIES]}),
     )
     tile = SCRIMMAGE_TILE
     select_page = SCRIMMAGE_SELECT
     places = ACADEMIES
     ticket = "Scrimmage Ticket"
+    badge = SCRIMMAGE_BADGE

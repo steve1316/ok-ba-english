@@ -10,13 +10,16 @@ import time
 from typing import Any
 
 from src.tasks.BaseBATask import RETRY_AFTER
-from src.tasks.claims import press_lit
-from src.tasks.event import BACK
+from src.tasks.pages import BACK
 from src.tasks.pages import CRAFT_LIST
 from src.tasks.pages import CRAFT_MAP
 from src.tasks.pages import CRAFT_MATERIALS
 from src.tasks.pages import CRAFT_NOTICE
 from src.tasks.pages import CRAFT_READY
+from src.tasks.pages import ENTRY
+from src.tasks.pages import FULL
+from src.tasks.pages import LOBBY
+from src.tasks.pages import REWARD
 from src.tasks.parts import COUNT_OPTIONS
 from src.tasks.parts import Part
 from src.tasks.parts import Result
@@ -31,8 +34,10 @@ SLOT_LABELS_BOX = (0.62, 0.33, 0.87, 0.80)
 EMPTY_SLOT = re.compile(r"^Start Crafting")
 # How far a label may sit from its slot's point, as a fraction of frame height. The slots are 0.17 apart.
 SLOT_REACH = 0.08
-# The Crafting List's Claim All, lit yellow when a craft is done.
+# Claim All stays lit while crafts run, and then offers to finish them with tickets. So it is pressed only while a finished slot shows Receive.
 CLAIM_ALL = (0.88, 0.86)
+RECEIVE_BOX = (0.82, 0.31, 0.95, 0.75)
+RECEIVE = re.compile(r"^Receive$")
 # The materials screen's "Auto Fill On/Off" toggle, and the box it reads in, "Auto Fill" then "on" or "off".
 AUTO_FILL = (0.70, 0.14)
 AUTO_FILL_BOX = (0.62, 0.11, 0.78, 0.17)
@@ -176,6 +181,34 @@ def empty_slots(task: Any) -> list[tuple[float, float]]:
     return [slot for slot in SLOTS if any(abs(y - slot[1]) < SLOT_REACH for y in labels)]
 
 
+def claim_finished(task: Any) -> bool:
+    """Press Claim All when a slot shows Receive, clearing the reward.
+
+    Args:
+        task: The running `BaseBATask`, on the Crafting List.
+
+    Returns:
+        True when the press gave a reward. A claim refused for a full inventory does not count.
+
+    Raises:
+        RuntimeError: Claim All opened neither, such as its offer to finish crafts with tickets. Esc closed it unconfirmed.
+    """
+    if not any(RECEIVE.match(text) for text in task.read_texts(RECEIVE_BOX)):
+        return False
+    task.step("Crafting: claiming the finished crafts")
+    try:
+        shown = task.click_through(CLAIM_ALL, CRAFT_LIST, {REWARD, FULL})
+    except TimeoutError as err:
+        # Esc cancels a Notice and never confirms one.
+        task.send_key("esc")
+        raise RuntimeError("Claim All gave no reward, so whatever it opened was closed") from err
+    task.wait_any({CRAFT_LIST})
+    if shown == FULL:
+        task.log_info("Crafting: inventory full, left unclaimed")
+        return False
+    return True
+
+
 def owned_counts(task: Any) -> tuple[int, int]:
     """Read how many Keystones and Keystone Pieces the player owns, off Node 1's two tiles.
 
@@ -207,6 +240,20 @@ def near(point: tuple[float, float], spot: tuple[float, float]) -> bool:
     return abs(point[0] - spot[0]) < BADGE_REACH and abs(point[1] - spot[1]) < BADGE_REACH
 
 
+def seek_pieces(task: Any) -> tuple[float, float] | None:
+    """Look for the Keystone Pieces tile in the materials grid's top row.
+
+    Args:
+        task: The running `BaseBATask`, on a materials screen.
+
+    Returns:
+        The tile's icon centre in frame fractions, or None when neither client's Pieces icon is there, as under a filling ring's glow.
+    """
+    row = task.box_of_screen(*TOP_ROW_BOX)
+    match = next(filter(None, (task.find_one(name, box=row) for name in PIECES_TEMPLATES)), None)
+    return None if match is None else task.box_centre(match)
+
+
 def find_pieces(task: Any) -> tuple[float, float]:
     """Find the Keystone Pieces tile in the materials grid's top row, wherever the list put it.
 
@@ -219,11 +266,10 @@ def find_pieces(task: Any) -> tuple[float, float]:
     Raises:
         RuntimeError: Neither client's Pieces icon is in the top row.
     """
-    row = task.box_of_screen(*TOP_ROW_BOX)
-    match = next(filter(None, (task.find_one(name, box=row) for name in PIECES_TEMPLATES)), None)
-    if match is None:
+    spot = seek_pieces(task)
+    if spot is None:
         raise RuntimeError("Crafting: Keystone Pieces not found")
-    return task.box_centre(match)
+    return spot
 
 
 def filled_badges(task: Any) -> list[tuple[float, float]]:
@@ -312,8 +358,17 @@ def buy_node(task: Any, node: int, keystone: bool):
     if keystone and not near(pieces, PIECES_TILE_1):
         raise RuntimeError("Crafting: Node 1 does not list the Keystone before Pieces")
     tile = KEYSTONE_TILE if keystone else pieces
+    def filled() -> bool:
+        """Say whether the click filled the ring. The glow hides Pieces for a moment, which is waited out.
+
+        Returns:
+            True when `ring_ok` passes and Pieces reads where it did.
+        """
+        spot = seek_pieces(task)
+        return spot is not None and near(spot, pieces) and ring_ok(task, tile)
+
     # Pieces still where it was means the grid did not move under the click. The tile is clicked again only when nothing went in.
-    if not press_until(task, tile, lambda: ring_ok(task, tile) and near(find_pieces(task), pieces), CRAFT_MATERIALS, lambda: not filled_badges(task)):
+    if not press_until(task, tile, filled, CRAFT_MATERIALS, lambda: not filled_badges(task)):
         raise RuntimeError("Crafting: ring not filled with Keystones or Pieces only")
     task.click_relative(*ACTION)
     clicked_at = time.time()
@@ -371,6 +426,7 @@ def craft_slot(task: Any, slot: tuple[float, float], wanted: int) -> list[str] |
     """
     task.click_through(slot, CRAFT_LIST, {CRAFT_MATERIALS})
     keystones, pieces = owned_counts(task)
+    task.step(f"Crafting: read {keystones} Keystone(s) and {pieces} Pieces")
     nodes = affordable(keystones, pieces, wanted)
     if not nodes:
         task.click_through(BACK, CRAFT_MATERIALS, {CRAFT_LIST})
@@ -381,9 +437,40 @@ def craft_slot(task: Any, slot: tuple[float, float], wanted: int) -> list[str] |
             task.click_through(ADD_ADDITIONAL, CRAFT_READY, {CRAFT_MATERIALS})
         buy_node(task, node, node == 1 and keystones >= KEYSTONE_COST)
         picks.append(pick_sub_node(task, node))
+    start_craft(task)
+    return picks
+
+
+def start_craft(task: Any):
+    """Press Start Crafting and confirm, ending back on the Crafting List.
+
+    Args:
+        task: The running `BaseBATask`, on `CRAFT_READY`.
+    """
     task.click_through(ACTION, CRAFT_READY, {CRAFT_NOTICE})
     task.click_through(NOTICE_CONFIRM, CRAFT_NOTICE, {CRAFT_LIST}, CRAFT_TIMEOUT)
-    return picks
+
+
+def open_list(task: Any) -> bool:
+    """Open the Crafting List. The game reopens on a craft left set up but not started, which is started first since it is paid for.
+
+    Args:
+        task: The running `BaseBATask`.
+
+    Returns:
+        True when such a craft was started.
+
+    Raises:
+        TimeoutError: Neither the list nor a set up craft showed.
+    """
+    if task.current_page({CRAFT_LIST}) == CRAFT_LIST:
+        return False
+    if task.current_page({CRAFT_READY}) != CRAFT_READY:
+        task.go_lobby()
+        if task.click_through(ENTRY[CRAFT_LIST], LOBBY, {CRAFT_LIST, CRAFT_READY}) == CRAFT_LIST:
+            return False
+    start_craft(task)
+    return True
 
 
 # //////////////////////////////////////////////////////////////////////////////////////////////////
@@ -392,19 +479,21 @@ def craft_slot(task: Any, slot: tuple[float, float], wanted: int) -> list[str] |
 
 
 class CraftingPart(Part):
-    """Claim finished crafts, then start a craft in each empty slot."""
+    """Claim finished crafts, then start crafts until as many run as the player wants."""
 
     name = "Crafting"
-    description = "Claims finished crafts, then starts a craft in each empty slot with Keystones or Keystone Pieces."
+    counts = ("Crafts started", "Claimed")
+    description = "Claims finished crafts, then starts new ones with Keystones or Keystone Pieces."
     info = "Never uses any other material, Quick Craft or Acceleration Tickets. Sub-nodes are picked by a fixed priority list."
     settings = (
-        Setting("Crafting Nodes", "1",
-                "How many nodes each craft goes to. Node 1 costs a Keystone or 10 Pieces, Node 2 20 Pieces, Node 3 50 Pieces. Off only claims finished crafts.",
-                "A craft short of Pieces stops at the deepest node it can pay for.", {"type": "drop_down", "options": COUNT_OPTIONS}),
+        Setting("Crafting Slots", "3", "How many crafts to keep running. Off only claims finished crafts.",
+                "Crafts already running count toward this.", {"type": "drop_down", "options": COUNT_OPTIONS}),
+        Setting("Crafting Nodes", "1", "How many nodes each craft goes to.\n\nNode 1 costs a Keystone or 10 Pieces.\nNode 2 costs 20 Pieces.\nNode 3 costs 50 Pieces.",
+                "A craft short of Pieces stops at the deepest node it can pay for.", {"type": "drop_down", "options": COUNT_OPTIONS[1:]}, needs="Crafting Slots"),
     )
 
     def run(self, task) -> Result:
-        """Open the Crafting List, press Claim All when lit, and unless the setting is Off fill the empty slots until Node 1 cannot be paid.
+        """Open the Crafting List, claim the finished crafts, and fill empty slots until enough crafts run or Node 1 cannot be paid.
 
         Ends on the list.
 
@@ -417,15 +506,24 @@ class CraftingPart(Part):
         Raises:
             RuntimeError: A count did not read, or a ring was not filled with Keystones or Pieces only.
         """
-        task.go(CRAFT_LIST)
-        claimed = press_lit(task, CRAFT_LIST, (CLAIM_ALL,), self.name)
-        wanted = off_as_zero(task.part_config()[self.settings[0].key])
+        resumed = open_list(task)
+        if resumed:
+            task.tally("Crafts started", 1, "1 craft(s) started")
+            task.step(f"{self.name}: started the craft left set up")
+        claimed = claim_finished(task)
+        if claimed:
+            task.tally("Claimed", "Finished crafts", "claimed the finished crafts")
+        slots, nodes = (off_as_zero(task.part_config()[setting.key]) for setting in self.settings)
+        empty = empty_slots(task) if slots else []
         crafted = 0
-        for slot in empty_slots(task) if wanted else ():
-            picks = craft_slot(task, slot, wanted)
+        for slot in empty[:max(0, slots - (len(SLOTS) - len(empty)))]:
+            task.step(f"{self.name}: setting up a craft in slot {SLOTS.index(slot) + 1}")
+            picks = craft_slot(task, slot, nodes)
             if picks is None:
                 task.log_info(f"{self.name}: not enough Keystones or Pieces")
                 break
             crafted += 1
-            task.log_info(f"{self.name}: slot {SLOTS.index(slot) + 1} {' > '.join(picks)}")
-        return Result.DONE if claimed or crafted else Result.SKIPPED
+            started = crafted + resumed
+            task.tally("Crafts started", started, f"{started} craft(s) started")
+            task.step(f"Crafting slot {SLOTS.index(slot) + 1}: {' > '.join(picks)}")
+        return Result.DONE if resumed or claimed or crafted else Result.SKIPPED

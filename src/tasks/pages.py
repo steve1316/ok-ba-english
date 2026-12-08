@@ -53,6 +53,7 @@ RANK_UP = "rank_up"
 SHOP = "shop"
 SHOP_BUY = "shop_buy"
 SHOP_REFRESH = "shop_refresh"
+SHOP_NO_REFRESH = "shop_no_refresh"
 CAMPAIGN = "campaign"
 BOUNTY_SELECT = "bounty_select"
 SCRIMMAGE_SELECT = "scrimmage_select"
@@ -69,6 +70,7 @@ QUICK_FORMATION = "quick_formation"
 BATTLE = "battle"
 BATTLE_DONE = "battle_done"
 EVENT_BONUS = "event_bonus"
+MISSION_RESULT = "mission_result"
 REWARD_SKIP = "reward_skip"
 EVENT = "event"
 EPISODE_INFO = "episode_info"
@@ -84,6 +86,7 @@ CRAFT_MAP = "craft_map"
 CRAFT_READY = "craft_ready"
 CRAFT_NOTICE = "craft_notice"
 SOCIAL = "social"
+FAQ = "faq"
 CLUB = "club"
 CLUB_REWARD = "club_reward"
 # The Cafe's "Move to Cafe No. N" button, top left. It names the other Cafe, so it tells the two apart.
@@ -101,9 +104,9 @@ PAGES = {probe.name: probe for probe in [
     # The Cash Shop's General > Daily tab, named by its one card. Before `CASH_SHOP`, whose title it shares.
     Probe(SHOP_DAILY, title=re.compile(r"^Free Daily Pack$"), box=(0.2, 0.48, 0.4, 0.54)),
     Probe(CASH_SHOP, title=re.compile(r"^Cash Shop$")),
-    # OCR reads the button as "Move to Cafe No.2", with no space.
+    # OCR reads the button as "Move to Cafe No.2", with no space, and sometimes the 1 as a 7.
     Probe(CAFE_1, title=re.compile(r"Cafe No\.? ?2"), box=MOVE_BOX),
-    Probe(CAFE_2, title=re.compile(r"Cafe No\.? ?1"), box=MOVE_BOX),
+    Probe(CAFE_2, title=re.compile(r"Cafe No\.? ?[17]"), box=MOVE_BOX),
     # The list of locations, and one location's map. The All Locations panel opens over the map.
     Probe(LESSON, title=re.compile(r"^Lesson$")),
     Probe(LOCATION, title=re.compile(r"^Select Location$")),
@@ -127,6 +130,8 @@ PAGES = {probe.name: probe for probe in [
     # The after-battle screens, each over a dimmed "Battle Complete", so they come before it, in the order `battle.CHAIN` presses them.
     Probe(EVENT_BONUS, title=re.compile(r"Final Rewards Earned"), box=(0.20, 0.55, 0.80, 0.63)),
     Probe(REWARD_SKIP, title=re.compile(r"^Skip"), box=(0.86, 0.03, 0.99, 0.11)),
+    # The stars a first clear earned, which some battles show once the rewards are skipped.
+    Probe(MISSION_RESULT, title=re.compile(r"MISSION|RESULT"), box=(0.30, 0.28, 0.70, 0.39)),
     Probe(BATTLE_DONE, title=re.compile(r"^Battle Complete$"), box=(0.03, 0.02, 0.37, 0.10)),
     # The story player, known by its Menu button top right. Event Story episodes play one, and so do Story battles before and after the fight.
     Probe(STORY, title=re.compile(r"^Menu$"), box=(0.90, 0.02, 0.98, 0.09)),
@@ -151,8 +156,10 @@ ENTRY = {
     SOCIAL: (0.42, 0.93),
     MOMOTALK: (0.107, 0.20),
 }
-# The red dot the lobby shows on a page's icon while that page has something to claim, by page name.
+# The dot the lobby shows on a page's icon while that page has something to claim, by page name. Red, and on Cafe and Lesson yellow too.
 BADGES = {
+    CAFE_1: (0.0965, 0.946),
+    LESSON: (0.1912, 0.946),
     "mailbox": (0.932, 0.024),
     "tasks": (0.058, 0.352),
     CASH_SHOP: (0.136, 0.353),
@@ -162,6 +169,10 @@ BADGES = {
 }
 # The house icon in every sub-page header. One click goes straight back to the lobby.
 HOME = (0.966, 0.033)
+# The Back arrow, top left of a sub-page.
+BACK = (0.043, 0.05)
+# Campaign and the pages under it, each of which `BACK` takes one step closer to Campaign.
+CAMPAIGN_PAGES = {CAMPAIGN, EVENT, TACTICAL, MISSION_AREA, BOUNTY_SELECT, SCRIMMAGE_SELECT, COMMISSIONS_SELECT, STAGE_LIST}
 
 # Popups that must stop the run rather than be tapped through. Pyroxene-spend and update prompts go here once captured.
 DANGEROUS: dict[str, Probe] = {}
@@ -185,6 +196,8 @@ DIALOGS = {probe.name: probe for probe in [
     # The Shop's purchase ("Notice") and refresh ("Guide") dialogs share their titles with other popups, so each is known by its body.
     Probe(SHOP_BUY, title=re.compile(r"purchase the selected"), box=(0.25, 0.19, 0.75, 0.27)),
     Probe(SHOP_REFRESH, title=re.compile(r"Refresh purchase"), box=(0.3, 0.31, 0.7, 0.37)),
+    # The Notice once today's refreshes are used up. Above the invite dialogs, whose Confirm probe its button matches.
+    Probe(SHOP_NO_REFRESH, title=re.compile(r"Cannot refresh"), box=(0.35, 0.43, 0.65, 0.50)),
     # OCR splits this title unevenly, such as "Purchase P", "Product".
     Probe(PURCHASE, title=re.compile(r"^Purchase"), box=(0.38, 0.08, 0.62, 0.15)),
     # Tactical Challenge's opponent and result dialogs, over its page. Above the invite dialogs, whose Confirm probe the result's button matches.
@@ -195,7 +208,8 @@ DIALOGS = {probe.name: probe for probe in [
     # Confirm probe their buttons match. The Notice is titled like the login web view, so it is known by its body.
     Probe(SWEEP_NOTICE, title=re.compile(r"to Sweep"), box=(0.30, 0.41, 0.70, 0.51)),
     Probe(SWEEP_DONE, title=re.compile(r"^Sweep Complete$"), box=(0.40, 0.11, 0.60, 0.17)),
-    Probe(MISSION_INFO, title=re.compile(r"^Mission Info$"), box=MISSION_INFO_BOX),
+    # Steam's OCR flips between "Mission Info" and "Mission n Info" from frame to frame.
+    Probe(MISSION_INFO, title=re.compile(r"^Mission( n)? Info$"), box=MISSION_INFO_BOX),
     # An Event Story episode's dialog, over the Event page, and the story player's skip question, over the player.
     Probe(EPISODE_INFO, title=re.compile(r"^Episode Info$"), box=(0.40, 0.19, 0.60, 0.26)),
     Probe(STORY_SKIP, title=re.compile(r"Skip this story"), box=(0.35, 0.59, 0.65, 0.65)),
@@ -207,7 +221,8 @@ DIALOGS = {probe.name: probe for probe in [
     Probe(LOCATION_INFO, title=re.compile(r"^Location Info$"), box=(0.4, 0.13, 0.6, 0.19)),
     Probe(ALL_LOCATIONS, title=re.compile(r"^All Locations$"), box=(0.4, 0.11, 0.6, 0.17)),
     # Crafting's start Notice, above the invite dialogs, whose Confirm probe its own Confirm button matches.
-    Probe(CRAFT_NOTICE, title=re.compile(r"Proceed with Material"), box=(0.30, 0.40, 0.70, 0.50)),
+    # OCR can put a stray letter inside the Notice's "Proceed with Material".
+    Probe(CRAFT_NOTICE, title=re.compile(r"Proceed\b.*Material"), box=(0.30, 0.40, 0.70, 0.50)),
     # The Club Attendance Reward, over the Club page. Above the invite dialogs, whose Confirm probe its button matches.
     Probe(CLUB_REWARD, title=re.compile(r"Club Attendance"), box=(0.30, 0.19, 0.70, 0.27)),
     # The Cafe's invite flow, each over the one after it, so the topmost is named first. The invite confirm is known only by its button.
@@ -229,6 +244,8 @@ POPUPS = {probe.name: probe for probe in [
     Probe("menu", title=re.compile(r"^Menu Tab$"), box=(0.42, 0.22, 0.58, 0.28)),
     # The lobby with its UI hidden. Its restore button shows for a few seconds after any input, and Esc there opens Quit?.
     Probe("lobby_idle", feature="lobby_restore"),
+    # A page's help slides, opened by its "?". Its pictures hold sample dialogs with a Confirm, which must never be pressed.
+    Probe(FAQ, title=re.compile(r"^FAQ$"), box=(0.40, 0.15, 0.60, 0.22)),
     # Mail, tasks, attendance, shop and login rewards all show this one popup.
     Probe(REWARD, title=re.compile(r"REWARD|ACQUIRED"), box=(0.25, 0.15, 0.75, 0.30)),
     # A claim that would push a capped item, such as AP, past its limit. The claim stays where it is.

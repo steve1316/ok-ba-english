@@ -9,7 +9,9 @@ import re
 import cv2
 import numpy as np
 
+from src.tasks.BaseBATask import BADGE_ANY
 from src.tasks.BaseBATask import RETRY_AFTER
+from src.tasks.BaseBATask import titled
 from src.tasks.pages import CAFE_1
 from src.tasks.pages import CAFE_2
 from src.tasks.pages import DIALOGS
@@ -90,21 +92,21 @@ MARK_TAP = (70, 5)
 # Cafe buttons a mark can sit under, as `(x, y, to_x, to_y)`: the top bar, the Move row, the side icons, the expand
 # button and the bottom bar. The bottom bar holds the paid Bonus Invitation, so a tap there could spend Pyroxene.
 UI_BOXES = ((0, 0, 1, 0.08), (0, 0.08, 0.4, 0.19), (0, 0.19, 0.1, 0.45), (0.9, 0.08, 1, 0.18), (0, 0.84, 1, 1))
+# Seconds between one pat and the next. A mark clears about 0.1 s after its tap, so without this the taps run together.
+PAT_GAP = 1.0
 # Seconds a mark may take to clear after its tap.
 PAT_WAIT = 3
 # Distance, as a fraction of frame width, inside which a mark counts as the one tapped. A student walks less than this while it clears.
 SAME_MARK = 0.05
 # Most taps in one view of a Cafe, so a mark that keeps coming back cannot hold the run.
 MAX_TAPS = 20
-# Keys that pan a Cafe's camera, held in turn so the views reach the top, then each corner: top left, top right, bottom right and
-# bottom left. The room is about two views wide and tall, so the corners cover it.
-PANS = ("w", "a", "d", "s", "a")
-# Seconds each pan key is held. The camera stops at the room's edge sooner, so each corner view is the same every run.
-PAN_HOLD = 2
+# The views patted in each Cafe: bottom left, right, then left. Each is the `(key, seconds)` holds that pan the camera there from the
+# last one. The camera stops at the room's edge, so a 2 second hold crosses the room and each view is the same every run.
+PANS = ((("a", 2), ("s", 1)), (("d", 2),), (("a", 2),))
 # The emulator's stand-in for each pan key, which it cannot hold: a drag `(x, y, to_x, to_y)` across open floor, against the pan.
-DRAGS = {"w": (0.45, 0.25, 0.45, 0.8), "a": (0.15, 0.5, 0.85, 0.5), "d": (0.85, 0.5, 0.15, 0.5), "s": (0.45, 0.8, 0.45, 0.25)}
-# Drags per pan key. On MuMu a 0.31-of-height drag moved the room 0.063-0.085, so crossing a view takes ~7, and the edge stops the rest.
-PAN_DRAGS = 8
+DRAGS = {"a": (0.15, 0.5, 0.85, 0.5), "d": (0.85, 0.5, 0.15, 0.5), "s": (0.45, 0.8, 0.45, 0.25)}
+# Drags per second of a hold. On MuMu a 0.31-of-height drag moved the room 0.063-0.085, so crossing a view takes ~7, and the edge stops the rest.
+DRAGS_PER_SECOND = 4
 # Seconds each drag takes, as in that measurement.
 DRAG_TIME = 0.6
 # Seconds the finger rests at a drag's end before it lifts, so the camera does not coast on.
@@ -162,17 +164,18 @@ def near(a: tuple[float, float], b: tuple[float, float]) -> bool:
     return np.hypot(a[0] - b[0], (a[1] - b[1]) * 9 / 16) < SAME_MARK
 
 
-def pan(task, key: str):
-    """Pan the Cafe's camera one way: hold the key on the Steam client, or drag the floor `PAN_DRAGS` times on the emulator.
+def pan(task, key: str, seconds: int):
+    """Pan the Cafe's camera one way: hold the key on the Steam client, or drag the floor on the emulator.
 
     Args:
         task: The running `DailyRunTask`, showing a Cafe.
         key: A pan key from `PANS`.
+        seconds: How long that hold lasts, from `PANS`.
     """
     if not task.is_adb():
-        task.send_key(key, down_time=PAN_HOLD)
+        task.send_key(key, down_time=seconds)
         return
-    for _ in range(PAN_DRAGS):
+    for _ in range(seconds * DRAGS_PER_SECOND):
         task.swipe_relative(*DRAGS[key], duration=DRAG_TIME, settle_time=DRAG_REST)
 
 
@@ -185,7 +188,11 @@ def enter_cafe(task) -> str:
     Returns:
         The Cafe that showed, `CAFE_1` or `CAFE_2`.
     """
-    return task.current_page({CAFE_1, CAFE_2}) or task.click_through(CAFE_ENTRY, LOBBY, {CAFE_1, CAFE_2}, CAFE_LOAD)
+    here = task.current_page({CAFE_1, CAFE_2})
+    if here:
+        return here
+    task.step("Entering the Cafe")
+    return task.click_through(CAFE_ENTRY, LOBBY, {CAFE_1, CAFE_2}, CAFE_LOAD)
 
 
 class CafePart(Part):
@@ -194,7 +201,34 @@ class CafePart(Part):
     entry = "Cafe"
     entry_switch = "Claim Cafe"
     entry_description = "Claims Cafe earnings, invites a student to each Cafe and pats everyone."
-    entry_info = "Earnings stay unclaimed at the AP limit. Only a free invite is confirmed, never one that costs Pyroxene."
+
+    def __init__(self, cafe: str | None = None):
+        """Cover both Cafes, or only one when Daily Run lists the part once per Cafe.
+
+        Args:
+            cafe: `CAFE_1` or `CAFE_2`, which also puts its number in the part's name. None for both Cafes.
+        """
+        self.cafe = cafe
+        if cafe:
+            self.name = self.name.replace("Cafe", titled(cafe))
+
+    def tour(self, task, visit) -> list:
+        """Run a visit in each Cafe this part covers, moving there first when needed.
+
+        Args:
+            task: The running `DailyRunTask`.
+            visit: The part's per-Cafe step, called with the task and the Cafe on screen.
+
+        Returns:
+            What `visit` returned in each Cafe, in the order visited.
+        """
+        if self.cafe is None:
+            return visit_both(task, visit)
+        here = enter_cafe(task)
+        if here != self.cafe:
+            task.step(f"Moving to {titled(self.cafe)}")
+            task.click_through(MOVE, here, {self.cafe}, CAFE_LOAD)
+        return [visit(task, self.cafe)]
 
     def can_start_here(self, task) -> bool:
         """Start in either Cafe without going back to the lobby.
@@ -206,6 +240,20 @@ class CafePart(Part):
             True when a Cafe is already up.
         """
         return task.current_page({CAFE_1, CAFE_2}) is not None
+
+    def nothing_waiting(self, task) -> bool:
+        """Say whether the lobby shows no dot on Cafe, so none of the Cafe parts has anything to do, and log the skip.
+
+        Args:
+            task: The running `DailyRunTask`.
+
+        Returns:
+            True only on the lobby with neither a red nor a yellow dot.
+        """
+        if not task.nothing_badged(CAFE_1, BADGE_ANY):
+            return False
+        task.log_info(f"{self.name}: no dot on Cafe")
+        return True
 
 
 def visit_both(task, visit) -> list:
@@ -221,6 +269,7 @@ def visit_both(task, visit) -> list:
     here = enter_cafe(task)
     there = CAFE_2 if here == CAFE_1 else CAFE_1
     first = visit(task, here)
+    task.step("Moving to the other Cafe")
     task.click_through(MOVE, here, {there}, CAFE_LOAD)
     return [first, visit(task, there)]
 
@@ -337,6 +386,7 @@ class CafeEarningsPart(CafePart):
     """Claim the Credits and AP both Cafes have earned, from the one panel."""
 
     name = "Cafe Earnings"
+    counts = ("Earnings",)
     description = "Claims the AP and Credits both Cafes have earned."
     info = "Left unclaimed when AP is already at its limit, since the game refuses the claim."
 
@@ -352,9 +402,13 @@ class CafeEarningsPart(CafePart):
         Raises:
             RuntimeError: Claim was still lit after the claim.
         """
+        if self.nothing_waiting(task):
+            return Result.SKIPPED
         cafe = enter_cafe(task)
         fill = PERCENT.search(" ".join(task.read_texts(EARNINGS_BOX)))
+        task.step(f"{self.name}: the button reads {fill.group(0) if fill else None}")
         if fill and float(fill.group(1)) == 0:
+            task.log_info(f"{self.name}: nothing to claim")
             return Result.SKIPPED
         task.click_through(EARNINGS, cafe, {EARNINGS_PANEL})
         claimed = False
@@ -366,7 +420,10 @@ class CafeEarningsPart(CafePart):
                 page = task.wait_any({EARNINGS_PANEL, cafe}, hold=RETRY_AFTER)
                 if page == EARNINGS_PANEL and task.button_lit(*CLAIM):
                     raise RuntimeError(f"{self.name}: Claim is still lit after the claim")
-                if not claimed:
+                if claimed:
+                    task.tally("Earnings", "Claimed", "claimed the earnings")
+                    task.step(f"{self.name}: claimed the earnings")
+                else:
                     task.log_info(f"{self.name}: AP is at its limit, left unclaimed")
         finally:
             # Closed on every way out, since the Cafe title reads through the panel and the next Cafe part would start under it.
@@ -379,22 +436,28 @@ class CafeInvitePart(CafePart):
     """Invite the lowest-ranked free student in each Cafe whose Invitation is ready."""
 
     name = "Cafe Invite"
+    counts = ("Invited",)
     description = "Invites the lowest-ranked free student to each Cafe."
     info = "Only a plain invite is confirmed, never one that costs Pyroxene."
 
     def run(self, task) -> Result:
-        """Invite in the Cafe that opens, then move to the other one and invite there.
+        """Invite in each Cafe this part covers.
 
         Args:
             task: The running `DailyRunTask`.
 
         Returns:
-            DONE when either Cafe invited a student. SKIPPED when both Invitations were on cooldown.
+            DONE when a student was invited. SKIPPED when the Invitations were on cooldown.
 
         Raises:
             RuntimeError: An invite was left unconfirmed, as `invite_in` says.
         """
-        return Result.DONE if any(visit_both(task, self.invite_in)) else Result.SKIPPED
+        if self.nothing_waiting(task):
+            return Result.SKIPPED
+        if any(self.tour(task, self.invite_in)):
+            return Result.DONE
+        task.log_info(f"{self.name}: " + ("the Invitation is on cooldown" if self.cafe else "both Invitations are on cooldown"))
+        return Result.SKIPPED
 
     def invite_in(self, task, cafe: str) -> bool:
         """Spend this Cafe's Invitation on the first free student of the list, sorted lowest rank first.
@@ -419,6 +482,7 @@ class CafeInvitePart(CafePart):
             if not rows:
                 raise RuntimeError(f"{self.name}: every listed student is in a Cafe already")
             row, student = rows[0]
+            task.step(f"{self.name}: inviting {student}")
             task.click_through((INVITE_X, FIRST_ROW + row * ROW_GAP), MOMOTALK, {INVITE})
             body = " ".join(task.read_texts(DIALOG_BOX))
             if not invite_allowed(body, student):
@@ -432,7 +496,9 @@ class CafeInvitePart(CafePart):
             close_list(task, cafe)
         if invitation_ready(task):
             raise RuntimeError(f"{self.name}: the invite of {student} did not take")
-        task.log_info(f"{self.name}: invited {student}")
+        invited = task.tally_joined("Invited", student)
+        task.tally("Invited", invited, f"invited {invited}")
+        task.step(f"{self.name}: invited {student}")
         return True
 
     def sort_list(self, task):
@@ -467,22 +533,28 @@ class CafeHeadpatPart(CafePart):
     """Pat every student in both Cafes who shows a headpat mark, one tap each."""
 
     name = "Cafe Headpat"
+    counts = ("Pats",)
     description = "Pats every student in both Cafes once."
-    info = "Pans the camera to each corner too, so students out of view are found."
+    info = "Pans the camera left and right, so students out of view are found."
 
     def run(self, task) -> Result:
-        """Pat in the Cafe that opens, then move to the other one and pat there.
+        """Pat in each Cafe this part covers.
 
         Args:
             task: The running `DailyRunTask`.
 
         Returns:
-            DONE when any student was patted. SKIPPED when no mark cleared in either Cafe.
+            DONE when any student was patted. SKIPPED when no mark cleared.
         """
-        return Result.DONE if sum(visit_both(task, self.pat_in)) else Result.SKIPPED
+        if self.nothing_waiting(task):
+            return Result.SKIPPED
+        if sum(self.tour(task, self.pat_in)):
+            return Result.DONE
+        task.log_info(f"{self.name}: no student to pat")
+        return Result.SKIPPED
 
     def pat_in(self, task, cafe: str) -> int:
-        """Pat in the view the Cafe opens on and in each view `PANS` reaches, then bring back any hidden buttons.
+        """Pan as `PANS` says, patting after each pan, then bring back any hidden buttons.
 
         Args:
             task: The running `DailyRunTask`, showing `cafe`.
@@ -492,14 +564,15 @@ class CafeHeadpatPart(CafePart):
             How many students were patted.
         """
         task.wait_any({cafe}, hold=RETRY_AFTER)
-        patted = self.pat_view(task)
-        for key in PANS:
-            pan(task, key)
+        patted = 0
+        for holds in PANS:
+            for key, seconds in holds:
+                pan(task, key, seconds)
             patted += self.pat_view(task)
         if task.current_page({cafe}) is None:
             task.click_relative(*FLOOR)
             task.wait_any({cafe})
-        task.log_info(f"{self.name}: patted {patted} in {cafe}")
+        task.step(f"{self.name}: patted {patted} in {titled(cafe)}")
         return patted
 
     def pat_view(self, task) -> int:
@@ -526,6 +599,10 @@ class CafeHeadpatPart(CafePart):
             if task.wait_until(lambda: not any(near(mark, point) for mark in find_marks(task.frame)), time_out=PAT_WAIT,
                                settle_time=0):
                 patted += 1
+                pats = int(task.tally_value("Pats") or 0) + 1
+                task.tally("Pats", pats, f"{pats} pat(s)")
+                task.step(f"{self.name}: patted {pats} so far")
             else:
                 failed.append(point)
+            task.sleep(PAT_GAP)
         return patted

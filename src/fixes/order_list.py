@@ -4,6 +4,7 @@ ok-script's Edit List dialog has no room for help, labels its panels "Available 
 with Move Up and Move Down. A row sets `list_help` in its `config_type` entry, such as Daily Run's Run Order, to opt in.
 """
 
+from html import escape
 from typing import Any
 from typing import Callable
 
@@ -25,11 +26,15 @@ logger = Logger.get_logger(__name__)
 # so Move Up and Move Down follow the moved row.
 TARGETS = [("tasks.config_form", "ConfigForm", "_create_config_widget"), ("tasks.config_editors", "ListEditor", "open_dialog"),
            ("tasks.config_editors", "ListEditor", "update_value"), ("tasks.ModifyListDialog", "ModifyListDialog", "update_list_actions"),
-           ("kit.labels", "Label", "setText")]
+           ("kit.labels", "Label", "setText"), ("kit.buttons", "Button", "setText")]
 # The `config_type` key that opts a list row in, holding the help text.
 LIST_HELP = "list_help"
 # The `config_type` key holding the row's own wording for `HEADINGS`, in the same order.
 LIST_HEADINGS = "list_headings"
+# The `config_type` key naming the hidden setting that saves which rows are disabled, as their positions in the list.
+LIST_OFF = "list_off"
+# Marks a disabled row on its list item, so the mark moves with the row.
+OFF_ROLE = Qt.ItemDataRole.UserRole + 1
 # ok-script's panel title, its caption and the chosen list's title, matched by text.
 HEADINGS = ("Available Options", "Click an option to add it.", "Selected Options")
 # The widths of the options panel and the chosen list. ok-script's 2:1 leaves the list being edited a third of the dialog.
@@ -37,6 +42,9 @@ PANEL_STRETCH = (4, 5)
 # Room left inside each chosen row for the step number on the left and the drag grip on the right, in pixels.
 ROW_LEFT = 40
 ROW_RIGHT = 30
+# How far Qt insets a row's own text past its padding, and the margin the theme leaves under a row. A disabled name is drawn to match.
+TEXT_INSET = 3
+ROW_GAP = 2
 ROW_STYLE = f"QListWidget#featureList::item {{ padding-left: {ROW_LEFT}px; padding-right: {ROW_RIGHT}px; }}"
 # The step number's circle and its gap from the row's edge, in pixels, and the number's size against the row's text.
 BADGE_SIZE = 20
@@ -54,20 +62,37 @@ ARROW = "\u2192"
 _patched = False
 
 
-def joined_by_arrows(names: list[str]) -> str:
+def joined_by_arrows(names: list[str], off: list[int] | None = None) -> str:
     """Join the chosen names into one sequence that wraps only between names, each line ending on an arrow.
 
     Args:
         names: The row's list as shown, from its config.
+        off: The positions of the disabled names, from the row's hidden setting.
 
     Returns:
-        The names joined by arrows.
+        The names joined by arrows, as rich text with the disabled ones in red when there are any.
     """
-    return f"{NBSP}{ARROW} ".join(name.replace(" ", NBSP) for name in names)
+    shown = [name.replace(" ", NBSP) for name in names]
+    disabled = {position for position in off or [] if position < len(shown)}
+    if disabled:
+        red = theme.color("danger").name()
+        shown = [f'<span style="color:{red}">{escape(name)}</span>' if position in disabled else escape(name) for position, name in enumerate(shown)]
+    return f"{NBSP}{ARROW} ".join(shown)
 
 
 class OrderedRows(QStyledItemDelegate):
-    """Paint each chosen row's step number and a drag grip, in the room `ROW_STYLE` leaves."""
+    """Paint each chosen row's step number and a drag grip, in the room `ROW_STYLE` leaves, and a disabled row's name in red."""
+
+    def initStyleOption(self, option: Any, index: Any):
+        """Blank a disabled row's text, since the theme's stylesheet would draw it in the usual colour. `paint` draws it instead.
+
+        Args:
+            option: The row's style option, filled in here.
+            index: The row's model index.
+        """
+        super().initStyleOption(option, index)
+        if index.data(OFF_ROLE):
+            option.text = ""
 
     def paint(self, painter: QPainter, option: Any, index: Any):
         """Draw the row as usual, then its number and grip.
@@ -82,6 +107,9 @@ class OrderedRows(QStyledItemDelegate):
         middle = rect.center().y()
         painter.save()
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        if index.data(OFF_ROLE):
+            painter.setPen(theme.color("danger"))
+            painter.drawText(rect.adjusted(ROW_LEFT + TEXT_INSET, 0, -ROW_RIGHT, -ROW_GAP), Qt.AlignmentFlag.AlignVCenter, index.data())
         badge = QRect(rect.left() + BADGE_LEFT, middle - BADGE_SIZE // 2, BADGE_SIZE, BADGE_SIZE)
         painter.setPen(theme.color("border_strong"))
         painter.drawEllipse(badge)
@@ -96,6 +124,43 @@ class OrderedRows(QStyledItemDelegate):
             column, line = divmod(dot, 3)
             painter.drawEllipse(QPointF(rect.right() - GRIP_INSET + column * GRIP_GAP, middle + (line - 1) * GRIP_GAP), GRIP_DOT, GRIP_DOT)
         painter.restore()
+
+
+def add_toggle(dialog: Any, button_class: type, off: list[int]):
+    """Mark the disabled rows and put a Disable / Enable button under Remove, which flips the selected row.
+
+    Args:
+        dialog: The open `ModifyListDialog`.
+        button_class: ok-script's kit `Button`.
+        off: The positions of the rows that are disabled, from the row's hidden setting.
+    """
+    rows = dialog.list_widget
+    for position in off:
+        if position < rows.count():
+            rows.item(position).setData(OFF_ROLE, True)
+    button = button_class(dialog.tr("Disable"), "power", "subtle", parent=dialog.panel)
+    # The options panel, then the list's column, its list-and-buttons row and the buttons.
+    panels = dialog.body.itemAt(dialog.body.count() - 1).layout()
+    actions = panels.itemAt(1).layout().itemAt(1).layout().itemAt(1).layout()
+    actions.insertWidget(actions.indexOf(dialog.remove_button) + 1, button)
+
+    def refresh():
+        """Name the button after what it would do to the selected row, greyed out with none."""
+        item = rows.currentItem()
+        button.setEnabled(item is not None)
+        button.setText(dialog.tr("Enable" if item is not None and item.data(OFF_ROLE) else "Disable"))
+
+    def flip():
+        """Disable the selected row, or enable it again."""
+        item = rows.currentItem()
+        if item is not None:
+            item.setData(OFF_ROLE, not item.data(OFF_ROLE))
+            refresh()
+
+    button.clicked.connect(flip)
+    rows.currentRowChanged.connect(lambda _: refresh())
+    rows.itemSelectionChanged.connect(refresh)
+    refresh()
 
 
 def marking_list_help(original: Callable) -> Callable:
@@ -123,6 +188,7 @@ def marking_list_help(original: Callable) -> Callable:
         if isinstance(the_type, dict) and the_type.get(LIST_HELP):
             widget.list_help = the_type[LIST_HELP]
             widget.list_headings = the_type.get(LIST_HEADINGS, ())
+            widget.list_off = the_type.get(LIST_OFF, "")
             widget.update_value()
         return widget
 
@@ -147,18 +213,20 @@ def showing_arrows(original: Callable) -> Callable:
         original(self)
         # `forms.py` wraps this too, to hide an empty value. Either order works, since an empty list joins to empty text either way.
         if getattr(self, "list_help", ""):
-            self.list_label.setText(joined_by_arrows([og.app.tr(item) for item in self.config.get(self.key) or []]))
+            off = self.config.get(self.list_off) if self.list_off else None
+            self.list_label.setText(joined_by_arrows([og.app.tr(item) for item in self.config.get(self.key) or []], off))
 
     return update_value
 
 
-def explaining(original: Callable, dialog_class: type, label_class: type) -> Callable:
+def explaining(original: Callable, dialog_class: type, label_class: type, button_class: type) -> Callable:
     """Wrap `ListEditor.open_dialog` so a row with help opens the same dialog reworked to read as an order.
 
     Args:
         original: The unbound `open_dialog` being replaced.
         dialog_class: ok-script's `ModifyListDialog`.
         label_class: ok-script's kit `Label`.
+        button_class: ok-script's kit `Button`.
 
     Returns:
         The replacement.
@@ -192,9 +260,20 @@ def explaining(original: Callable, dialog_class: type, label_class: type) -> Cal
             rows.model().rowsMoved.connect(dialog.update_list_actions)
             # A row's number follows its place, so a drag renumbers every row.
             rows.model().rowsMoved.connect(rows.viewport().update)
+            if self.list_off:
+                add_toggle(dialog, button_class, self.config.get(self.list_off) or [])
         except AttributeError as error:
             logger.warning(f"the Edit List dialog has changed shape, opening it without all of its order cues: {error}")
         dialog.list_modified.connect(self._list_modified)
+
+        def save_off():
+            """Save which rows are disabled and redraw the row. Runs after Confirm has saved the list, and never on Cancel."""
+            rows = dialog.list_widget
+            self.config[self.list_off] = [position for position in range(rows.count()) if rows.item(position).data(OFF_ROLE)]
+            self.update_value()
+
+        if self.list_off:
+            dialog.accepted.connect(save_off)
         dialog.exec()
 
     return open_dialog
@@ -209,10 +288,11 @@ def apply():
     list_editor = import_ui("tasks.config_editors", "ListEditor")
     dialog_class = import_ui("tasks.ModifyListDialog", "ModifyListDialog")
     label_class = import_ui("kit.labels", "Label")
-    if None in (config_form, list_editor, dialog_class, label_class):
+    button_class = import_ui("kit.buttons", "Button")
+    if None in (config_form, list_editor, dialog_class, label_class, button_class):
         logger.warning("list rows have changed shape, leaving the Edit List dialog as ok-script draws it")
         return
     config_form._create_config_widget = marking_list_help(config_form._create_config_widget)
     list_editor.update_value = showing_arrows(list_editor.update_value)
-    list_editor.open_dialog = explaining(list_editor.open_dialog, dialog_class, label_class)
+    list_editor.open_dialog = explaining(list_editor.open_dialog, dialog_class, label_class, button_class)
     _patched = True

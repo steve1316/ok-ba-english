@@ -7,7 +7,9 @@ from enum import Enum
 from typing import Any
 from typing import NamedTuple
 
+from src.tasks.BaseBATask import BADGE_ANY
 from src.tasks.BaseBATask import BaseBATask
+from src.tasks.pages import CAMPAIGN_PAGES
 
 # The task tabs: Daily Run on one, the tasks that run a single part on the other.
 DAILY_GROUP = "Daily"
@@ -67,10 +69,11 @@ class Part:
     # The Run Order entry the part shares with the parts that run alongside it, such as the Cafe's three. A shared entry gets one on/off
     # switch keyed by `entry_switch`. Empty makes the part its own entry, run whenever it is listed, with no switch.
     entry = ""
-    # A shared entry's switch: its label, the line under it, and the fine print on its info icon.
+    # A shared entry's switch: its label and the line under it.
     entry_switch = ""
     entry_description = ""
-    entry_info = ""
+    # The labels the part passes to `task.tally`, each a row on its single-part task from the start.
+    counts: tuple[str, ...] = ()
     # The part's own settings. Parts read them through `task.part_config()`, so a part run alone sees what Daily Run saved.
     settings: tuple[Setting, ...] = ()
 
@@ -104,3 +107,35 @@ class Part:
             DONE when the work was done, SKIPPED when the game showed nothing to do.
         """
         raise NotImplementedError
+
+
+class CampaignPart(Part):
+    """A part reached through Campaign, which can follow another one without going Home in between."""
+
+    # Where the part's Campaign tile shows a dot when something waits, in frame fractions. None skips the check.
+    badge: tuple[float, float] | None = None
+
+    def nothing_on_tile(self, task: BaseBATask) -> bool:
+        """Say whether the part's Campaign tile has no dot, logging it when so.
+
+        Args:
+            task: The running `DailyRunTask`, on Campaign.
+
+        Returns:
+            True when the part has a dot to look for and none shows.
+        """
+        if not self.badge or task.badge_shown(*self.badge, BADGE_ANY):
+            return False
+        task.log_info(f"{self.name}: no dot on its tile")
+        return True
+
+    def can_start_here(self, task: BaseBATask) -> bool:
+        """Say whether the game is on Campaign or a page under it.
+
+        Args:
+            task: The running `DailyRunTask`.
+
+        Returns:
+            True when `task.go(CAMPAIGN)` can get there with Back.
+        """
+        return task.current_page(CAMPAIGN_PAGES) is not None

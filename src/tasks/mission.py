@@ -16,7 +16,7 @@ from src.tasks.pages import MULTI_SWEEP
 from src.tasks.pages import SWEEP_CONTENT
 from src.tasks.pages import SWEEP_DONE
 from src.tasks.parts import OFF
-from src.tasks.parts import Part
+from src.tasks.parts import CampaignPart
 from src.tasks.parts import Result
 from src.tasks.parts import Setting
 from src.tasks.sweep import AP_BOX
@@ -219,6 +219,18 @@ def open_stage(task: Any, area: int, stage: str):
         raise RuntimeError(f"no stage {label}")
 
 
+def tally_sweeps(task: Any, count: int, what: str):
+    """Add one sweep to the Sweeps count.
+
+    Args:
+        task: The running `BaseBATask`.
+        count: How many times it was swept.
+        what: The stage or list swept, such as "24-3".
+    """
+    swept = task.tally_joined("Sweeps", f"{count} on {what}")
+    task.tally("Sweeps", swept, f"swept {swept}")
+
+
 def sweep_stage(task: Any, entry: StageEntry) -> int:
     """Find a named stage and sweep it with AP, as many times as Max allows or `entry.runs` when that is fewer.
 
@@ -233,6 +245,7 @@ def sweep_stage(task: Any, entry: StageEntry) -> int:
         RuntimeError: The area, tab or stage was not found, or `sweep` refused the stage. The message starts with the stage's name.
     """
     name = f"{'Hard ' if entry.hard else ''}{entry.area}-{entry.stage}"
+    task.step(f"Mission: opening {name}")
     try:
         go_area(task, entry.area)
         open_tab(task, entry.hard)
@@ -240,7 +253,10 @@ def sweep_stage(task: Any, entry: StageEntry) -> int:
         count = sweep(task, "AP", entry.runs, any_amount=True, closes_to=MISSION_AREA)
     except RuntimeError as err:
         raise RuntimeError(f"{name}: {err}") from err
-    if not count:
+    if count:
+        tally_sweeps(task, count, name)
+        task.step(f"Mission: swept {name} {count} time(s)")
+    else:
         task.log_info(f"Mission: {name}: nothing to sweep")
     return count
 
@@ -313,6 +329,7 @@ def set_rounds(task: Any, runs: int) -> tuple[int, int] | None:
         The preview after the presses, or None when it did not read.
     """
     now = owned(task, AP_BOX)
+    task.step(f"Mission: read {now} AP")
     read = lambda: preview(task, now)
     if not runs:
         return press_until_changed(task, LIST_MAX, read, MULTI_SWEEP)
@@ -359,6 +376,7 @@ def sweep_list(task: Any, n: int, runs: int) -> int:
     Raises:
         RuntimeError: The tab did not open, or Sweep Content did not match the preview and the rounds asked. Multi-Sweep is closed first.
     """
+    task.step(f"Mission: opening Multi-Sweep list {n}")
     task.click_through(MULTI_SWEEP_BUTTON, MISSION_AREA, {MULTI_SWEEP})
     try:
         if not press_until(task, tab_point(n), lambda: tab_active(task, n), MULTI_SWEEP):
@@ -379,23 +397,25 @@ def sweep_list(task: Any, n: int, runs: int) -> int:
         task.click_through(SUMMARY_CONFIRM, SWEEP_DONE, {MULTI_SWEEP})
     finally:
         task.click_through(LIST_CLOSE, MULTI_SWEEP, {MISSION_AREA})
-    task.log_info(f"Mission: swept Multi-Sweep list {n} {rounds} time(s)")
+    tally_sweeps(task, rounds, f"list {n}")
+    task.step(f"Mission: swept Multi-Sweep list {n} {rounds} time(s)")
     return rounds
 
 
-class MissionPart(Part):
+class MissionPart(CampaignPart):
     """Sweep the player's Multi-Sweep list, then each Mission stage they named, with AP."""
 
     name = "Mission"
+    counts = ("Sweeps",)
     description = "Sweeps your Multi-Sweep list and the Mission stages you name with AP."
     info = "Only a 3-starred stage can be swept. Each Hard stage has 3 tries a day."
     settings = (
         Setting("Mission Multi-Sweep List", OFF, "Which Multi-Sweep list to sweep.", "Set the list up in game. The bot never changes it.",
                 {"type": "drop_down", "options": [OFF, "1", "2", "3", "4", "5", "6", "7"]}),
-        Setting("Mission Multi-Sweep Runs", 0, "How many rounds to sweep the list. 0 sweeps as many as your AP allows.",
+        Setting("Mission Multi-Sweep Runs", 0, "How many rounds to sweep the list. 0 will sweep as many as your AP allows.",
                 "Each round sweeps every ticked stage once.", {"min": 0, "max": 99}, needs="Mission Multi-Sweep List"),
         Setting("Mission Stages", [], "Stages to sweep after the list, such as 24-3 x5 or Hard 24-3 x3.",
-                "No x sweeps as many times as your AP or the Hard tries allow.", None),
+                "An entry without a count, such as 24-3, sweeps as many times as your AP or the Hard tries allow.", None),
     )
 
     def run(self, task) -> Result:

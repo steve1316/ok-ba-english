@@ -38,7 +38,9 @@ FRAMES = "tactical_challenge/android"
 # One fight's frames: the page after Standby, the opponent dialog, the formation, and the WIN result.
 FIGHT = (f"{FRAMES}/t13_standby_done", f"{FRAMES}/t08_opponent", f"{FRAMES}/t09_formation", f"{FRAMES}/t10_after_mobilize_c")
 # Covers the ticked Skip Battle box on t09.
-TICK_AREA = (0.86, 0.82, 0.885, 0.85)
+TICK_AREA = (0.86, 0.82, 0.89, 0.85)
+# Covers the Tactical Challenge tile's dot on Campaign.
+DOT_AREA = (0.71, 0.82, 0.745, 0.865)
 
 
 class TestTactical(BATestCase):
@@ -89,7 +91,9 @@ class TestTactical(BATestCase):
         self.assertEqual(self.task.current_page(), TC_RESULT)
 
     def test_skip_battle_tick_reads(self):
-        for name, frame, ticked in [("ticked", f"{FRAMES}/t09_formation", True), ("unticked", blank(f"{FRAMES}/t09_formation", TICK_AREA), False)]:
+        # Steam draws the box further right than MuMu.
+        for name, frame, ticked in [("ticked", f"{FRAMES}/t09_formation", True), ("unticked", blank(f"{FRAMES}/t09_formation", TICK_AREA), False),
+                                    ("Steam ticked", "tactical_challenge/pc/formation_ticked", True), ("Steam unticked", "tactical_challenge/pc/formation_unticked", False)]:
             with self.subTest(name):
                 self.show(frame)
                 self.assertEqual(skip_ticked(self.task), ticked)
@@ -107,11 +111,25 @@ class TestTactical(BATestCase):
         self.assertRaises(RuntimeError, fight_bottom, self.task)
         self.assert_clicks(sent, [BOTTOM_ROW, ATTACK, SKIP_BATTLE])
 
+    def test_a_tick_that_draws_late_is_waited_for_and_not_pressed_again(self):
+        sent = self.record_inputs()
+        self.show_per_input(sent, *FIGHT[:3], FIGHT[2], FIGHT[3], f"{FRAMES}/t13_standby_done")
+        with mock.patch("src.tasks.tactical.skip_ticked", side_effect=[False, False, True]):
+            fight_bottom(self.task)
+        self.assert_clicks(sent, [BOTTOM_ROW, ATTACK, SKIP_BATTLE, MOBILIZE, (0.501, 0.733)])
+
     def test_an_unread_result_confirm_raises(self):
         sent = self.record_inputs()
         self.show_per_input(sent, *FIGHT[:3], blank(FIGHT[3], RESULT_CONFIRM.box))
         self.assertRaisesRegex(RuntimeError, "Confirm did not read", fight_bottom, self.task)
         self.assert_clicks(sent, [BOTTOM_ROW, ATTACK, MOBILIZE])
+
+    def test_a_tile_with_no_dot_is_not_opened(self):
+        sent = self.record_inputs()
+        self.show(blank(f"{FRAMES}/t00_campaign", DOT_AREA))
+        with mock.patch.object(self.task, "go"):
+            self.assertEqual(TacticalPart().run(self.task), Result.SKIPPED)
+        self.assertEqual(sent, [])
 
     def test_run_spends_the_set_tickets_it_owns(self):
         # t11 owns 4 tickets and t01 owns 5.
@@ -138,7 +156,7 @@ class TestTactical(BATestCase):
         Yields:
             The `fight_bottom` mock, to count the fights.
         """
-        with mock.patch.object(self.task, "go"), mock.patch.object(self.task, "click_through"), \
+        with mock.patch.object(self.task, "go"), mock.patch.object(self.task, "click_through"), mock.patch.object(self.task, "badge_shown", return_value=True), \
                 mock.patch.object(self.task, "part_config", return_value={"Tactical Challenge Tickets": setting}), \
                 mock.patch("src.tasks.tactical.press_lit", return_value=claimed), mock.patch("src.tasks.tactical.fight_bottom") as fight:
             yield fight

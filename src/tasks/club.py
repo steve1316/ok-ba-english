@@ -35,9 +35,12 @@ class ClubPart(Part):
             DONE when the reward was confirmed. SKIPPED when the lobby showed no Social dot or Club opened with no popup.
         """
         if task.nothing_badged(SOCIAL):
+            task.log_info(f"{self.name}: already claimed")
             return Result.SKIPPED
         task.go(SOCIAL)
         if task.click_through(CLUB_CARD, SOCIAL, {CLUB_REWARD, CLUB}, hold=POPUP_GRACE) == CLUB:
+            task.log_info(f"{self.name}: already claimed")
             return Result.SKIPPED
         task.click_through(CONFIRM, CLUB_REWARD, {CLUB})
+        task.log_info(f"{self.name}: claimed the attendance reward")
         return Result.DONE

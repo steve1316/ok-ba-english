@@ -45,6 +45,19 @@ INVITE = "cafe/invite/"
 class TestCafe(BATestCase):
     task_class = BaseBATask
 
+    def test_a_lobby_with_no_dot_on_cafe_skips_every_cafe_part(self):
+        sent = self.record_inputs()
+        self.show("core_loop/start/09_lobby")
+        for part in (CafeEarningsPart(), CafeInvitePart(), CafeHeadpatPart()):
+            with self.subTest(part=part.name):
+                self.assertEqual(part.run(self.task), Result.SKIPPED)
+        self.assertEqual(sent, [])
+        # A red or a yellow dot is something to do.
+        for frame in ("crafting/android/c00_lobby_badge", "core_loop/reset/02_lobby_badges"):
+            with self.subTest(frame=frame):
+                self.show(frame)
+                self.assertFalse(CafeInvitePart().nothing_waiting(self.task))
+
     def test_both_cafes_on_cooldown_are_left_without_opening_the_list(self):
         # Each Cafe shows its visitor Guide on the way in, and its Invitation label reads a cooldown timer.
         sent = self.record_inputs()
@@ -111,9 +124,9 @@ class TestCafe(BATestCase):
     def test_a_student_out_of_the_first_view_is_patted_after_the_pans(self):
         # Nobody shows until the last pan, the bottom left corner. Each key and tap moves the game on one frame.
         sent = self.record_inputs()
-        self.show_per_input(sent, *[CAFE + "13_cafe2_zoomed_out"] * 5, CAFE + "17_cafe2_zoomed_mark", CAFE + "c2/pat_04")
+        self.show_per_input(sent, *[CAFE + "13_cafe2_zoomed_out"] * 4, CAFE + "17_cafe2_zoomed_mark", CAFE + "c2/pat_04")
         self.assertEqual(CafeHeadpatPart().pat_in(self.task, CAFE_2), 1)
-        self.assertEqual(sent, [*PANS, *find_marks(load_frame(CAFE + "17_cafe2_zoomed_mark"))])
+        self.assertEqual(sent, [*(key for holds in PANS for key, _ in holds), *find_marks(load_frame(CAFE + "17_cafe2_zoomed_mark"))])
 
     def test_a_mark_that_stays_is_tapped_twice_and_left(self):
         # The first tap may only bring the hidden UI back, so a mark gets a second tap, and never a third.

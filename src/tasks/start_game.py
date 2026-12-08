@@ -14,7 +14,7 @@ from src.tasks.parts import Result
 
 # Seconds from the title screen to the lobby, loading screens not counted.
 START_TIMEOUT = 120
-# Seconds the lobby must show clear of popups before it counts. The monthly-pass reward lands 3+ s after the Notice closes.
+# Seconds the lobby must show clear of popups after a login before it counts. The monthly-pass reward lands 3+ s after the Notice closes.
 LOBBY_HOLD = 5
 # A spot of bare art on the lobby's right side, where a tap brings back the UI the game hid after sitting idle.
 IDLE_TAP = (0.9, 0.45)
@@ -22,6 +22,8 @@ IDLE_TAP = (0.9, 0.45)
 IDLE_TAP_AFTER = 5
 # Longest gap in seconds between two unnamed frames that still counts as one stretch of them.
 MISS_GAP = 2
+# Seconds an idle lobby gets to show after the tap the run opens with, before the screen is taken for a game still starting.
+WAKE_TIMEOUT = 3
 
 
 class StartGamePart(Part):
@@ -49,14 +51,27 @@ class StartGamePart(Part):
             task: The running `DailyRunTask`, or a single-part task starting the game first.
 
         Returns:
-            SKIPPED when the game was already on a page past the lobby. DONE once the lobby held, from a title screen or a lobby.
+            SKIPPED when the game was already on a page past the lobby. DONE once the lobby held: briefly when it was up or only idle,
+            and for `LOBBY_HOLD` after anything else.
 
         Raises:
             TimeoutError: The lobby did not settle within `START_TIMEOUT`.
         """
-        # A bare lobby can still have the Notice or a reward on the way, so only another page shows the player is past them.
-        if task.current_page() in PAGES.keys() - {LOBBY}:
+        page = task.current_page()
+        if page in PAGES.keys() - {LOBBY}:
             return Result.SKIPPED
+        if page == LOBBY:
+            task.wait_any({LOBBY}, START_TIMEOUT)
+            return Result.DONE
+        if page in (None, "lobby_idle"):
+            # A lobby left idle hides its UI and shows nothing to read, so it is tapped at once. The wait presses a restore button itself.
+            if page is None:
+                task.click_relative(*IDLE_TAP)
+            try:
+                task.wait_any({LOBBY}, WAKE_TIMEOUT)
+                return Result.DONE
+            except TimeoutError:
+                task.log_info(f"{self.name}: no lobby yet, waiting for the game to start")
         unnamed_since = missed_at = 0.0
 
         def wake():

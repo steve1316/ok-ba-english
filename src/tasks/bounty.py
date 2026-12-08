@@ -10,6 +10,8 @@ from src.tasks.sweep import TicketSweepPart
 
 # The Bounty tile on Campaign.
 BOUNTY_TILE = (0.58, 0.57)
+# The tile's dot, shown while there are tickets to spend.
+BOUNTY_BADGE = (0.578, 0.5555)
 # Each location's row on Location Select, in the order the game lists them.
 LOCATIONS = {
     "Overpass": (0.74, 0.30),
@@ -26,7 +28,7 @@ class BountyPart(TicketSweepPart):
     info = "Only a 3-starred stage can be swept. Each location drops Tech Notes and Artifacts for different academies."
     settings = (
         Setting("Bounty Location", "Overpass", "Which Bounty location to sweep. Off sweeps nothing.",
-                "Overpass: Gehenna, Shanhaijing, Valkyrie, Highlander. Desert Railroad: Trinity, Hyakkiyako, Arius. "
+                "Overpass: Gehenna, Shanhaijing, Valkyrie, Highlander.\nDesert Railroad: Trinity, Hyakkiyako, Arius.\n"
                 "Classroom: Millennium, Abydos, Red Winter, Wildhunt.",
                 {"type": "drop_down", "options": [OFF, *LOCATIONS]}),
     )
@@ -34,3 +36,4 @@ class BountyPart(TicketSweepPart):
     select_page = BOUNTY_SELECT
     places = LOCATIONS
     ticket = "Bounty Ticket"
+    badge = BOUNTY_BADGE

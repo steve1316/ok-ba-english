@@ -11,12 +11,22 @@ from ok import TaskDisabledException
 from tests.ba_case import ANDROID_FRAMES
 from tests.ba_case import ANDROID_NOTICE_X
 from tests.ba_case import BATestCase
+from tests.ba_case import frames
 from tests.ba_case import NOTICE_X
 from src.tasks.BaseBATask import SETTLE
 from src.tasks.BaseBATask import SWIPE_TIME
 from src.tasks.BaseBATask import BaseBATask
+from src.tasks.BaseBATask import POPUP_ACTIONS
+from src.tasks.bounty import BountyPart
+from src.tasks.event import EventPart
+from src.tasks.mission import MissionPart
+from src.tasks.pages import BACK
+from src.tasks.pages import CAMPAIGN
+from src.tasks.tactical import TacticalPart
 from src.tasks.pages import ENTRY
+from src.tasks.pages import FAQ
 from src.tasks.pages import HOME
+from src.tasks.pages import MISSION_INFO
 
 # Stands in for `RETRY_AFTER` so the retry tests take a fraction of a second.
 SHORT_RETRY = 0.2
@@ -46,6 +56,12 @@ class TestNavigation(BATestCase):
         self.show("mailbox_empty", "lobby")
         self.task.go_lobby()
         self.assertEqual(sent, [HOME])
+
+    def test_go_lobby_closes_the_help_slides_then_leaves_the_page_under_them(self):
+        sent = self.record_inputs()
+        self.show_per_input(sent, "run1208/faq", "bounty/android/02_location_select", "lobby")
+        self.task.go_lobby()
+        self.assertEqual(sent, [POPUP_ACTIONS[FAQ], HOME])
 
     def test_go_lobby_clicks_a_popup_icon_away(self):
         sent = self.record_inputs()
@@ -122,6 +138,26 @@ class TestNavigation(BATestCase):
                 mock.patch.object(self.task, "next_frame", side_effect=TaskDisabledException()), self.assertRaises(TaskDisabledException):
             self.task.scroll_list((0.72, 0.80), (0.72, 0.45))
         hands.do_mouse_up.assert_called_once()
+
+    def test_a_campaign_part_goes_back_to_campaign_and_not_home(self):
+        sent = self.record_inputs()
+        self.show_per_input(sent, *frames("bounty/android", "12_stage_list_after", "02_location_select", "01_campaign"))
+        for part in (BountyPart(), TacticalPart(), MissionPart(), EventPart()):
+            self.assertTrue(part.can_start_here(self.task), part.name)
+        self.task.go(CAMPAIGN)
+        self.assert_clicks(sent, [BACK, BACK])
+
+    def test_back_from_event_may_land_on_the_lobby(self):
+        # As it did on Steam after the Story's battles.
+        sent = self.record_inputs()
+        self.show_per_input(sent, "event/android/02_event", "event/pc/lobby_after_event_back", "event/android/01_campaign")
+        self.task.go(CAMPAIGN)
+        self.assert_clicks(sent, [BACK, ENTRY[CAMPAIGN]])
+
+    def test_a_split_mission_info_title_still_reads(self):
+        self.show("event/pc/quest_01_info")
+        with mock.patch.object(self.task, "read_texts", return_value=["Mission", "n Info"]):
+            self.assertEqual(self.task.current_page({MISSION_INFO}), MISSION_INFO)
 
 
 if __name__ == "__main__":

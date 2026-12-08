@@ -103,7 +103,7 @@ class School:
             mock.patch("src.tasks.lesson.tickets_left", lambda task: self.tickets),
             mock.patch("src.tasks.lesson.location_name", lambda task: self.here()),
             mock.patch("src.tasks.lesson.hold_lesson", self.hold),
-            mock.patch.object(LessonsPart, "enter", lambda *args: None),
+            mock.patch.object(LessonsPart, "enter", lambda *args: True),
             mock.patch.object(LessonsPart, "open_panel", lambda part, task: self.opened.append(self.here())),
             mock.patch.object(LessonsPart, "close_panel", lambda *args: None),
             mock.patch.object(LessonsPart, "next_location", self.move),
@@ -213,6 +213,18 @@ class TestLesson(BATestCase):
         self.assertEqual(school.run(self.task), Result.SKIPPED)
         self.assertEqual(school.opened, ["A", "B", "C"] * 3)
         self.assertEqual(school.held, [])
+
+    def test_a_lobby_with_no_dot_on_lesson_leaves_it_closed(self):
+        sent = self.record_inputs()
+        self.show("core_loop/start/android/09_lobby_before_notice")
+        self.assertEqual(LessonsPart().run(self.task), Result.SKIPPED)
+        self.assertEqual(sent, [])
+
+    def test_no_tickets_on_the_lesson_page_opens_no_location(self):
+        sent = self.record_inputs()
+        self.show(LESSON + "android/lesson_locations")
+        self.assertEqual(LessonsPart().run(self.task), Result.SKIPPED)
+        self.assertEqual(sent, [])
 
     def test_no_tickets_is_skipped_without_a_lesson(self):
         school = School(0, A=[room("Gym", 1, 2)], B=[room("Hangar", 3, 4)])

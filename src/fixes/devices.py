@@ -16,6 +16,8 @@ from ok import Logger
 from ok.alas.emulator_windows import Emulator
 from ok.alas.emulator_windows import EmulatorManager
 from ok.device.DeviceManager import DeviceManager
+from ok.ui.qt.shell.connection import capture_options
+from ok.ui.qt.shell.run_bar import ConnectionPill
 from ok.util.window import windows_graphics_available
 
 logger = Logger.get_logger(__name__)
@@ -188,6 +190,33 @@ def naming_a_pc_method(original: Callable) -> Callable:
     return use_windows_capture
 
 
+def chipping_the_emulator_capture(original: Callable) -> Callable:
+    """Wrap `ConnectionPill.update_from` so an emulator gets the capture chip the framework only gives the PC window.
+
+    Args:
+        original: The framework's `update_from`.
+
+    Returns:
+        The wrapped method.
+    """
+    def update_from(self: ConnectionPill, device_manager: DeviceManager | None):
+        """Fill the pill as the framework does, then name an emulator's capture method.
+
+        Args:
+            self: The run bar's `ConnectionPill`.
+            device_manager: The framework's device manager, or None before it is up.
+        """
+        original(self, device_manager)
+        device = device_manager.get_preferred_device() if device_manager else None
+        if device is None or device.get("device") != "adb":
+            return
+        _, index, names = capture_options(device_manager, device)
+        self.capture_chip.setText(names[index])
+        self.capture_chip.setVisible(True)
+
+    return update_from
+
+
 def apply():
     """List and fall back to the PC window first, dial only listening emulators, and find running ones by name."""
     global _patched
@@ -198,5 +227,6 @@ def apply():
     DeviceManager.adb_connect = dialling_only_listening(DeviceManager.adb_connect)
     DeviceManager.use_windows_capture = naming_a_pc_method(DeviceManager.use_windows_capture)
     EmulatorManager.iter_running_emulator = staticmethod(running_emulators)
+    ConnectionPill.update_from = chipping_the_emulator_capture(ConnectionPill.update_from)
     _patched = True
     logger.info("PC window listed first and used when the saved pick is gone, emulators dialled only while listening")

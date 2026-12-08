@@ -15,7 +15,9 @@ from src.tasks.crafting import ACTION
 from src.tasks.crafting import ADD_ADDITIONAL
 from src.tasks.crafting import AUTO_FILL
 from src.tasks.crafting import BACK
+from src.tasks.crafting import CLAIM_ALL
 from src.tasks.crafting import KEYSTONE_TILE
+from src.tasks.crafting import NOTICE_CONFIRM
 from src.tasks.crafting import PIECES_TILE_1
 from src.tasks.crafting import SLOTS
 from src.tasks.crafting import SUB_NODES
@@ -23,6 +25,7 @@ from src.tasks.crafting import CraftingPart
 from src.tasks.crafting import affordable
 from src.tasks.crafting import best
 from src.tasks.crafting import buy_node
+from src.tasks.crafting import claim_finished
 from src.tasks.crafting import craft_slot
 from src.tasks.crafting import empty_slots
 from src.tasks.crafting import find_pieces
@@ -30,6 +33,9 @@ from src.tasks.crafting import owned_counts
 from src.tasks.crafting import rank
 from src.tasks.crafting import read_panel
 from src.tasks.crafting import ring_ok
+from src.tasks.pages import CRAFT_LIST
+from src.tasks.pages import CRAFT_READY
+from src.tasks.pages import ENTRY
 from src.tasks.parts import Result
 
 # Where the frames are, under `captures/`.
@@ -236,22 +242,49 @@ class TestCrafting(BATestCase):
             (True, [None], 1, Result.DONE),
         ]
         for claimed, outcomes, calls, result in cases:
-            with self.subTest(claimed=claimed, outcomes=outcomes), mock.patch.object(self.task, "go"), \
-                    mock.patch("src.tasks.crafting.press_lit", return_value=claimed), mock.patch("src.tasks.crafting.empty_slots", return_value=list(SLOTS)), \
-                    mock.patch("src.tasks.crafting.craft_slot", side_effect=outcomes) as craft, mock.patch.object(self.task, "log_info") as log:
+            with self.subTest(claimed=claimed, outcomes=outcomes), mock.patch("src.tasks.crafting.open_list", return_value=False), \
+                    mock.patch("src.tasks.crafting.claim_finished", return_value=claimed), mock.patch("src.tasks.crafting.empty_slots", return_value=list(SLOTS)), \
+                    mock.patch("src.tasks.crafting.craft_slot", side_effect=outcomes) as craft, mock.patch.object(self.task, "log_info") as log,                     mock.patch.object(self.task, "step") as step:
                 self.assertEqual(CraftingPart().run(self.task), result)
                 self.assertEqual(craft.call_count, calls)
                 self.assertEqual({call.args[2] for call in craft.call_args_list}, {1})
                 lines = [call.args[0] for call in log.call_args_list]
                 self.assertEqual("Crafting: not enough Keystones or Pieces" in lines, None in outcomes)
                 if outcomes[0]:
-                    self.assertIn(f"Crafting: slot 1 {outcomes[0][0]}", lines)
+                    step.assert_any_call(f"Crafting slot 1: {outcomes[0][0]}")
 
-    def test_off_claims_and_starts_nothing(self):
-        with mock.patch.object(self.task, "go"), mock.patch.object(self.task, "part_config", return_value={"Crafting Nodes": "Off"}), \
-                mock.patch("src.tasks.crafting.press_lit", return_value=True), mock.patch("src.tasks.crafting.craft_slot") as craft:
-            self.assertEqual(CraftingPart().run(self.task), Result.DONE)
-        craft.assert_not_called()
+    def test_only_as_many_crafts_are_started_as_are_wanted_active(self):
+        # (the "Crafting Slots" setting, empty slots, crafts started). A craft already running counts toward the wanted number.
+        for wanted, empty, started in [("Off", 3, 0), ("1", 3, 1), ("2", 3, 2), ("2", 2, 1), ("2", 1, 0), ("3", 2, 2)]:
+            config = {"Crafting Slots": wanted, "Crafting Nodes": "2"}
+            with self.subTest(wanted=wanted, empty=empty), mock.patch("src.tasks.crafting.open_list", return_value=False), mock.patch.object(self.task, "part_config", return_value=config), \
+                    mock.patch("src.tasks.crafting.claim_finished", return_value=True), mock.patch("src.tasks.crafting.empty_slots", return_value=list(SLOTS[3 - empty:])), \
+                    mock.patch("src.tasks.crafting.craft_slot", return_value=["Shiny"]) as craft, mock.patch.object(self.task, "log_info"):
+                self.assertEqual(CraftingPart().run(self.task), Result.DONE)
+                self.assertEqual([call.args[2] for call in craft.call_args_list], [2] * started)
+
+    def test_a_craft_left_set_up_is_started(self):
+        # A run that fails between the nodes and the Notice leaves the game reopening on that craft, with no Crafting List to wait for.
+        config = {"Crafting Slots": "Off", "Crafting Nodes": "1"}
+        # Already showing, or only reached by the lobby's Crafting button.
+        for shown, opened in [(CRAFT_READY, []), (None, [ENTRY[CRAFT_LIST]])]:
+            with self.subTest(shown=shown), mock.patch.object(self.task, "go_lobby"), mock.patch.object(self.task, "current_page", return_value=shown), \
+                    mock.patch.object(self.task, "part_config", return_value=config), mock.patch.object(self.task, "click_through", return_value=CRAFT_READY) as click, \
+                    mock.patch("src.tasks.crafting.claim_finished", return_value=False), mock.patch.object(self.task, "log_info"):
+                self.assertEqual(CraftingPart().run(self.task), Result.DONE)
+                self.assertEqual([call.args[0] for call in click.call_args_list], [*opened, ACTION, NOTICE_CONFIRM])
+
+    def test_only_a_finished_craft_is_claimed(self):
+        # Claim All stays lit while crafts run and then offers to finish them with tickets, so nothing is pressed without a Receive.
+        sent = self.record_inputs()
+        for name in ("w37", "w61"):
+            with self.subTest(running=name):
+                self.show(f"{PC}/{name}")
+                self.assertFalse(claim_finished(self.task))
+        self.assertEqual(sent, [])
+        self.show_per_input(sent, f"{PC}/w01", f"{PC}/w02", f"{PC}/w03")
+        self.assertTrue(claim_finished(self.task))
+        self.assertEqual(sent[0], CLAIM_ALL)
 
     def test_a_keystone_is_only_taken_beside_the_pieces(self):
         """Refuses Node 1's Keystone tile, before any tile click, when the Pieces icon is not right of it."""
@@ -260,3 +293,12 @@ class TestCrafting(BATestCase):
         with self.assertRaisesRegex(RuntimeError, "Keystone Pieces not found"):
             buy_node(self.task, 1, keystone=True)
         self.assertNotIn(KEYSTONE_TILE, sent)
+
+    def test_the_rings_glow_over_pieces_is_waited_out(self):
+        spot = (0.705, 0.27)
+        sent = self.record_inputs()
+        self.show("crafting/pc/pieces_glow")
+        with mock.patch.multiple("src.tasks.crafting", auto_fill_on=mock.Mock(return_value=True), ring_ok=mock.Mock(return_value=True),
+                                 seek_pieces=mock.Mock(side_effect=[spot, None, spot])), mock.patch.object(self.task, "wait_any"):
+            buy_node(self.task, 1, False)
+        self.assertEqual(len(sent), 2)

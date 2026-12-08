@@ -7,12 +7,17 @@ and a probe that only holds at 2137x1202 breaks on a 1280x720 window or the emul
 import unittest
 from unittest import mock
 
+from ok import Box
+
 from tests.ba_case import ANDROID_FRAMES
 from tests.ba_case import SMALL
 from tests.ba_case import BATestCase
 from tests.ba_case import load_frame
 from src.tasks.BaseBATask import BaseBATask
+from src.tasks.pages import CAFE_2
+from src.tasks.pages import CRAFT_NOTICE
 from src.tasks.pages import SHOP
+from src.tasks.pages import SWEEP_NOTICE
 from src.tasks.pages import TC_RESULT
 
 # Saved frame and the page or popup it shows. Bare stems are Steam frames. The Android client draws some icons differently, so it is checked too.
@@ -181,6 +186,22 @@ class TestPages(BATestCase):
         # What the Battle Result box read live on MuMu, the end of "Season" beside the dialog included. A run timed out on it.
         with mock.patch.object(self.task, "read_texts", return_value=["on", "Battle", "Result"]):
             self.assertEqual(self.task.current_page({TC_RESULT}), TC_RESULT)
+
+    def test_live_misreads_still_name_their_screen(self):
+        # Both read this way on Steam: a stray letter inside the Notice, and "Cafe No.1" as "Cafe No.7".
+        with mock.patch.object(self.task, "read_texts", return_value=["Proceed", "I with Material", "Synthesis?"]):
+            self.assertEqual(self.task.current_page({CRAFT_NOTICE}), CRAFT_NOTICE)
+        self.show("run1208/cafe2")
+        self.assertEqual(self.task.current_page({CAFE_2}), CAFE_2)
+
+    def test_words_on_one_line_are_joined_left_to_right(self):
+        # OCR splits the Scrimmage sweep Notice into words a few pixels apart in height, and "Sweep" sat above the "to" it follows.
+        words = [Box(1180, 509, 100, 40, name="Sweep"), Box(673, 512, 80, 40, name="Use"), Box(900, 513, 260, 40, name="Ticket 24, AP 0 to"),
+                 Box(960, 565, 220, 40, name="24 time(s)?")]
+        self.show("lobby")
+        with mock.patch.object(self.task, "ocr", return_value=words):
+            self.assertEqual(self.task.read_texts((0.30, 0.41, 0.70, 0.51)), ["Use", "Ticket 24, AP 0 to", "Sweep", "24 time(s)?"])
+            self.assertEqual(self.task.current_page({SWEEP_NOTICE}), SWEEP_NOTICE)
 
 
 if __name__ == "__main__":

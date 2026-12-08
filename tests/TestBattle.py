@@ -36,6 +36,7 @@ from src.tasks.pages import BATTLE_DONE
 from src.tasks.pages import EPISODE_INFO
 from src.tasks.pages import EVENT
 from src.tasks.pages import EVENT_BONUS
+from src.tasks.pages import MISSION_RESULT
 from src.tasks.pages import FORMATION
 from src.tasks.pages import MISSION_INFO
 from src.tasks.pages import QUICK_FORMATION
@@ -80,6 +81,10 @@ class TestBattle(BATestCase):
                 self.show(f"{E}/{name}")
                 self.assertEqual(self.task.current_page(), page)
 
+    def test_mission_result_is_read_over_battle_complete(self):
+        self.show("event/pc/mission_result")
+        self.assertEqual(self.task.current_page(), MISSION_RESULT)
+
     def test_set_battle_presses_only_what_is_off(self):
         for shown, clicks in [(["19_speed_x3"], []), (["17_speed_x1", "18_speed_x2", "19_speed_x3"], [SPEED, SPEED]),
                               (["20_auto_off", "21_auto_on"], [AUTO])]:
@@ -113,6 +118,19 @@ class TestBattle(BATestCase):
         self.show_per_input(sent, *[f"{E}/{name}" for name in TO_BATTLE])
         with mock.patch("src.tasks.battle.BATTLE_TIMEOUT", 1), self.assertRaisesRegex(RuntimeError, "battle did not finish"):
             fight(self.task, EVENT)
+
+    def test_a_preset_team_is_mobilized_only_where_one_is_allowed(self):
+        # Quick Formation does nothing on an Event Story battle with a preset team. Anywhere else a dialog that never opens must not start a fight.
+        frames = [f"{E}/info_q01", "run1208/preset_formation", "run1208/preset_formation", f"{E}/16_battle_hud"]
+        for preset_ok, error, clicks in [(True, "reached the battle", [START_MISSION, QUICK, MOBILIZE]), (False, "waited", [START_MISSION, QUICK])]:
+            with self.subTest(preset_ok=preset_ok):
+                sent = self.record_inputs()
+                self.show_per_input(sent, *frames)
+                with mock.patch("src.tasks.battle.QUICK_TIMEOUT", 1), mock.patch("src.tasks.BaseBATask.RETRY_AFTER", 30), \
+                        mock.patch("src.tasks.battle.set_battle", side_effect=RuntimeError("reached the battle")), \
+                        self.assertRaisesRegex((RuntimeError, TimeoutError), error):
+                    fight(self.task, EVENT, preset_ok=preset_ok)
+                self.assert_clicks(sent, clicks)
 
     def test_story_pages_probe(self):
         for name, page in [("s12_episode_info", EPISODE_INFO), ("s15_story", STORY), ("s17_skip_dialog", STORY_SKIP), ("s25_battle_info", MISSION_INFO),

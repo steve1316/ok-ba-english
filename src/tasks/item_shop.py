@@ -1,7 +1,7 @@
 """The Shop part: buy the player's picks on the Normal and Tactical Challenge tabs, then refresh Tactical Challenge and buy again.
 
-Both tabs sell fixed cards in fixed slots, kept here as tables. A card is matched to its slot by its printed name and count, never by
-position alone, so a reshuffled shop leaves a card unmatched instead of buying the wrong one. Nothing is bought unless the bar counts
+Both tabs sell fixed cards in a fixed order, kept here as tables. A bought card moves to the end of the list, so a card is matched by its
+printed name and count, never by position, and an unknown card is left unmatched instead of bought. Nothing is bought unless the bar counts
 the ticked cards and the dialog's total is their summed price.
 """
 
@@ -13,6 +13,7 @@ from src.tasks.BaseBATask import number
 from src.tasks.pages import REWARD
 from src.tasks.pages import SHOP
 from src.tasks.pages import SHOP_BUY
+from src.tasks.pages import SHOP_NO_REFRESH
 from src.tasks.pages import SHOP_REFRESH
 from src.tasks.parts import COUNT_OPTIONS
 from src.tasks.parts import OFF
@@ -20,6 +21,7 @@ from src.tasks.parts import Part
 from src.tasks.parts import Result
 from src.tasks.parts import Setting
 from src.tasks.parts import off_as_zero
+from src.tasks.sweep import press_until
 
 # The grid's reading box, in frame fractions. Its top edge is where a scrolled row's names start to be cut off.
 GRID_BOX = (0.49, 0.18, 0.95, 0.85)
@@ -31,8 +33,6 @@ NAME_SPAN = (0.30, 0.22)
 NAME_REACH = 0.28
 # How far above the Purchase label the count badge ("x5") sits: from, to.
 COUNT_SPAN = (0.13, 0.07)
-# Purchase labels this close in height are one grid row.
-ROW_GAP = 0.03
 # The checkbox's offset from a card's column centre and Purchase label, in frame fractions.
 CHECKBOX_OFFSET = (-0.039, -0.204)
 # Where a card's button brightness is read: this far left of the column centre, beside the label's white letters.
@@ -52,7 +52,7 @@ TAB_SCROLL = ((0.12, 0.72), (0.12, 0.30))
 # A drag that scrolls the grid down about one row.
 ROW_SCROLL = ((0.72, 0.80), (0.72, 0.45))
 # The bottom bar: its "N product(s) currently selected" line, and its buttons.
-BAR_BOX = (0.50, 0.88, 0.75, 0.97)
+BAR_BOX = (0.485, 0.88, 0.75, 0.97)
 BAR_COUNT = re.compile(r"(\d+) product")
 PURCHASE_SELECTED = (0.909, 0.92)
 CANCEL_SELECTION = (0.795, 0.92)
@@ -72,6 +72,8 @@ REFRESHES = re.compile(r"(\d+)/(\d+)")
 REFRESH_COST_BOX = (0.50, 0.52, 0.65, 0.58)
 REFRESH_CONFIRM = (0.598, 0.668)
 REFRESH_CANCEL = (0.402, 0.668)
+# Confirm on the "Cannot refresh anymore." Notice.
+NO_REFRESH_CONFIRM = (0.499, 0.70)
 # The Tactical Challenge coins the player holds, top right. It still reads with the refresh dialog up.
 COINS_BOX = (0.55, 0.09, 0.70, 0.15)
 
@@ -209,33 +211,27 @@ def read_cards(task: Any) -> list[Card]:
     return sorted(cards, key=lambda card: (card.purchase_y, card.column))
 
 
-def slot_rows(cards: list[Card], items: list[Item]) -> dict[float, int]:
-    """Name each grid row on screen by the table row whose items match the most of its cards, by column, name and count.
+def place(cards: list[Card], items: list[Item]) -> list[tuple[Card, Item]]:
+    """Name each card on screen by the table item with its printed name and count, wherever on the grid it sits.
+
+    A bought card moves to the end of the list and the cards after it shift up, so a card's grid position does not name it.
 
     Args:
         cards: The cards from `read_cards`.
         items: The tab's table, `NORMAL_ITEMS` or `TC_ITEMS`.
 
     Returns:
-        The table row for each card's `purchase_y`. A grid row that matches no table row, or two equally, is left out.
+        Each card the table knows, with its item. A name that fits two items takes the one listed closest to its nearest sure neighbor.
     """
-    groups: list[list[Card]] = []
-    for card in cards:
-        if groups and card.purchase_y - groups[-1][0].purchase_y <= ROW_GAP:
-            groups[-1].append(card)
-        else:
-            groups.append([card])
-    rows = {}
-    for group in groups:
-        scores = {}
-        for item in items:
-            hits = sum(card.column == item.column and same(card.name, item.name) and same(card.amount, item.amount) for card in group)
-            scores[item.row] = scores.get(item.row, 0) + hits
-        best = max(scores.values())
-        winners = [row for row, score in scores.items() if score == best]
-        if best and len(winners) == 1:
-            rows.update({card.purchase_y: winners[0] for card in group})
-    return rows
+    matches = [[i for i, item in enumerate(items) if same(card.name, item.name) and (not card.amount or same(card.amount, item.amount))] for card in cards]
+    sure = {at: found[0] for at, found in enumerate(matches) if len(found) == 1}
+    placed = []
+    for at, (card, found) in enumerate(zip(cards, matches)):
+        if not found:
+            continue
+        near = sure[min(sure, key=lambda other: abs(other - at))] if sure else 0
+        placed.append((card, items[min(found, key=lambda i: abs(i - near))]))
+    return placed
 
 
 def checkbox(card: Card) -> tuple[float, float]:
@@ -281,6 +277,24 @@ def settle(task: Any):
     task.wait_any({SHOP})
 
 
+def bar_counts(bar: str, ticked: int) -> bool:
+    """Say whether the selection bar agrees with the number of cards ticked.
+
+    OCR drops a lone "1", so a bar with no number is accepted for a single tick. The purchase dialog's total and names are still checked.
+
+    Args:
+        bar: The text read in `BAR_BOX`.
+        ticked: How many cards were ticked.
+
+    Returns:
+        True when the bar's number matches.
+    """
+    selected = BAR_COUNT.search(bar)
+    if selected:
+        return int(selected.group(1)) == ticked
+    return ticked == 1 and bar.startswith("product")
+
+
 def refreshes_to_use(available: int, total: int, wanted: int) -> int:
     """Count the refreshes still to use today, counting the ones already spent against the setting.
 
@@ -296,7 +310,9 @@ def refreshes_to_use(available: int, total: int, wanted: int) -> int:
 
 
 def tick_picks(task: Any, items: list[Item], picks: list[str]) -> set[tuple[int, int]]:
-    """Tick every lit card in a picked slot, scrolling down the grid one row at a time until the deepest pick has shown.
+    """Tick every lit card that is picked, scrolling down the grid until a card listed after the last pick shows.
+
+    A pick that has not shown by then was bought earlier and moved to the end of the list.
 
     Args:
         task: The running `BaseBATask`, on the Shop tab that sells `items`.
@@ -304,35 +320,34 @@ def tick_picks(task: Any, items: list[Item], picks: list[str]) -> set[tuple[int,
         picks: The tab's setting, as `Item.option` names.
 
     Returns:
-        The `(row, column)` slots ticked. A sold-out pick, a slot whose card is another item, or one not reached in `MAX_SCROLLS` is left out.
+        The table `(row, column)` slots ticked. A sold-out or already bought pick, or one not reached in `MAX_SCROLLS`, is left out.
     """
     wanted = {(item.row, item.column): item for item in items if item.option in picks}
-    # Slots already sold out or holding another item, so each is logged once.
+    # Slots already sold out, so each is logged once.
     ticked, passed = set(), set()
     if not wanted:
         return ticked
-    deepest = max(row for row, _ in wanted)
+    deepest = max(wanted)
     for scrolls in range(MAX_SCROLLS + 1):
-        cards = read_cards(task)
-        rows = slot_rows(cards, items)
-        for card in cards:
-            slot = (rows.get(card.purchase_y), card.column)
+        placed = place(read_cards(task), items)
+        for card, item in placed:
+            slot = (item.row, item.column)
             if slot not in wanted or slot in ticked or slot in passed:
                 continue
-            item = wanted[slot]
-            if not same(card.name, item.name) or (card.amount and not same(card.amount, item.amount)):
-                passed.add(slot)
-                task.log_info(f"Shop: {card.name} {card.amount} sits in {item.option}'s slot, skipped")
-            elif card.lit:
-                task.click_relative(*checkbox(card))
+            if card.lit:
                 ticked.add(slot)
+                # A tick right on the heels of the last one is dropped, so the bar has to count each. A tick is a toggle, so it is never pressed twice.
+                press_until(task, checkbox(card), lambda: bar_counts(" ".join(task.read_texts(BAR_BOX)), len(ticked)), SHOP, retry_if=lambda: False)
             else:
                 passed.add(slot)
                 task.log_info(f"Shop: {item.option} is sold out")
-        if max(rows.values(), default=-1) >= deepest or scrolls == MAX_SCROLLS:
+        past = any((item.row, item.column) > deepest for _, item in placed)
+        if past or len(ticked | passed) == len(wanted) or scrolls == MAX_SCROLLS:
             break
         task.scroll_list(*ROW_SCROLL)
         settle(task)
+    for slot in sorted(set(wanted) - ticked - passed):
+        task.log_info(f"Shop: {wanted[slot].option} is not in its spot, already bought")
     return ticked
 
 
@@ -351,18 +366,19 @@ def buy_tab(task: Any, items: list[Item], picks: list[str]) -> bool:
         RuntimeError: The bar's count, or the dialog's total, items or what the player owns did not read right. The ticks or the
             dialog were cancelled, so nothing was bought.
     """
+    task.step("Shop: picking items")
     ticked = tick_picks(task, items, picks)
     if not ticked:
         return False
     settle(task)
-    selected = BAR_COUNT.search(" ".join(task.read_texts(BAR_BOX)))
-    if not selected or int(selected.group(1)) != len(ticked):
+    if not bar_counts(" ".join(task.read_texts(BAR_BOX)), len(ticked)):
         task.click_relative(*CANCEL_SELECTION)
         raise RuntimeError(f"Shop bar does not count the {len(ticked)} ticked, left unbought")
     task.click_through(PURCHASE_SELECTED, SHOP, {SHOP_BUY})
     bought = [item for item in items if (item.row, item.column) in ticked]
     price = sum(item.price for item in bought)
     cost, owned = number(task.read_texts(TOTAL_COST_BOX)), number(task.read_texts(OWNED_BOX))
+    task.step(f"Shop: the purchase reads a cost of {cost} with {owned} owned")
     names = dialog_names(task)
     stray = [name for name in names if not any(same(name, item.name) for item in bought)]
     if cost != price or owned is None or not names or stray:
@@ -374,6 +390,10 @@ def buy_tab(task: Any, items: list[Item], picks: list[str]) -> bool:
         return False
     task.click_through(BUY_CONFIRM, SHOP_BUY, {REWARD})
     task.wait_any({SHOP})
+    names = [item.option for item in bought]
+    listed = task.tally_joined("Bought", *names)
+    task.tally("Bought", listed, f"{len(listed.split(', '))} item(s) bought")
+    task.step(f"Shop: bought {', '.join(names)}")
     return True
 
 
@@ -392,10 +412,15 @@ def refresh_tc(task: Any, picks: list[str], wanted: int) -> bool:
         RuntimeError: The refresh dialog's count, its cost or the coins did not read. The dialog was cancelled.
     """
     bought = False
+    refreshed = 0
     while wanted:
-        task.click_through(REFRESH, SHOP, {SHOP_REFRESH})
+        if task.click_through(REFRESH, SHOP, {SHOP_REFRESH, SHOP_NO_REFRESH}) == SHOP_NO_REFRESH:
+            task.click_through(NO_REFRESH_CONFIRM, SHOP_NO_REFRESH, {SHOP})
+            task.log_info("Shop: no refreshes left today")
+            break
         left = REFRESHES.search(" ".join(task.read_texts(REFRESHES_BOX)))
         cost, coins = number(task.read_texts(REFRESH_COST_BOX)), number(task.read_texts(COINS_BOX))
+        task.step(f"Shop: the refresh reads a cost of {cost} with {coins} coins")
         if not left or cost is None or coins is None:
             task.click_through(REFRESH_CANCEL, SHOP_REFRESH, {SHOP})
             raise RuntimeError(f"Shop refresh reads {left and left.group(0)} left, cost {cost} and coins {coins}, cancelled")
@@ -406,6 +431,9 @@ def refresh_tc(task: Any, picks: list[str], wanted: int) -> bool:
             task.click_through(REFRESH_CANCEL, SHOP_REFRESH, {SHOP})
             break
         task.click_through(REFRESH_CONFIRM, SHOP_REFRESH, {SHOP})
+        refreshed += 1
+        task.tally("Refreshes", refreshed, f"{refreshed} refresh(es)")
+        task.step(f"Shop: refreshed {refreshed} time(s)")
         bought = buy_tab(task, TC_ITEMS, picks) or bought
         # The refresh just used counts too, so the last one wanted ends here instead of opening the dialog only to cancel it.
         if not refreshes_to_use(available - 1, total, wanted):
@@ -417,6 +445,7 @@ class ShopPart(Part):
     """Buy the picked items on the Shop's Normal and Tactical Challenge tabs."""
 
     name = "Shop"
+    counts = ("Bought", "Refreshes")
     description = "Buys the items you pick on the Shop's Normal and Tactical Challenge tabs."
     info = "Only the picks you set are bought. A sold-out pick is skipped, and nothing is bought if the total does not add up."
     settings = (
@@ -457,6 +486,7 @@ class ShopPart(Part):
         config = task.part_config()
         normal, tc = config["Normal Items"], config["Tactical Challenge Items"]
         if not normal and not tc:
+            task.log_info("Shop: nothing picked")
             return Result.SKIPPED
         task.go(SHOP)
         bought, failed = False, None

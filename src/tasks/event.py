@@ -10,6 +10,7 @@ from typing import Any
 from typing import Callable
 from typing import NamedTuple
 
+from src.tasks.BaseBATask import capitalized
 from src.tasks.battle import fight
 from src.tasks.battle import skip_story
 from src.tasks.mission import preview
@@ -21,15 +22,18 @@ from src.tasks.pages import MISSION_INFO
 from src.tasks.pages import REWARD
 from src.tasks.pages import STORY
 from src.tasks.parts import OFF
-from src.tasks.parts import Part
+from src.tasks.parts import CampaignPart
 from src.tasks.parts import Result
 from src.tasks.parts import Setting
 from src.tasks.sweep import AP_BOX
+from src.tasks.sweep import ROW_STAR_HALF
+from src.tasks.sweep import ROW_STAR_SHARE
 from src.tasks.sweep import SHORT
 from src.tasks.sweep import close_info
 from src.tasks.sweep import owned
 from src.tasks.sweep import press_until
 from src.tasks.sweep import press_until_changed
+from src.tasks.sweep import star_lit
 from src.tasks.sweep import stars_earned
 from src.tasks.sweep import sweep
 
@@ -39,8 +43,8 @@ BANNER = (0.08, 0.235)
 BANNER_HALF = 0.03
 # Mean difference per HSV channel, 0-255, that counts as a new banner. A different event's art moves it far more than this.
 BANNER_DIFF = 25
-# Seconds to wait for the banner to move on to the next event. It cycles on its own, so no change means one event is running.
-BANNER_WAIT = 15
+# Seconds to wait for the banner to show an event not opened yet. It turns every 3 s or so, and none by then means all were opened.
+BANNER_WAIT = 10
 # Events tried before giving up, so a schedule that never reads cannot cycle forever.
 MOST_EVENTS = 5
 # Above the banner, "3 day(s) remaining", shown only while an event runs.
@@ -50,19 +54,31 @@ SCHEDULE_BOX = (0.08, 0.79, 0.47, 0.83)
 # The Event page's Quest tab, and the box its label reads in. An event without Quest stages has no such tab.
 QUEST_TAB = (0.74, 0.152)
 QUEST_LABEL_BOX = (0.68, 0.13, 0.80, 0.18)
-# The Event page's back arrow, top left, which returns to Campaign.
-BACK = (0.043, 0.05)
+# "Event Period concluded." where an ended event's stages were. Its banner still counts down the days left to spend its rewards.
+CONCLUDED_BOX = (0.60, 0.53, 0.88, 0.61)
 # Every event has this many Quest stages.
 QUESTS = 12
 # The Quest tab's column of stage numbers, "08" to "12" as it opens scrolled to the bottom.
 QUEST_NUMBER_BOX = (0.53, 0.18, 0.61, 0.93)
+# The AP one run takes: `CHEAP_COST` up to Quest `CHEAP_QUESTS`, `DEAR_COST` above it.
+CHEAP_QUESTS = 4
+CHEAP_COST = 10
+DEAR_COST = 20
 QUEST_NUMBER = re.compile(r"\d{1,2}")
 # A row's Enter button: its x, and how far below the row's number it sits.
 QUEST_ENTER_X = 0.882
 QUEST_ENTER_BELOW = 0.016
-# Mission Info's "01 | Street in Front of ..." title. OCR sometimes drops the bar or splits the number off on its own.
-INFO_TITLE_BOX = (0.10, 0.27, 0.50, 0.37)
-INFO_TITLE = re.compile(r"^(\d{1,2})\s*(?:\||$)")
+# A Quest row's first star, yellow once the stage is cleared: its x, and how far below the row's number it sits.
+QUEST_STAR_X = 0.557
+QUEST_STAR_BELOW = 0.039
+# The "Story" and "Quests cleared" rows once every entry or stage is cleared.
+ALL_CLEARED = "All cleared"
+# The Enter buttons' column, and how near a row's button spot its "Enter" must read. A locked row shows a padlock, so none reads.
+QUEST_ENTER_BOX = (0.84, 0.18, 0.93, 0.93)
+QUEST_ENTER_NEAR = 0.04
+# The stage number of Mission Info's "01 | Street in Front of ..." title, read on its own. Read with the name, "11" comes out as "1" or garbage.
+INFO_NUMBER_BOX = (0.105, 0.27, 0.15, 0.33)
+INFO_NUMBER = re.compile(r"^(\d{1,2})\s*(?:\||$)")
 # Mission Info's arrows, to the stage before and after. Quest 12 has no right arrow.
 INFO_LEFT = (0.068, 0.50)
 INFO_RIGHT = (0.93, 0.50)
@@ -82,15 +98,13 @@ ENTER_LEFT = 0.84
 # How far above its tag a row's number and Enter read, as a share of frame height. Measured 0.04 and 0.023 on every row.
 NUMBER_ABOVE = (0.01, 0.07)
 ENTER_ABOVE = (-0.01, 0.06)
-# Seconds a locked next row gets to open. The row a Story battle unlocks keeps its padlock for 2-3 s after the list comes back.
+# Seconds a locked next row gets to open. The row a Story or Quest battle unlocks keeps its padlock for 2-3 s after the list comes back.
 UNLOCK_WAIT = 5
 # Episode Info's Enter Episode and close X.
 ENTER_EPISODE = (0.50, 0.72)
 EPISODE_CLOSE = (0.715, 0.225)
 # Enter Episode to the story player, past a loading card and the episode's title card.
 EPISODE_TIMEOUT = 30
-# "TOUCH TO CONTINUE" under an episode's first-time rewards, "CLICK TO CONTINUE" on the Steam client.
-REWARD_TAP = (0.5, 0.878)
 # Rows played on one event before giving up, so a list that never runs out cannot loop forever.
 MOST_ROWS = 40
 
@@ -152,19 +166,21 @@ def banner_patch(task: Any) -> Any:
     return task.hsv_patch(*BANNER, int(BANNER_HALF * task.frame.shape[1])).astype(int)
 
 
-def banner_changed(task: Any, before: Any) -> bool:
-    """Wait for Campaign's banner to move on from the event just opened.
+def new_banner(task: Any, opened: list[Any]) -> bool:
+    """Wait on Campaign for its banner to show an event not opened yet.
 
     Args:
         task: The running `BaseBATask`, on Campaign.
-        before: The banner's patch from before that event was opened, from `banner_patch`.
+        opened: The banner's patch from before each event was opened, from `banner_patch`.
 
     Returns:
-        True once the banner differs by `BANNER_DIFF`, False when it did not within `BANNER_WAIT`.
+        True once the banner differs from all of them by `BANNER_DIFF`, False when it did not within `BANNER_WAIT`.
     """
+    task.step("Looking for another event")
     start = time.time()
     while time.time() - start < BANNER_WAIT:
-        if abs(banner_patch(task) - before).mean() >= BANNER_DIFF:
+        patch = banner_patch(task)
+        if all(abs(patch - before).mean() >= BANNER_DIFF for before in opened):
             return True
         task.next_frame()
     return False
@@ -172,6 +188,8 @@ def banner_changed(task: Any, before: Any) -> bool:
 
 def visit_events(task: Any, visit: Callable[[Any], bool]) -> bool | None:
     """Open each running event the banner cycles through and hand its page to `visit`, until one is kept or the events run out.
+
+    An event whose period has concluded is never handed over.
 
     Args:
         task: The running `BaseBATask`, on Campaign.
@@ -184,17 +202,19 @@ def visit_events(task: Any, visit: Callable[[Any], bool]) -> bool | None:
         task.log_info("Event: no event")
         return None
     seen = set()
+    opened = []
     for _ in range(MOST_EVENTS):
-        before = banner_patch(task)
+        opened.append(banner_patch(task))
         task.click_through(BANNER, CAMPAIGN, {EVENT})
         line = schedule(task)
         # An unread schedule never matches, so a misread costs a try but cannot end the search early.
         repeat = line is not None and line in seen
-        if not repeat and visit(task):
+        concluded = any("concluded" in text for text in task.read_texts(CONCLUDED_BOX))
+        if not repeat and not concluded and visit(task):
             return True
         seen.add(line)
-        task.click_through(BACK, EVENT, {CAMPAIGN})
-        if repeat or not banner_changed(task, before):
+        task.go(CAMPAIGN)
+        if repeat or not new_banner(task, opened):
             break
     return False
 
@@ -243,28 +263,69 @@ def quest_shown(task: Any) -> int | None:
         task: The running `BaseBATask`, on Mission Info.
 
     Returns:
-        The stage number, 1 to `QUESTS`, or None when the title did not read.
+        The stage number, 1 to `QUESTS`, or None when it did not read.
     """
-    found = (INFO_TITLE.match(text) for text in task.read_texts(INFO_TITLE_BOX))
+    found = (INFO_NUMBER.match(text) for text in task.read_texts(INFO_NUMBER_BOX))
     return next((int(match.group(1)) for match in found if match and 1 <= int(match.group(1)) <= QUESTS), None)
 
 
+def open_quest_rows(task: Any) -> dict[int, float]:
+    """Read the Quest rows that can be entered.
+
+    Args:
+        task: The running `BaseBATask`, on the Event page's Quest tab.
+
+    Returns:
+        Each open stage's number and its height on the frame. Locked rows are left out.
+    """
+    enters = [task.box_centre(box)[1] for box in task.read_boxes(QUEST_ENTER_BOX) if box.name == "Enter"]
+    numbers = {int(box.name): task.box_centre(box)[1] for box in task.read_boxes(QUEST_NUMBER_BOX) if QUEST_NUMBER.fullmatch(box.name)}
+    return {n: y for n, y in numbers.items() if any(abs(y + QUEST_ENTER_BELOW - enter) < QUEST_ENTER_NEAR for enter in enters)}
+
+
+def tally_cleared(task: Any, stage: int):
+    """Show how far the Quest stages are cleared, from a stage seen to be cleared. A lower stage than one already shown changes nothing.
+
+    Args:
+        task: The running `BaseBATask`.
+        stage: A cleared stage's number, which means every stage before it is cleared too. 0 when none was seen.
+    """
+    shown = task.tally_value("Quests cleared")
+    best = QUESTS if shown == ALL_CLEARED else int(shown.rsplit(" ", 1)[-1] or 0)
+    if stage <= best:
+        return
+    if stage == QUESTS:
+        task.tally("Quests cleared", ALL_CLEARED, "all quests cleared")
+    else:
+        task.tally("Quests cleared", f"Up to {stage:02d}", f"quests cleared up to {stage:02d}")
+
+
 def open_toward(task: Any, pick: int) -> int:
-    """Open Mission Info on the Quest stage `pick`, or as near as the arrows go, from the visible row nearest below it.
+    """Open Mission Info on the Quest stage `pick`, or as near as the arrows go, from the open row nearest below it.
 
     Args:
         task: The running `BaseBATask`, on the Event page's Quest tab.
         pick: The stage wanted, from the "Event Quest Stage" setting.
 
     Returns:
-        The stage Mission Info is open on. Less than `pick` when the right arrow would not pass it.
+        The stage Mission Info is open on. Less than `pick` when that stage is uncleared or the right arrow would not pass it.
 
     Raises:
-        RuntimeError: No row number read, Mission Info did not open, or its title did not read.
+        RuntimeError: No open row read, Mission Info did not open, or its title did not read.
     """
-    rows = {int(box.name): task.box_centre(box)[1] for box in task.read_boxes(QUEST_NUMBER_BOX) if QUEST_NUMBER.fullmatch(box.name)}
+    # After a first clear the list scrolls to the next stage, which can then be the only row to open and keeps its padlock for a moment.
+    # Clearing the last stage moves the game to the Challenge tab, whose rows must not be read as Quest rows.
+    began = time.time()
+    while True:
+        open_quest_tab(task)
+        rows = open_quest_rows(task)
+        if rows or time.time() - began >= UNLOCK_WAIT:
+            break
+        task.next_frame()
     if not rows:
         raise RuntimeError("no open Quest row")
+    # An open row means every stage before it is cleared, and its own lit star that it is too.
+    tally_cleared(task, max(n if star_lit(task, QUEST_STAR_X, y + QUEST_STAR_BELOW, ROW_STAR_HALF, ROW_STAR_SHARE) else n - 1 for n, y in rows.items()))
     start = max((n for n in rows if n <= pick), default=min(rows))
     try:
         task.click_through((QUEST_ENTER_X, rows[start] + QUEST_ENTER_BELOW), EVENT, {MISSION_INFO})
@@ -274,7 +335,8 @@ def open_toward(task: Any, pick: int) -> int:
     for _ in range(QUESTS):
         if shown is None:
             raise RuntimeError("could not read the Quest number")
-        if shown == pick:
+        # An uncleared stage keeps the next one locked, and then there are no arrows: a right click there closes Mission Info.
+        if shown == pick or (pick > shown and not stars_earned(task, SHORT)):
             break
         stepped = press_until_changed(task, INFO_RIGHT if pick > shown else INFO_LEFT, lambda: quest_shown(task), MISSION_INFO)
         if stepped in (None, shown):
@@ -313,6 +375,7 @@ def affordable(task: Any, box: tuple[float, float, float, float] = TAG_BOX) -> b
     """
     now = owned(task, AP_BOX)
     tag = ap_tag(task, now, box)
+    task.step(f"Read {now} AP, and this run costs {tag[0] - tag[1] if tag else None}")
     return tag is not None and now is not None and tag[1] >= 0 and 0 < tag[0] - tag[1] <= now
 
 
@@ -380,7 +443,7 @@ def play_row(task: Any, enter: tuple[float, float]) -> bool:
         if not affordable(task):
             close_info(task, SHORT, EVENT)
             return False
-        fight(task, EVENT)
+        fight(task, EVENT, preset_ok=True)
         return True
     if not affordable(task, EPISODE_TAG_BOX):
         task.click_through(EPISODE_CLOSE, EPISODE_INFO, {EVENT})
@@ -388,8 +451,23 @@ def play_row(task: Any, enter: tuple[float, float]) -> bool:
     task.click_through(ENTER_EPISODE, EPISODE_INFO, {STORY}, EPISODE_TIMEOUT)
     # The rewards are waited for by name, since the list under them reads as the Event page while they animate in.
     skip_story(task, {REWARD})
-    task.click_through(REWARD_TAP, REWARD, {EVENT})
+    # The wait taps the rewards away until they are gone, since a tap while they animate in is ignored.
+    task.wait_any({EVENT})
     return True
+
+
+def tally_story(task: Any, cleared: int, why: str = ""):
+    """Show how far the Story is cleared, and why it stopped there.
+
+    Args:
+        task: The running `BaseBATask`.
+        cleared: The last cleared entry's number, 0 when none is.
+        why: What stopped it, such as "06 is locked". "" while entries are still being played.
+    """
+    said = f"up to {cleared:02d}" if cleared else "none cleared"
+    if why:
+        said = f"{said}, {why}"
+    task.tally("Story", capitalized(said), f"Story {said}")
 
 
 def clear_event_story(task: Any) -> int:
@@ -409,21 +487,28 @@ def clear_event_story(task: Any) -> int:
     for _ in range(MOST_ROWS):
         row = open_row(task)
         if row is None:
-            task.log_info("Event: Story all played")
+            task.tally("Story", ALL_CLEARED, "Story all cleared")
+            task.log_info("Event: Story all cleared")
             break
         if row.enter is None:
+            if row.number:
+                tally_story(task, int(row.number) - 1, f"{row.number} is locked")
             task.log_info("Event: next Story entry is locked")
             break
         # Without its number a replayed row cannot be told apart, and playing it again could spend AP on it.
         if not row.number:
+            task.tally("Story", "Next entry did not read", "next Story entry did not read")
             task.log_info("Event: could not read the next Story row")
             break
         if row.number == last:
             raise RuntimeError(f"Story {row.number} did not clear")
+        task.step(f"Event: playing Story {row.number}")
         if not play_row(task, row.enter):
+            tally_story(task, int(row.number) - 1, "not enough AP")
             task.log_info("Event: not enough AP for the Story")
             break
         played, last = played + 1, row.number
+        tally_story(task, int(row.number))
     return played
 
 
@@ -441,23 +526,26 @@ def give_up(task: Any, message: str):
     raise RuntimeError(message)
 
 
-class EventPart(Part):
-    """Play the running events' Story, then run the player's pick of a Quest stage with AP, fighting it and any uncleared stage before it first."""
+class EventPart(CampaignPart):
+    """Play the running event's Story, then run the player's pick of a Quest stage with AP, fighting it and any uncleared stage before it first."""
 
     name = "Event"
+    counts = ("Story", "Quests cleared", "Sweeps")
     description = "Plays the running event's Story and runs the Quest stage you pick with AP."
-    info = "A stage with 3 stars is swept. One not cleared yet is fought with Quick Formation's Auto team, and so is each one before it."
+    info = "A stage with 3 stars is swept. With Event Quest Clearing on, one not cleared yet is fought with Quick Formation's Auto team, and so is each one before it."
     settings = (
-        Setting("Event Story", False, "Plays the running event's Story: skips each episode and fights each battle.",
-                "Runs before the Quest runs, since the Story unlocks Quest stages. Each entry costs AP like a stage."),
+        Setting("Event Story", True, "Plays the Story you haven't cleared yet to unlock it all. Cleared entries are never replayed.",
+                "Skips each episode and fights each battle. Runs before the Quest runs, since the Story unlocks Quest stages. Each entry costs AP like a stage."),
         Setting("Event Quest Stage", OFF, "Which Quest stage to run on the event.", "Only an event with a Quest tab is used.",
                 {"type": "drop_down", "options": [OFF, *map(str, range(1, QUESTS + 1))]}),
-        Setting("Event Quest Runs", 0, "How many times to run it. 0 runs as many as your AP allows.",
-                "A stage not cleared yet is fought once first, and that counts as a run.", {"min": 0, "max": 99}, needs="Event Quest Stage"),
+        Setting("Event Quest Clearing", True, "Fights every Quest stage not cleared yet, up to the one you pick.",
+                "Off only sweeps, so Event fails when the picked stage is locked or not cleared yet.", needs="Event Quest Stage"),
+        Setting("Event Quest Runs", 0, "How many times to run it. 0 will run as many as your AP allows.",
+                "Stages fought to reach it do not count. If it is not cleared yet and gets fought, its first clear is one of the runs.", {"min": 0, "max": 99}, needs="Event Quest Stage"),
     )
 
     def run(self, task) -> Result:
-        """Play each running event's Story when set, then the Quest pick when set. The part ends on Campaign or the Event page.
+        """Play the running event's Story when set, then the Quest pick when set. The part ends on Campaign or the Event page.
 
         Args:
             task: The running `DailyRunTask`.
@@ -473,61 +561,71 @@ class EventPart(Part):
             task.log_info("Event: nothing set")
             return Result.SKIPPED
         task.go(CAMPAIGN)
-        played = 0
+        stage, runs, clearing = config["Event Quest Stage"], config["Event Quest Runs"], config["Event Quest Clearing"]
+        played, quest = 0, None
         if config["Event Story"]:
 
             def clear(event_task) -> bool:
-                """Play one event's Story, then pass on to the next event.
+                """Play one event's Story and run the Quest pick while still on that event.
 
                 Args:
                     event_task: The running task, on that event's page, from `visit_events`.
 
                 Returns:
-                    False, so every running event is visited.
+                    True to stop there. False only when a Quest pick is set and this event has no Quest tab, so the next one is tried.
                 """
-                nonlocal played
+                nonlocal played, quest
                 played += clear_event_story(event_task)
-                return False
+                if stage != OFF and quest is None and open_quest_tab(event_task):
+                    quest = self.run_quest(event_task, int(stage), runs, clearing)
+                return stage == OFF or quest is not None
 
-            visit_events(task, clear)
-        quest = Result.SKIPPED
-        if config["Event Quest Stage"] != OFF:
-            quest = self.run_quest(task, int(config["Event Quest Stage"]), config["Event Quest Runs"])
+            if visit_events(task, clear) is False and stage != OFF and quest is None:
+                task.log_info("Event: no event with a Quest tab")
+        elif open_quest_event(task):
+            quest = self.run_quest(task, int(stage), runs, clearing)
         return Result.DONE if played or quest == Result.DONE else Result.SKIPPED
 
-    def run_quest(self, task, pick: int, runs: int) -> Result:
-        """Open the event with a Quest tab, fight each uncleared stage up to the pick, then sweep the pick. It ends on the Event page.
+    def run_quest(self, task, pick: int, runs: int, clearing: bool) -> Result:
+        """Fight each uncleared stage up to the pick when clearing is on, then sweep the pick. It starts and ends on the Event page.
 
         Args:
-            task: The running `DailyRunTask`, on Campaign.
+            task: The running `DailyRunTask`, on the event's Quest tab.
             pick: The stage, from the "Event Quest Stage" setting.
             runs: The runs wanted, from the "Event Quest Runs" setting. 0 runs as many as the AP allows.
+            clearing: The "Event Quest Clearing" setting. Off never fights, only sweeps.
 
         Returns:
-            DONE when anything was fought or swept. SKIPPED when no event has a Quest tab or the AP covered nothing.
+            DONE when anything was fought or swept. SKIPPED when the AP covered nothing.
 
         Raises:
-            RuntimeError: The pick is locked, out of reach or has 1-2 stars, with Mission Info closed first, or a fight or sweep failed.
+            RuntimeError: The pick is locked, out of reach, has 1-2 stars or needs a clear with clearing off, with Mission Info closed first,
+                or a fight or sweep failed.
         """
-        if not open_quest_event(task):
-            return Result.SKIPPED
         fought = False
         # One pass per stage fought, plus the pick's sweep.
         for _ in range(QUESTS + 1):
+            task.step(f"Event: opening Quest {pick}")
             shown = open_toward(task, pick)
             stars = stars_earned(task, SHORT)
+            if stars:
+                tally_cleared(task, shown)
             # The walk only ends above the pick when an arrow was dropped or misread, and running that stage would spend AP on the wrong one.
             if shown > pick:
                 give_up(task, f"could not reach Quest {pick}")
             if shown < pick and stars:
                 give_up(task, f"Quest {pick} is locked. Play more of the Event Story.")
             if not stars:
+                if not clearing:
+                    give_up(task, f"Quest {pick} is not cleared yet" if shown == pick else f"Quest {pick} is locked. Quest {shown} is not cleared yet.")
                 if not affordable(task):
                     close_info(task, SHORT, EVENT)
                     task.log_info(f"Event: not enough AP for Quest {shown}")
                     return Result.DONE if fought else Result.SKIPPED
+                task.step(f"Event: fighting Quest {shown}")
                 fight(task, EVENT)
                 fought = True
+                tally_cleared(task, shown)
                 if shown == pick:
                     if runs == 1:
                         return Result.DONE
@@ -535,6 +633,9 @@ class EventPart(Part):
                 continue
             if stars < 3:
                 give_up(task, f"Quest {pick} needs 3 stars to sweep")
-            swept = sweep(task, "AP", runs, any_amount=True, closes_to=EVENT)
+            swept = sweep(task, "AP", runs, any_amount=True, closes_to=EVENT, cost=CHEAP_COST if pick <= CHEAP_QUESTS else DEAR_COST)
+            if swept:
+                task.tally("Sweeps", f"{swept} on Quest {pick}", f"{swept} sweep(s)")
+                task.step(f"Event: swept Quest {pick} {swept} time(s)")
             return Result.DONE if swept or fought else Result.SKIPPED
         raise RuntimeError(f"Quest {pick} was not reached")
