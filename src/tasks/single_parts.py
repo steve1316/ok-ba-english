@@ -14,6 +14,8 @@ from src.tasks.BaseBATask import RESULT_ROW
 from src.tasks.BaseBATask import UNREAD
 from src.tasks.BaseBATask import WAITING
 from src.tasks.BaseBATask import BaseBATask
+from src.tasks.cafe import CafeHeadpatPart
+from src.tasks.cafe import CafeInvitePart
 from src.tasks.DailyRunTask import PARTS
 from src.tasks.DailyRunTask import DailyRunTask
 from src.tasks.parts import SINGLE_GROUP
@@ -85,13 +87,13 @@ class RunCafeEarnings(SinglePartTask):
 class RunCafeInvite(SinglePartTask):
     """Run Cafe Invite alone."""
 
-    part = PARTS_BY_NAME["Cafe Invite"]
+    part = CafeInvitePart()
 
 
 class RunCafeHeadpat(SinglePartTask):
     """Run Cafe Headpat alone."""
 
-    part = PARTS_BY_NAME["Cafe Headpat"]
+    part = CafeHeadpatPart()
 
 
 class RunLessons(SinglePartTask):

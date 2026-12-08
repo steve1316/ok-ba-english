@@ -31,6 +31,8 @@ from src.tasks.item_shop import ShopPart
 from src.tasks.mission import MissionPart
 from src.tasks.lesson import LessonsPart
 from src.tasks.momotalk import MomoTalkPart
+from src.tasks.pages import CAFE_1
+from src.tasks.pages import CAFE_2
 from src.tasks.parts import DAILY_GROUP
 from src.tasks.parts import Part
 from src.tasks.parts import Result
@@ -40,8 +42,8 @@ from src.tasks.start_game import StartGamePart
 from src.tasks.tactical import TacticalPart
 
 # The day's workflows, in the order they are offered. Start Game always goes first and is not in the Run Order. Mission goes before
-# Commissions, whose default of as many sweeps as AP allows would leave it none.
-PARTS: list[Part] = [StartGamePart(), CafeEarningsPart(), CafeInvitePart(), CafeHeadpatPart(), LessonsPart(),
+# Commissions, which at 0 sweeps spends all the AP and would leave it none. Cafe 1 is finished before the one move to Cafe 2.
+PARTS: list[Part] = [StartGamePart(), CafeEarningsPart(), CafeInvitePart(CAFE_1), CafeHeadpatPart(CAFE_1), CafeInvitePart(CAFE_2), CafeHeadpatPart(CAFE_2), LessonsPart(),
                      MomoTalkPart(), ClubPart(), MailPart(), FreePackPart(), ShopPart(), MissionPart(), EventPart(), BountyPart(), ScrimmagePart(), CommissionsPart(), TacticalPart(),
                      CraftingPart(), TasksPart()]
 # The config key holding the entries that run after the first part, in order, repeats allowed.

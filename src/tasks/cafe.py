@@ -202,6 +202,34 @@ class CafePart(Part):
     entry_switch = "Claim Cafe"
     entry_description = "Claims Cafe earnings, invites a student to each Cafe and pats everyone."
 
+    def __init__(self, cafe: str | None = None):
+        """Cover both Cafes, or only one when Daily Run lists the part once per Cafe.
+
+        Args:
+            cafe: `CAFE_1` or `CAFE_2`, which also puts its number in the part's name. None for both Cafes.
+        """
+        self.cafe = cafe
+        if cafe:
+            self.name = self.name.replace("Cafe", titled(cafe))
+
+    def tour(self, task, visit) -> list:
+        """Run a visit in each Cafe this part covers, moving there first when needed.
+
+        Args:
+            task: The running `DailyRunTask`.
+            visit: The part's per-Cafe step, called with the task and the Cafe on screen.
+
+        Returns:
+            What `visit` returned in each Cafe, in the order visited.
+        """
+        if self.cafe is None:
+            return visit_both(task, visit)
+        here = enter_cafe(task)
+        if here != self.cafe:
+            task.step(f"Moving to {titled(self.cafe)}")
+            task.click_through(MOVE, here, {self.cafe}, CAFE_LOAD)
+        return [visit(task, self.cafe)]
+
     def can_start_here(self, task) -> bool:
         """Start in either Cafe without going back to the lobby.
 
@@ -413,22 +441,22 @@ class CafeInvitePart(CafePart):
     info = "Only a plain invite is confirmed, never one that costs Pyroxene."
 
     def run(self, task) -> Result:
-        """Invite in the Cafe that opens, then move to the other one and invite there.
+        """Invite in each Cafe this part covers.
 
         Args:
             task: The running `DailyRunTask`.
 
         Returns:
-            DONE when either Cafe invited a student. SKIPPED when both Invitations were on cooldown.
+            DONE when a student was invited. SKIPPED when the Invitations were on cooldown.
 
         Raises:
             RuntimeError: An invite was left unconfirmed, as `invite_in` says.
         """
         if self.nothing_waiting(task):
             return Result.SKIPPED
-        if any(visit_both(task, self.invite_in)):
+        if any(self.tour(task, self.invite_in)):
             return Result.DONE
-        task.log_info(f"{self.name}: both Invitations are on cooldown")
+        task.log_info(f"{self.name}: " + ("the Invitation is on cooldown" if self.cafe else "both Invitations are on cooldown"))
         return Result.SKIPPED
 
     def invite_in(self, task, cafe: str) -> bool:
@@ -510,17 +538,17 @@ class CafeHeadpatPart(CafePart):
     info = "Pans the camera left and right, so students out of view are found."
 
     def run(self, task) -> Result:
-        """Pat in the Cafe that opens, then move to the other one and pat there.
+        """Pat in each Cafe this part covers.
 
         Args:
             task: The running `DailyRunTask`.
 
         Returns:
-            DONE when any student was patted. SKIPPED when no mark cleared in either Cafe.
+            DONE when any student was patted. SKIPPED when no mark cleared.
         """
         if self.nothing_waiting(task):
             return Result.SKIPPED
-        if sum(visit_both(task, self.pat_in)):
+        if sum(self.tour(task, self.pat_in)):
             return Result.DONE
         task.log_info(f"{self.name}: no student to pat")
         return Result.SKIPPED

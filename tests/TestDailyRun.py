@@ -3,6 +3,7 @@
 The parts are fakes, so these tests pin the runner alone. The single-part tasks are checked here too, against the real `PARTS`.
 """
 
+import re
 import time
 import unittest
 from unittest import mock
@@ -170,7 +171,7 @@ class TestDailyRun(BATestCase):
 
     def test_every_task_and_section_has_its_art(self):
         # The art is found by name, so a renamed part would quietly lose its icon.
-        for name in [self.task.name, *(part.name for part in PARTS[1:]), *self.task.config_section_icons]:
+        for name in [self.task.name, *(cls.part.name for cls in SinglePartTask.__subclasses__()), *self.task.config_section_icons]:
             with self.subTest(name):
                 self.assertFalse(game_art(name).isNull())
 
@@ -202,7 +203,8 @@ class TestDailyRun(BATestCase):
     def test_every_part_but_the_first_has_a_settingless_single_task(self):
         # Against the real `PARTS`, so a workflow PR that adds a part without its task, or a task that inherits dead switches, fails here.
         classes = SinglePartTask.__subclasses__()
-        self.assertEqual(sorted(cls.part.name for cls in classes), sorted(part.name for part in PARTS[1:]))
+        # A single task for a Cafe part tours both Cafes, so Daily Run's part per Cafe shares it.
+        self.assertEqual(sorted(cls.part.name for cls in classes), sorted({re.sub(r" [12]", "", part.name) for part in PARTS[1:]}))
         registered = {name for _, name in config["onetime_tasks"]}
         for cls in classes:
             with self.subTest(cls.__name__):
