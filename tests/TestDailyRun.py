@@ -33,13 +33,14 @@ class FakePart(Part):
             name: Part name.
             result: What `run` returns, or the exception it raises.
             ran: Shared list each run appends `name` to.
-            entry: The Run order entry it shares with other parts, or empty to be its own.
+            entry: The Run Order entry it shares with other parts, or empty to be its own.
             settings: The part's own settings, which Daily Run shows in a section named after it.
         """
         self.name = name
         self.result = result
         self.ran = ran
         self.entry = entry
+        self.entry_switch = entry
         self.settings = settings
 
     def run(self, task) -> Result:
@@ -103,12 +104,12 @@ class TestDailyRun(BATestCase):
     def test_run_order_normalizes_the_saved_list(self):
         # A part that shares an entry is listed by the entry, so its own name from an older saved order must not run it twice.
         for name, saved, expected in [
-            ("missing key", None, ["A", "B", "C"]),
+            ("missing key takes the default, less what is gone", None, ["B", "A"]),
             ("repeats kept", ["C", "A", "C"], ["C", "A", "C"]),
             ("unknown, first part and names inside an entry dropped", ["S", "X", "C1", "B"], ["B"]),
             ("emptied", [], []),
         ]:
-            with self.subTest(name):
+            with self.subTest(name), mock.patch("src.tasks.DailyRunTask.DEFAULT_ORDER", ["B", "X", "A"]):
                 self.assertEqual(run_order(saved, self.task.parts), expected)
 
     def test_an_entry_runs_its_parts_together_each_time_it_is_listed(self):
@@ -122,18 +123,18 @@ class TestDailyRun(BATestCase):
         # Against the real `PARTS`: the Cafe's three parts are one pickable entry with one switch, no other entry has a switch,
         # and the Shop's, Mission's, Event's, Bounty's, Scrimmage's, Commissions', Tactical Challenge's and Crafting's own settings each get a
         # section of their own.
-        shop = ["Normal items", "Tactical Challenge items", "Tactical Challenge refreshes"]
-        mission = ["Mission Multi-Sweep list", "Mission Multi-Sweep runs", "Mission stages"]
-        event = ["Event Story", "Event Quest stage", "Event Quest runs"]
+        shop = ["Normal Items", "Tactical Challenge Items", "Tactical Challenge Refreshes"]
+        mission = ["Mission Multi-Sweep List", "Mission Multi-Sweep Runs", "Mission Stages"]
+        event = ["Event Story", "Event Quest Stage", "Event Quest Runs"]
         run_order_type = self.task.config_type[RUN_ORDER]
         self.assertEqual(run_order_type["options_available"], ["Cafe", "Lessons", "MomoTalk", "Club", "Mail", "Free Daily Pack", "Shop", "Mission", "Event", "Bounty", "Scrimmage", "Commissions",
                                                                "Tactical Challenge", "Crafting", "Tasks"])
         self.assertTrue(run_order_type["allow_duplication"])
-        self.assertEqual(set(self.task.default_config), {RUN_ORDER, "Cafe", *shop, *mission, *event, "Bounty location", "Scrimmage academy",
-                                                            "Commissions request", "Commissions sweeps", "Tactical Challenge tickets", "Crafting nodes"})
-        self.assertEqual(self.task.config_sections, [("Cafe", ["Cafe"]), ("Shop", shop), ("Mission", mission), ("Event", event),
-                                                       ("Bounty", ["Bounty location"]), ("Scrimmage", ["Scrimmage academy"]), ("Commissions", ["Commissions request", "Commissions sweeps"]),
-                                                       ("Tactical Challenge", ["Tactical Challenge tickets"]), ("Crafting", ["Crafting nodes"])])
+        self.assertEqual(set(self.task.default_config), {RUN_ORDER, "Claim Cafe", *shop, *mission, *event, "Bounty Location", "Scrimmage Academy",
+                                                            "Commissions Request", "Commissions Sweeps", "Tactical Challenge Tickets", "Crafting Nodes"})
+        self.assertEqual(self.task.config_sections, [("Cafe", ["Claim Cafe"]), ("Shop", shop), ("Mission", mission), ("Event", event),
+                                                       ("Bounty", ["Bounty Location"]), ("Scrimmage", ["Scrimmage Academy"]), ("Commissions", ["Commissions Request", "Commissions Sweeps"]),
+                                                       ("Tactical Challenge", ["Tactical Challenge Tickets"]), ("Crafting", ["Crafting Nodes"])])
 
     def test_every_task_and_section_has_its_art(self):
         # The art is found by name, so a renamed part would quietly lose its icon.

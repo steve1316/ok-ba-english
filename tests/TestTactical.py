@@ -132,14 +132,14 @@ class TestTactical(BATestCase):
         """Stub the part's navigation, claims and fights, so only its ticket count runs for real.
 
         Args:
-            setting: The "Tactical Challenge tickets" value the part reads.
+            setting: The "Tactical Challenge Tickets" value the part reads.
             claimed: What the stubbed `press_lit` returns.
 
         Yields:
             The `fight_bottom` mock, to count the fights.
         """
         with mock.patch.object(self.task, "go"), mock.patch.object(self.task, "click_through"), \
-                mock.patch.object(self.task, "part_config", return_value={"Tactical Challenge tickets": setting}), \
+                mock.patch.object(self.task, "part_config", return_value={"Tactical Challenge Tickets": setting}), \
                 mock.patch("src.tasks.tactical.press_lit", return_value=claimed), mock.patch("src.tasks.tactical.fight_bottom") as fight:
             yield fight
 

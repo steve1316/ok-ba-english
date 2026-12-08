@@ -25,7 +25,7 @@ class BountyPart(TicketSweepPart):
     description = "Sweeps your Bounty tickets on the latest stage at the location you pick."
     info = "Only a 3-starred stage can be swept. Each location drops Tech Notes and Artifacts for different academies."
     settings = (
-        Setting("Bounty location", "Overpass", "Which Bounty location to sweep. Off sweeps nothing.",
+        Setting("Bounty Location", "Overpass", "Which Bounty location to sweep. Off sweeps nothing.",
                 "Overpass: Gehenna, Shanhaijing, Valkyrie, Highlander. Desert Railroad: Trinity, Hyakkiyako, Arius. "
                 "Classroom: Millennium, Abydos, Red Winter, Wildhunt.",
                 {"type": "drop_down", "options": [OFF, *LOCATIONS]}),

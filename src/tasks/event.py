@@ -254,7 +254,7 @@ def open_toward(task: Any, pick: int) -> int:
 
     Args:
         task: The running `BaseBATask`, on the Event page's Quest tab.
-        pick: The stage wanted, from the "Event Quest stage" setting.
+        pick: The stage wanted, from the "Event Quest Stage" setting.
 
     Returns:
         The stage Mission Info is open on. Less than `pick` when the right arrow would not pass it.
@@ -450,10 +450,10 @@ class EventPart(Part):
     settings = (
         Setting("Event Story", False, "Plays the running event's Story: skips each episode and fights each battle.",
                 "Runs before the Quest runs, since the Story unlocks Quest stages. Each entry costs AP like a stage."),
-        Setting("Event Quest stage", OFF, "Which Quest stage to run on the event.", "Only an event with a Quest tab is used.",
+        Setting("Event Quest Stage", OFF, "Which Quest stage to run on the event.", "Only an event with a Quest tab is used.",
                 {"type": "drop_down", "options": [OFF, *map(str, range(1, QUESTS + 1))]}),
-        Setting("Event Quest runs", 0, "How many times to run it. 0 runs as many as your AP allows.",
-                "A stage not cleared yet is fought once first, and that counts as a run.", {"min": 0, "max": 99}, needs="Event Quest stage"),
+        Setting("Event Quest Runs", 0, "How many times to run it. 0 runs as many as your AP allows.",
+                "A stage not cleared yet is fought once first, and that counts as a run.", {"min": 0, "max": 99}, needs="Event Quest Stage"),
     )
 
     def run(self, task) -> Result:
@@ -469,7 +469,7 @@ class EventPart(Part):
             RuntimeError: A Story row did not clear, or the Quest pick is locked, out of reach or has 1-2 stars, or a fight or sweep failed.
         """
         config = task.part_config()
-        if not config["Event Story"] and config["Event Quest stage"] == OFF:
+        if not config["Event Story"] and config["Event Quest Stage"] == OFF:
             task.log_info("Event: nothing set")
             return Result.SKIPPED
         task.go(CAMPAIGN)
@@ -491,8 +491,8 @@ class EventPart(Part):
 
             visit_events(task, clear)
         quest = Result.SKIPPED
-        if config["Event Quest stage"] != OFF:
-            quest = self.run_quest(task, int(config["Event Quest stage"]), config["Event Quest runs"])
+        if config["Event Quest Stage"] != OFF:
+            quest = self.run_quest(task, int(config["Event Quest Stage"]), config["Event Quest Runs"])
         return Result.DONE if played or quest == Result.DONE else Result.SKIPPED
 
     def run_quest(self, task, pick: int, runs: int) -> Result:
@@ -500,8 +500,8 @@ class EventPart(Part):
 
         Args:
             task: The running `DailyRunTask`, on Campaign.
-            pick: The stage, from the "Event Quest stage" setting.
-            runs: The runs wanted, from the "Event Quest runs" setting. 0 runs as many as the AP allows.
+            pick: The stage, from the "Event Quest Stage" setting.
+            runs: The runs wanted, from the "Event Quest Runs" setting. 0 runs as many as the AP allows.
 
         Returns:
             DONE when anything was fought or swept. SKIPPED when no event has a Quest tab or the AP covered nothing.

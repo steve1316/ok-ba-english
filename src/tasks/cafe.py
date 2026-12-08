@@ -192,6 +192,7 @@ class CafePart(Part):
     """A part that runs in the Cafes, so it can start in either one without the trip to the lobby."""
 
     entry = "Cafe"
+    entry_switch = "Claim Cafe"
     entry_description = "Claims Cafe earnings, invites a student to each Cafe and pats everyone."
     entry_info = "Earnings stay unclaimed at the AP limit. Only a free invite is confirmed, never one that costs Pyroxene."
 

@@ -121,7 +121,7 @@ class TestShop(BATestCase):
 
     def test_a_normal_tab_failure_still_buys_tactical_challenge(self):
         # The default drinks are on Tactical Challenge, so a Normal tab that does not add up must not keep them from being bought.
-        config = {"Normal items": ["Aether Dust x1"], "Tactical Challenge items": DEFAULT_TC, "Tactical Challenge refreshes": "Off"}
+        config = {"Normal Items": ["Aether Dust x1"], "Tactical Challenge Items": DEFAULT_TC, "Tactical Challenge Refreshes": "Off"}
         self.record_inputs()
         self.show(f"{FRAMES}/tc_top")
         with mock.patch.object(self.task, "part_config", return_value=config), mock.patch.object(self.task, "go"), \

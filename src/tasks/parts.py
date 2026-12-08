@@ -64,10 +64,11 @@ class Part:
     description = ""
     # The fine print behind its single-part task's Instructions button.
     info = ""
-    # The Run order entry the part shares with the parts that run alongside it, such as the Cafe's three. A shared entry gets one on/off
-    # switch keyed by its name. Empty makes the part its own entry, run whenever it is listed, with no switch.
+    # The Run Order entry the part shares with the parts that run alongside it, such as the Cafe's three. A shared entry gets one on/off
+    # switch keyed by `entry_switch`. Empty makes the part its own entry, run whenever it is listed, with no switch.
     entry = ""
-    # The line under a shared entry's switch, and the fine print on its info icon.
+    # A shared entry's switch: its label, the line under it, and the fine print on its info icon.
+    entry_switch = ""
     entry_description = ""
     entry_info = ""
     # The part's own settings. Parts read them through `task.part_config()`, so a part run alone sees what Daily Run saved.
@@ -75,7 +76,7 @@ class Part:
 
     @property
     def run_entry(self) -> str:
-        """Name the Run order entry the part runs under.
+        """Name the Run Order entry the part runs under.
 
         Returns:
             `entry`, or the part's own name when it has none.

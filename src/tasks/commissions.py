@@ -26,10 +26,10 @@ class CommissionsPart(TicketSweepPart):
     description = "Sweeps the latest stage of the Commission you pick with AP."
     info = "Only a 3-starred stage can be swept."
     settings = (
-        Setting("Commissions request", "Base Defense", "Which Commission to sweep. Off sweeps nothing.", "Base Defense drops Student EXP items. Item Retrieval drops Credits.",
+        Setting("Commissions Request", "Base Defense", "Which Commission to sweep. Off sweeps nothing.", "Base Defense drops Student EXP items. Item Retrieval drops Credits.",
                 {"type": "drop_down", "options": [OFF, *REQUESTS]}),
-        Setting("Commissions sweeps", 0, "How many times to sweep. 0 sweeps as many times as your AP allows.",
-                "Each sweep costs AP. Fewer are swept when the AP runs short.", {"min": 0, "max": 99}, needs="Commissions request"),
+        Setting("Commissions Sweeps", 0, "How many times to sweep. 0 sweeps as many times as your AP allows.",
+                "Each sweep costs AP. Fewer are swept when the AP runs short.", {"min": 0, "max": 99}, needs="Commissions Request"),
     )
     tile = COMMISSIONS_TILE
     select_page = COMMISSIONS_SELECT
@@ -37,4 +37,4 @@ class CommissionsPart(TicketSweepPart):
     ticket = "AP"
     stock_box = AP_BOX
     any_amount = True
-    limit_setting = "Commissions sweeps"
+    limit_setting = "Commissions Sweeps"

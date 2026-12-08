@@ -1,4 +1,4 @@
-"""Run the day's workflows, Start Game first and the rest as the player listed them in the Run order.
+"""Run the day's workflows, Start Game first and the rest as the player listed them in the Run Order.
 
 A part runs once per time its entry is listed, and each one checks the game for work before doing any, so a repeat is quick. A part
 that fails is logged and the rest still run, unless it stopped on a dangerous popup.
@@ -33,36 +33,37 @@ from src.tasks.shop import FreePackPart
 from src.tasks.start_game import StartGamePart
 from src.tasks.tactical import TacticalPart
 
-# The day's workflows, in their default order. Start Game always goes first and is not in the Run order. By default Tasks goes last,
-# so what the other parts finish counts toward it, and the Cafe and Club go before Mail, since both send AP to the mailbox.
-# Mission goes before Commissions, whose default of as many sweeps as AP allows would leave it none. Tactical Challenge goes after the AP
-# spenders, since its claims are refused at the AP limit.
+# The day's workflows, in the order they are offered. Start Game always goes first and is not in the Run Order. Mission goes before
+# Commissions, whose default of as many sweeps as AP allows would leave it none.
 PARTS: list[Part] = [StartGamePart(), CafeEarningsPart(), CafeInvitePart(), CafeHeadpatPart(), LessonsPart(),
                      MomoTalkPart(), ClubPart(), MailPart(), FreePackPart(), ShopPart(), MissionPart(), EventPart(), BountyPart(), ScrimmagePart(), CommissionsPart(), TacticalPart(),
                      CraftingPart(), TasksPart()]
 # The config key holding the entries that run after the first part, in order, repeats allowed.
-RUN_ORDER = "Run order"
-# The Run order row's description, the text on its info icon, the help at the top of its Edit List dialog, one line per action, and the
+RUN_ORDER = "Run Order"
+# The entries listed until the player changes the Run Order, the rest being there to add. Tasks follows the parts that count toward it,
+# and Mail goes last to collect what was sent to the mailbox.
+DEFAULT_ORDER = ["Cafe", "Lessons", "Club", "Crafting", "Free Daily Pack", "Bounty", "Scrimmage", "Tactical Challenge", "Tasks", "Mail"]
+# The Run Order row's description, the text on its info icon, the help at the top of its Edit List dialog, one line per action, and the
 # dialog's options title, options caption and list title.
 RUN_ORDER_DESCRIPTION = "The parts that run after Start Game, in order. A part can be listed more than once."
-RUN_ORDER_INFO = ("By default Mail follows the Cafe to catch AP over the limit, and Tasks runs last so everything else counts toward it. "
+RUN_ORDER_INFO = ("By default Tasks runs after everything that counts toward it, and Mail runs last to collect what the others sent. "
                   "Listing a part twice runs it again at that point, such as Mail at the end as well.")
 RUN_ORDER_HELP = ("Click a part to add it to the end. The same part can be added more than once.\n"
                   "Drag a part, or use Move Up and Move Down, to change when it runs.\n"
                   "Remove takes the selected part out.")
-RUN_ORDER_HEADINGS = ("Parts", "Click a part to add it to the end.", "Run order: top runs first")
+RUN_ORDER_HEADINGS = ("Parts", "Click a part to add it to the end.", "Run Order: top runs first")
 # The text behind Daily Run's Instructions button, one paragraph per setup rule.
 INSTRUCTIONS = ("Start Blue Archive yourself first. Daily Run takes over from the title screen or the Lobby.\n\n"
                 "Steam: keep the game window uncovered while it runs.\n\n"
                 "Emulator: set MuMu to 1920x1080 at 240 DPI. The run stops before any part otherwise.\n\n"
-                "Parts run in the Run order. A part that fails is logged and the rest still run.")
+                "Parts run in the Run Order. A part that fails is logged and the rest still run.")
 
 
 def entries(parts: list[Part]) -> list[str]:
-    """List the Run order entries for every part but the first, in default order, each once.
+    """List the Run Order entries for every part but the first, in `PARTS` order, each once.
 
     Args:
-        parts: The task's parts in default order, the first of which always runs first.
+        parts: The task's parts, the first of which always runs first.
 
     Returns:
         Each part's `run_entry`.
@@ -71,24 +72,24 @@ def entries(parts: list[Part]) -> list[str]:
 
 
 def run_order(saved: list | None, parts: list[Part]) -> list[str]:
-    """Clean a saved Run order down to the entries `parts` still has, keeping repeats and the player's order.
+    """Clean a saved Run Order down to the entries `parts` still has, keeping repeats and the player's order.
 
     Args:
         saved: The `RUN_ORDER` config value, or None when the config predates it.
-        parts: The task's parts in default order, the first of which always runs first.
+        parts: The task's parts, the first of which always runs first.
 
     Returns:
-        The entries in the order they run, or every entry in default order when nothing was saved.
+        The entries in the order they run, or those of `DEFAULT_ORDER` when nothing was saved.
     """
     known = entries(parts)
-    return known if saved is None else [name for name in saved if name in known]
+    return [name for name in (DEFAULT_ORDER if saved is None else saved) if name in known]
 
 
 class DailyRunTask(BaseBATask):
     """The one-time task that runs every enabled part of `PARTS` in order."""
 
     def __init__(self, *args: Any, **kwargs: Any):
-        """Name the task for the GUI, offer its parts in the Run order and give each shared entry an on/off switch.
+        """Name the task for the GUI, offer its parts in the Run Order and give each shared entry an on/off switch.
 
         Args:
             *args: Passed through to `BaseTask` by the framework.
@@ -96,21 +97,21 @@ class DailyRunTask(BaseBATask):
         """
         super().__init__(*args, **kwargs)
         self.name = "Daily Run"
-        self.description = "Run the daily workflows in the Run order"
+        self.description = "Run the daily workflows in the Run Order"
         self.group_name = DAILY_GROUP
         self.icon = self.group_icon = game_art(self.name)
         self.instructions = INSTRUCTIONS
         self.parts = list(PARTS)
         names = entries(self.parts)
-        switches = {part.entry: part for part in self.parts if part.entry}
-        self.default_config = {RUN_ORDER: names, **{entry: True for entry in switches}}
-        self.config_description = {RUN_ORDER: RUN_ORDER_DESCRIPTION, **{entry: part.entry_description for entry, part in switches.items()}}
+        switches = {part.entry_switch: part for part in self.parts if part.entry}
+        self.default_config = {RUN_ORDER: run_order(None, self.parts), **{switch: True for switch in switches}}
+        self.config_description = {RUN_ORDER: RUN_ORDER_DESCRIPTION, **{switch: part.entry_description for switch, part in switches.items()}}
         self.config_type = {RUN_ORDER: {"options_available": names, "allow_duplication": True, "list_help": RUN_ORDER_HELP,
                                        "list_headings": RUN_ORDER_HEADINGS}}
-        # Header title -> the settings under it, for `src.fixes.sections`. The Run order is in none, so it stays above.
+        # Header title -> the settings under it, for `src.fixes.sections`. The Run Order is in none, so it stays above.
         sections = {}
         for part in self.parts:
-            keys = [part.entry] if part.entry else []
+            keys = [part.entry_switch] if part.entry else []
             keys += [setting.key for setting in part.settings]
             if keys:
                 # By entry, so the parts sharing a switch share its section. A dict, to list that switch once.
@@ -118,7 +119,7 @@ class DailyRunTask(BaseBATask):
         self.config_sections = [(title, list(keys)) for title, keys in sections.items()]
         self.config_section_icons = {title: game_art(title) for title, _ in self.config_sections}
         # Config key -> the fine print on its info icon, and the key it is locked without, for `src.fixes.row_hints`.
-        self.config_info = {RUN_ORDER: RUN_ORDER_INFO, **{entry: part.entry_info for entry, part in switches.items()}}
+        self.config_info = {RUN_ORDER: RUN_ORDER_INFO, **{switch: part.entry_info for switch, part in switches.items()}}
         self.config_needs = {setting.key: setting.needs for part in self.parts for setting in part.settings if setting.needs}
         for setting in (setting for part in self.parts for setting in part.settings):
             self.default_config[setting.key] = setting.default
@@ -146,7 +147,7 @@ class DailyRunTask(BaseBATask):
         queue = [part for name in run_order(self.config.get(RUN_ORDER), self.parts) for part in self.parts[1:] if part.run_entry == name]
         result = None
         for part in [self.parts[0], *queue]:
-            if part.entry and not self.config.get(part.entry, True):
+            if part.entry and not self.config.get(part.entry_switch, True):
                 continue
             try:
                 if result == Result.FAILED or not part.can_start_here(self):

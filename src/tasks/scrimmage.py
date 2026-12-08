@@ -25,7 +25,7 @@ class ScrimmagePart(TicketSweepPart):
     description = "Sweeps your Scrimmage tickets on the latest stage at the academy you pick."
     info = "Only a 3-starred stage can be swept. Each sweep also costs AP."
     settings = (
-        Setting("Scrimmage academy", "Trinity", "Which academy's Scrimmage to sweep. Off sweeps nothing.",
+        Setting("Scrimmage Academy", "Trinity", "Which academy's Scrimmage to sweep. Off sweeps nothing.",
                 "Each academy drops Exclusive Weapon Growth materials for its own students.",
                 {"type": "drop_down", "options": [OFF, *ACADEMIES]}),
     )

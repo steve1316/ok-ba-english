@@ -97,7 +97,7 @@ CONTENT_CONFIRM = (0.60, 0.807)
 
 
 class StageEntry(NamedTuple):
-    """One stage from the "Mission stages" setting."""
+    """One stage from the "Mission Stages" setting."""
 
     # True for a Hard stage, which has 3 tries a day.
     hard: bool
@@ -113,7 +113,7 @@ def parse_stage(text: str) -> StageEntry:
     """Read one typed stage entry, such as "24-3 x5", "Hard 24-3 x3" or "h24-3".
 
     Args:
-        text: One entry from the "Mission stages" setting, as the player typed it.
+        text: One entry from the "Mission Stages" setting, as the player typed it.
 
     Returns:
         The entry.
@@ -249,7 +249,7 @@ def tab_point(n: int) -> tuple[float, float]:
     """Give a Multi-Sweep list tab's centre.
 
     Args:
-        n: The list, 1-7, from the "Mission Multi-Sweep list" setting.
+        n: The list, 1-7, from the "Mission Multi-Sweep List" setting.
 
     Returns:
         The tab's digit in frame fractions.
@@ -307,7 +307,7 @@ def set_rounds(task: Any, runs: int) -> tuple[int, int] | None:
 
     Args:
         task: The running `BaseBATask`, on Multi-Sweep with the list open.
-        runs: The rounds, from the "Mission Multi-Sweep runs" setting. 0 sets as many as MAX allows.
+        runs: The rounds, from the "Mission Multi-Sweep Runs" setting. 0 sets as many as MAX allows.
 
     Returns:
         The preview after the presses, or None when it did not read.
@@ -350,8 +350,8 @@ def sweep_list(task: Any, n: int, runs: int) -> int:
 
     Args:
         task: The running `BaseBATask`, on the Mission area page.
-        n: The list, 1-7, from the "Mission Multi-Sweep list" setting.
-        runs: The rounds, from the "Mission Multi-Sweep runs" setting. 0 sweeps as many as MAX allows.
+        n: The list, 1-7, from the "Mission Multi-Sweep List" setting.
+        runs: The rounds, from the "Mission Multi-Sweep Runs" setting. 0 sweeps as many as MAX allows.
 
     Returns:
         The rounds swept. 0 when the preview said there was nothing to sweep.
@@ -390,11 +390,11 @@ class MissionPart(Part):
     description = "Sweeps your Multi-Sweep list and the Mission stages you name with AP."
     info = "Only a 3-starred stage can be swept. Each Hard stage has 3 tries a day."
     settings = (
-        Setting("Mission Multi-Sweep list", OFF, "Which Multi-Sweep list to sweep.", "Set the list up in game. The bot never changes it.",
+        Setting("Mission Multi-Sweep List", OFF, "Which Multi-Sweep list to sweep.", "Set the list up in game. The bot never changes it.",
                 {"type": "drop_down", "options": [OFF, "1", "2", "3", "4", "5", "6", "7"]}),
-        Setting("Mission Multi-Sweep runs", 0, "How many rounds to sweep the list. 0 sweeps as many as your AP allows.",
-                "Each round sweeps every ticked stage once.", {"min": 0, "max": 99}, needs="Mission Multi-Sweep list"),
-        Setting("Mission stages", [], "Stages to sweep after the list, such as 24-3 x5 or Hard 24-3 x3.",
+        Setting("Mission Multi-Sweep Runs", 0, "How many rounds to sweep the list. 0 sweeps as many as your AP allows.",
+                "Each round sweeps every ticked stage once.", {"min": 0, "max": 99}, needs="Mission Multi-Sweep List"),
+        Setting("Mission Stages", [], "Stages to sweep after the list, such as 24-3 x5 or Hard 24-3 x3.",
                 "No x sweeps as many times as your AP or the Hard tries allow.", None),
     )
 
@@ -412,16 +412,16 @@ class MissionPart(Part):
         """
         config = task.part_config()
         try:
-            entries = [parse_stage(text) for text in config["Mission stages"]]
+            entries = [parse_stage(text) for text in config["Mission Stages"]]
         except ValueError as err:
             raise RuntimeError(str(err)) from err
-        multi_sweep = config["Mission Multi-Sweep list"]
+        multi_sweep = config["Mission Multi-Sweep List"]
         if multi_sweep == OFF and not entries:
             task.log_info("Mission: nothing set")
             return Result.SKIPPED
         task.go(CAMPAIGN)
         task.click_through(MISSION_TILE, CAMPAIGN, {MISSION_AREA})
-        swept = sweep_list(task, int(multi_sweep), config["Mission Multi-Sweep runs"]) if multi_sweep != OFF else 0
+        swept = sweep_list(task, int(multi_sweep), config["Mission Multi-Sweep Runs"]) if multi_sweep != OFF else 0
         for entry in entries:
             swept += sweep_stage(task, entry)
         return Result.DONE if swept else Result.SKIPPED

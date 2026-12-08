@@ -1,7 +1,7 @@
 """Make a list row's Edit List dialog read as an order: help on top, numbered draggable rows, plainer headings and arrows in the row.
 
 ok-script's Edit List dialog has no room for help, labels its panels "Available Options" and "Selected Options", and moves rows only
-with Move Up and Move Down. A row sets `list_help` in its `config_type` entry, such as Daily Run's Run order, to opt in.
+with Move Up and Move Down. A row sets `list_help` in its `config_type` entry, such as Daily Run's Run Order, to opt in.
 """
 
 from typing import Any
@@ -46,7 +46,7 @@ BADGE_TEXT_SCALE = 0.85
 GRIP_INSET = 18
 GRIP_GAP = 5
 GRIP_DOT = 1.3
-# Keeps a name, and a name with the arrow after it, on one line when a long Run order wraps.
+# Keeps a name, and a name with the arrow after it, on one line when a long Run Order wraps.
 NBSP = "\u00a0"
 ARROW = "\u2192"
 

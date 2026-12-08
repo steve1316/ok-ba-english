@@ -52,13 +52,13 @@ class TestBounty(BATestCase):
     task_class = DailyRunTask
 
     @contextmanager
-    def patched(self, place: str, setting: str = "Bounty location", extra: dict | None = None):
+    def patched(self, place: str, setting: str = "Bounty Location", extra: dict | None = None):
         """Run the part as if the lobby trip were done and the player had picked a place.
 
         Args:
             place: The setting's value for this test, such as "Overpass".
-            setting: The part's place setting, "Bounty location" unless the test runs another part.
-            extra: The part's other settings, such as "Commissions sweeps".
+            setting: The part's place setting, "Bounty Location" unless the test runs another part.
+            extra: The part's other settings, such as "Commissions Sweeps".
         """
         with mock.patch.object(self.task, "go"), mock.patch.object(self.task, "part_config", return_value={setting: place, **(extra or {})}):
             yield
@@ -89,7 +89,7 @@ class TestBounty(BATestCase):
             (ScrimmagePart(), "Gehenna", [f"{FRAMES}/01_campaign", *frames(SCRIMMAGE, "00_academy_select", "01_gehenna_list", "04_mission_info")], None,
              "Scrimmage Ticket", 0.671, 0, False),
             (CommissionsPart(), "Base Defense", [f"{FRAMES}/01_campaign", *frames(COMMISSIONS, "03_request_select", "04_base_defense_list", "05_mission_info")],
-             {"Commissions sweeps": 2}, "AP", 0.880, 2, True),
+             {"Commissions Sweeps": 2}, "AP", 0.880, 2, True),
         ]:
             with self.subTest(part=part.name, place=place):
                 sent = self.record_inputs()

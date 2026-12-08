@@ -101,7 +101,7 @@ class TestConfig(unittest.TestCase):
                 self.assertIn(f'"{heading}"', source)
 
     def test_arrow_summary_wraps_only_between_parts(self):
-        """A long Run order wraps in its row, and a plain space inside a name would let a line end partway through "Free Daily Pack"."""
+        """A long Run Order wraps in its row, and a plain space inside a name would let a line end partway through "Free Daily Pack"."""
         self.assertEqual(order_list.joined_by_arrows(["Free Daily Pack", "Mail"]).split(" "), ["Free Daily Pack →", "Mail"])
 
     def test_ui_patches_skip_rather_than_crash_when_ok_script_changes(self):

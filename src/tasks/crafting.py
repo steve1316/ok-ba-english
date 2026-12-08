@@ -141,7 +141,7 @@ def affordable(keystones: int, pieces: int, wanted: int) -> int:
     Args:
         keystones: Keystones owned, read on Node 1's materials list.
         pieces: Keystone Pieces owned, read on the same list.
-        wanted: The player's "Crafting nodes" setting, 1 to 3.
+        wanted: The player's "Crafting Nodes" setting, 1 to 3.
 
     Returns:
         The number of nodes to buy, 0 to `wanted`.
@@ -364,7 +364,7 @@ def craft_slot(task: Any, slot: tuple[float, float], wanted: int) -> list[str] |
     Args:
         task: The running `BaseBATask`, on `CRAFT_LIST`.
         slot: The slot's point, from `empty_slots`.
-        wanted: The player's "Crafting nodes" setting, 1 to 3.
+        wanted: The player's "Crafting Nodes" setting, 1 to 3.
 
     Returns:
         Each node's picked sub-node, or None when Node 1 cannot be paid, after going back to the list.
@@ -398,7 +398,7 @@ class CraftingPart(Part):
     description = "Claims finished crafts, then starts a craft in each empty slot with Keystones or Keystone Pieces."
     info = "Never uses any other material, Quick Craft or Acceleration Tickets. Sub-nodes are picked by a fixed priority list."
     settings = (
-        Setting("Crafting nodes", "1",
+        Setting("Crafting Nodes", "1",
                 "How many nodes each craft goes to. Node 1 costs a Keystone or 10 Pieces, Node 2 20 Pieces, Node 3 50 Pieces. Off only claims finished crafts.",
                 "A craft short of Pieces stops at the deepest node it can pay for.", {"type": "drop_down", "options": COUNT_OPTIONS}),
     )

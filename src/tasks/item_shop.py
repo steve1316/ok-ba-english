@@ -287,7 +287,7 @@ def refreshes_to_use(available: int, total: int, wanted: int) -> int:
     Args:
         available: Refreshes left today, from the refresh dialog's "N/M".
         total: Refreshes a day, from the same line.
-        wanted: The "Tactical Challenge refreshes" setting.
+        wanted: The "Tactical Challenge Refreshes" setting.
 
     Returns:
         How many more refreshes to use, never more than are left.
@@ -382,8 +382,8 @@ def refresh_tc(task: Any, picks: list[str], wanted: int) -> bool:
 
     Args:
         task: The running `BaseBATask`, on the Tactical Challenge tab.
-        picks: The "Tactical Challenge items" setting.
-        wanted: The "Tactical Challenge refreshes" setting as a number, 0 for none.
+        picks: The "Tactical Challenge Items" setting.
+        wanted: The "Tactical Challenge Refreshes" setting as a number, 0 for none.
 
     Returns:
         True when anything was bought after a refresh.
@@ -420,14 +420,14 @@ class ShopPart(Part):
     description = "Buys the items you pick on the Shop's Normal and Tactical Challenge tabs."
     info = "Only the picks you set are bought. A sold-out pick is skipped, and nothing is bought if the total does not add up."
     settings = (
-        Setting("Normal items", [], "Items to buy with credits on the Normal tab.", "Each pick is bought once a day while it is in stock.",
+        Setting("Normal Items", [], "Items to buy with credits on the Normal tab.", "Each pick is bought once a day while it is in stock.",
                 {"options_available": list(dict.fromkeys(item.option for item in NORMAL_ITEMS))}),
-        Setting("Tactical Challenge items", ["Lesser Energy Drink (30 AP) x1", "Normal Energy Drink (60 AP) x1"],
+        Setting("Tactical Challenge Items", ["Lesser Energy Drink (30 AP) x1", "Normal Energy Drink (60 AP) x1"],
                 "Items to buy with Tactical Challenge coins.", "Each pick is bought once per restock while it is in stock.",
                 {"options_available": [item.option for item in TC_ITEMS]}),
-        Setting("Tactical Challenge refreshes", OFF, "Restocks the Tactical Challenge tab this many times a day and buys the picks again.",
+        Setting("Tactical Challenge Refreshes", OFF, "Restocks the Tactical Challenge tab this many times a day and buys the picks again.",
                 "Each refresh costs Tactical Challenge coins. The Normal tab is never refreshed, since it costs Pyroxenes.",
-                {"type": "drop_down", "options": COUNT_OPTIONS}, needs="Tactical Challenge items"),
+                {"type": "drop_down", "options": COUNT_OPTIONS}, needs="Tactical Challenge Items"),
     )
 
     def can_start_here(self, task) -> bool:
@@ -455,7 +455,7 @@ class ShopPart(Part):
                 Tactical Challenge tab has been tried.
         """
         config = task.part_config()
-        normal, tc = config["Normal items"], config["Tactical Challenge items"]
+        normal, tc = config["Normal Items"], config["Tactical Challenge Items"]
         if not normal and not tc:
             return Result.SKIPPED
         task.go(SHOP)
@@ -473,7 +473,7 @@ class ShopPart(Part):
             task.click_relative(*TC_TAB)
             settle(task)
             bought = buy_tab(task, TC_ITEMS, tc) or bought
-            bought = refresh_tc(task, tc, off_as_zero(config["Tactical Challenge refreshes"])) or bought
+            bought = refresh_tc(task, tc, off_as_zero(config["Tactical Challenge Refreshes"])) or bought
         if failed:
             raise failed
         return Result.DONE if bought else Result.SKIPPED

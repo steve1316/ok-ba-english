@@ -67,14 +67,14 @@ class TestEvent(BATestCase):
         """Run the part as if the lobby trip were done, with the player's settings.
 
         Args:
-            stage: The "Event Quest stage" value for this test, "Off" or a stage number.
-            runs: The "Event Quest runs" value, 0 unless the test caps the runs.
+            stage: The "Event Quest Stage" value for this test, "Off" or a stage number.
+            runs: The "Event Quest Runs" value, 0 unless the test caps the runs.
             story: The "Event Story" value, off unless the test plays the Story.
 
         Returns:
             What the part returned.
         """
-        config = {"Event Story": story, "Event Quest stage": stage, "Event Quest runs": runs}
+        config = {"Event Story": story, "Event Quest Stage": stage, "Event Quest Runs": runs}
         with mock.patch.object(self.task, "go"), mock.patch.object(self.task, "part_config", return_value=config):
             return EventPart().run(self.task)
 
@@ -82,8 +82,8 @@ class TestEvent(BATestCase):
         """Run the part with Mission Info's reads and the battle and sweep helpers mocked, from the event's Quest tab.
 
         Args:
-            stage: The "Event Quest stage" value for this test.
-            runs: The "Event Quest runs" value.
+            stage: The "Event Quest Stage" value for this test.
+            runs: The "Event Quest Runs" value.
             shown: The stage each pass's `open_toward` lands on, in order.
             stars: The stars each pass reads, in order.
             can_afford: What `affordable` says.

@@ -123,7 +123,7 @@ class TacticalPart(Part):
     description = "Claims the Time and Daily Rewards, then spends tickets on the weakest opponent."
     info = "Each fight skips the battle. A fight also counts for the daily task."
     settings = (
-        Setting("Tactical Challenge tickets", 5, "How many tickets to spend on the weakest opponent. 0 only claims the rewards.",
+        Setting("Tactical Challenge Tickets", 5, "How many tickets to spend on the weakest opponent. 0 only claims the rewards.",
                 "Runs after the AP spenders, since a claim is refused at the AP limit. A loss still counts for the daily task.", {"min": 0, "max": 5}),
     )
 

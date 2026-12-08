@@ -62,13 +62,13 @@ class TestMission(BATestCase):
         """Run the part as if the lobby trip were done, with the player's settings.
 
         Args:
-            stages: The "Mission stages" entries for this test.
-            multi_sweep: The "Mission Multi-Sweep list" value, "Off" unless the test sweeps a list.
+            stages: The "Mission Stages" entries for this test.
+            multi_sweep: The "Mission Multi-Sweep List" value, "Off" unless the test sweeps a list.
 
         Returns:
             What the part returned.
         """
-        config = {"Mission Multi-Sweep list": multi_sweep, "Mission Multi-Sweep runs": 0, "Mission stages": stages}
+        config = {"Mission Multi-Sweep List": multi_sweep, "Mission Multi-Sweep Runs": 0, "Mission Stages": stages}
         with mock.patch.object(self.task, "go"), mock.patch.object(self.task, "part_config", return_value=config):
             return MissionPart().run(self.task)
 
