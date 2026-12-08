@@ -23,7 +23,6 @@ from src.tasks.event import INFO_LEFT
 from src.tasks.event import INFO_RIGHT
 from src.tasks.event import QUEST_TAB
 from src.tasks.event import REMAINING_BOX
-from src.tasks.event import REWARD_TAP
 from src.tasks.event import STORY_TAB
 from src.tasks.event import EventPart
 from src.tasks.event import StoryRow
@@ -39,7 +38,9 @@ from src.tasks.event import quest_shown
 from src.tasks.event import quest_tab_open
 from src.tasks.event import schedule
 from src.tasks.event import story_tab
+from src.tasks.BaseBATask import POPUP_ACTIONS
 from src.tasks.pages import EVENT
+from src.tasks.pages import REWARD
 from src.tasks.parts import Result
 from src.tasks.sweep import AP_BOX
 from src.tasks.sweep import NOTICE_CONFIRM
@@ -122,6 +123,13 @@ class TestEvent(BATestCase):
                 self.show_per_input(sent, f"{E}/01_campaign", *[f"{E}/{name}" for name in shown])
                 self.assertTrue(open_quest_event(self.task))
                 self.assert_clicks(sent, clicks)
+
+    def test_an_uncleared_quest_is_not_stepped_past(self):
+        # Quest 1 uncleared, so 2 is locked and Mission Info has no arrows.
+        sent = self.record_inputs()
+        self.show_per_input(sent, "event/pc/quest_tab_top", "event/pc/quest_01_info")
+        self.assertEqual(open_toward(self.task, 5), 1)
+        self.assertEqual(len(sent), 1)
 
     def test_no_banner_means_no_event(self):
         sent = self.record_inputs()
@@ -211,13 +219,13 @@ class TestEvent(BATestCase):
                 self.assert_clicks(sent, clicks)
 
     def test_play_row_skips_an_episode(self):
-        # The skip lands on the first-time rewards, which are tapped away by name before the list is read again.
+        # The skip lands on the first-time rewards. A tap while they animate in is ignored, so they are tapped until gone.
         sent = self.record_inputs()
-        shown = ["s47_list_cleared", "s12_episode_info", "s15_story", "s16_menu", "s17_skip_dialog", "s19_reward", "s46_back_b"]
+        shown = ["s47_list_cleared", "s12_episode_info", "s15_story", "s16_menu", "s17_skip_dialog", "s19_reward", "s19_reward", "s46_back_b"]
         self.show_per_input(sent, *[f"{S}/{name}" for name in shown])
         with mock.patch("src.tasks.event.owned", return_value=193):
             self.assertTrue(play_row(self.task, ENTER_03))
-        self.assert_clicks(sent, [ENTER_03, ENTER_EPISODE, MENU, MENU_SKIP, SKIP_CONFIRM, REWARD_TAP])
+        self.assert_clicks(sent, [ENTER_03, ENTER_EPISODE, MENU, MENU_SKIP, SKIP_CONFIRM] + [POPUP_ACTIONS[REWARD]] * 2)
 
     def test_play_row_fights_a_battle(self):
         sent = self.record_inputs()
@@ -310,10 +318,17 @@ class TestEvent(BATestCase):
                 self.assertEqual(open_toward(self.task, pick), pick)
                 self.assert_clicks(sent, clicks)
 
+    def test_a_quest_a_fight_just_unlocked_is_waited_for(self):
+        # Back from Quest 02 the list has scrolled to 03, which is the only row to open and still shows its padlock.
+        self.show_timed(("event/pc/quest_unlocking", 0.5), ("event/pc/quest_unlocked_scrolled", 1))
+        with mock.patch.object(self.task, "click_through", side_effect=TimeoutError) as click, self.assertRaises(RuntimeError):
+            open_toward(self.task, 3)
+        click.assert_called_once()
+
     def test_the_walk_stops_where_the_right_arrow_cannot_pass(self):
-        # Row 12 is hidden, as a locked row would be, and the right arrow does not move off 11, so the walk ends there.
+        # Row 12 is locked, so its "Enter" does not read, and the right arrow does not move off 11, so the walk ends there.
         sent = self.record_inputs()
-        self.show_per_input(sent, blank(f"{E}/05_quest_tab", (0.53, 0.83, 0.61, 0.89)), f"{E}/07_info_q11")
+        self.show_per_input(sent, blank(f"{E}/05_quest_tab", (0.84, 0.84, 0.93, 0.91)), f"{E}/07_info_q11")
         self.assertEqual(open_toward(self.task, 12), 11)
         self.assert_clicks(sent, [ENTER[11], INFO_RIGHT, INFO_RIGHT])
 

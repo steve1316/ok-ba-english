@@ -68,14 +68,17 @@ QUEST_NUMBER = re.compile(r"\d{1,2}")
 # A row's Enter button: its x, and how far below the row's number it sits.
 QUEST_ENTER_X = 0.882
 QUEST_ENTER_BELOW = 0.016
-# Mission Info's "01 | Street in Front of ..." title. OCR sometimes drops the bar or splits the number off on its own.
-INFO_TITLE_BOX = (0.10, 0.27, 0.50, 0.37)
-INFO_TITLE = re.compile(r"^(\d{1,2})\s*(?:\||$)")
 # A Quest row's first star, yellow once the stage is cleared: its x, and how far below the row's number it sits.
 QUEST_STAR_X = 0.557
 QUEST_STAR_BELOW = 0.039
 # The "Story" and "Quests cleared" rows once every entry or stage is cleared.
 ALL_CLEARED = "All cleared"
+# The Enter buttons' column, and how near a row's button spot its "Enter" must read. A locked row shows a padlock, so none reads.
+QUEST_ENTER_BOX = (0.84, 0.18, 0.93, 0.93)
+QUEST_ENTER_NEAR = 0.04
+# The stage number of Mission Info's "01 | Street in Front of ..." title, read on its own. Read with the name, "11" comes out as "1" or garbage.
+INFO_NUMBER_BOX = (0.105, 0.27, 0.15, 0.33)
+INFO_NUMBER = re.compile(r"^(\d{1,2})\s*(?:\||$)")
 # Mission Info's arrows, to the stage before and after. Quest 12 has no right arrow.
 INFO_LEFT = (0.068, 0.50)
 INFO_RIGHT = (0.93, 0.50)
@@ -95,15 +98,13 @@ ENTER_LEFT = 0.84
 # How far above its tag a row's number and Enter read, as a share of frame height. Measured 0.04 and 0.023 on every row.
 NUMBER_ABOVE = (0.01, 0.07)
 ENTER_ABOVE = (-0.01, 0.06)
-# Seconds a locked next row gets to open. The row a Story battle unlocks keeps its padlock for 2-3 s after the list comes back.
+# Seconds a locked next row gets to open. The row a Story or Quest battle unlocks keeps its padlock for 2-3 s after the list comes back.
 UNLOCK_WAIT = 5
 # Episode Info's Enter Episode and close X.
 ENTER_EPISODE = (0.50, 0.72)
 EPISODE_CLOSE = (0.715, 0.225)
 # Enter Episode to the story player, past a loading card and the episode's title card.
 EPISODE_TIMEOUT = 30
-# "TOUCH TO CONTINUE" under an episode's first-time rewards, "CLICK TO CONTINUE" on the Steam client.
-REWARD_TAP = (0.5, 0.878)
 # Rows played on one event before giving up, so a list that never runs out cannot loop forever.
 MOST_ROWS = 40
 
@@ -262,10 +263,24 @@ def quest_shown(task: Any) -> int | None:
         task: The running `BaseBATask`, on Mission Info.
 
     Returns:
-        The stage number, 1 to `QUESTS`, or None when the title did not read.
+        The stage number, 1 to `QUESTS`, or None when it did not read.
     """
-    found = (INFO_TITLE.match(text) for text in task.read_texts(INFO_TITLE_BOX))
+    found = (INFO_NUMBER.match(text) for text in task.read_texts(INFO_NUMBER_BOX))
     return next((int(match.group(1)) for match in found if match and 1 <= int(match.group(1)) <= QUESTS), None)
+
+
+def open_quest_rows(task: Any) -> dict[int, float]:
+    """Read the Quest rows that can be entered.
+
+    Args:
+        task: The running `BaseBATask`, on the Event page's Quest tab.
+
+    Returns:
+        Each open stage's number and its height on the frame. Locked rows are left out.
+    """
+    enters = [task.box_centre(box)[1] for box in task.read_boxes(QUEST_ENTER_BOX) if box.name == "Enter"]
+    numbers = {int(box.name): task.box_centre(box)[1] for box in task.read_boxes(QUEST_NUMBER_BOX) if QUEST_NUMBER.fullmatch(box.name)}
+    return {n: y for n, y in numbers.items() if any(abs(y + QUEST_ENTER_BELOW - enter) < QUEST_ENTER_NEAR for enter in enters)}
 
 
 def tally_cleared(task: Any, stage: int):
@@ -286,19 +301,27 @@ def tally_cleared(task: Any, stage: int):
 
 
 def open_toward(task: Any, pick: int) -> int:
-    """Open Mission Info on the Quest stage `pick`, or as near as the arrows go, from the visible row nearest below it.
+    """Open Mission Info on the Quest stage `pick`, or as near as the arrows go, from the open row nearest below it.
 
     Args:
         task: The running `BaseBATask`, on the Event page's Quest tab.
         pick: The stage wanted, from the "Event Quest Stage" setting.
 
     Returns:
-        The stage Mission Info is open on. Less than `pick` when the right arrow would not pass it.
+        The stage Mission Info is open on. Less than `pick` when that stage is uncleared or the right arrow would not pass it.
 
     Raises:
-        RuntimeError: No row number read, Mission Info did not open, or its title did not read.
+        RuntimeError: No open row read, Mission Info did not open, or its title did not read.
     """
-    rows = {int(box.name): task.box_centre(box)[1] for box in task.read_boxes(QUEST_NUMBER_BOX) if QUEST_NUMBER.fullmatch(box.name)}
+    # After a first clear the list scrolls to the next stage, which can then be the only row to open and keeps its padlock for a moment.
+    # Clearing the last stage moves the game to the Challenge tab, whose rows must not be read as Quest rows.
+    began = time.time()
+    while True:
+        open_quest_tab(task)
+        rows = open_quest_rows(task)
+        if rows or time.time() - began >= UNLOCK_WAIT:
+            break
+        task.next_frame()
     if not rows:
         raise RuntimeError("no open Quest row")
     # An open row means every stage before it is cleared, and its own lit star that it is too.
@@ -312,7 +335,8 @@ def open_toward(task: Any, pick: int) -> int:
     for _ in range(QUESTS):
         if shown is None:
             raise RuntimeError("could not read the Quest number")
-        if shown == pick:
+        # An uncleared stage keeps the next one locked, and then there are no arrows: a right click there closes Mission Info.
+        if shown == pick or (pick > shown and not stars_earned(task, SHORT)):
             break
         stepped = press_until_changed(task, INFO_RIGHT if pick > shown else INFO_LEFT, lambda: quest_shown(task), MISSION_INFO)
         if stepped in (None, shown):
@@ -427,7 +451,8 @@ def play_row(task: Any, enter: tuple[float, float]) -> bool:
     task.click_through(ENTER_EPISODE, EPISODE_INFO, {STORY}, EPISODE_TIMEOUT)
     # The rewards are waited for by name, since the list under them reads as the Event page while they animate in.
     skip_story(task, {REWARD})
-    task.click_through(REWARD_TAP, REWARD, {EVENT})
+    # The wait taps the rewards away until they are gone, since a tap while they animate in is ignored.
+    task.wait_any({EVENT})
     return True
 
 
