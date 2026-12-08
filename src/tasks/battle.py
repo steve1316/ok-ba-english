@@ -65,6 +65,9 @@ MENU_SKIP = (0.943, 0.165)
 SKIP_CONFIRM = (0.598, 0.725)
 # Left of the Menu label, white while the menu is shut. An open Menu goes dark (value 77-85 against 246), whatever the scene behind it.
 MENU_SWATCH = (0.91, 0.055)
+# Times the story skip opens Menu and presses Skip, and the seconds each waits for the skip question.
+SKIP_TRIES = 3
+SKIP_WAIT = 4
 
 
 def button_colour(task: Any, point: tuple[float, float], colour: tuple[tuple[int, int, int], tuple[int, int, int]]) -> bool:
@@ -143,6 +146,8 @@ def menu_open(task: Any) -> bool:
 def skip_story(task: Any, targets: set[str]) -> str:
     """Skip the story playing, through Menu, its Skip and the "Skip this story?" Confirm.
 
+    A scene fading in drops the Menu tap and turns the button dark, which reads as an open menu. So Menu is checked again on each try.
+
     Args:
         task: The running `BaseBATask`, on the story player.
         targets: The pages that can show once the story is gone, from the caller.
@@ -152,11 +157,18 @@ def skip_story(task: Any, targets: set[str]) -> str:
 
     Raises:
         RuntimeError: The menu did not open.
+        TimeoutError: The skip question did not show in `SKIP_TRIES` tries.
     """
     task.step("Skipping the story")
-    if not menu_open(task) and not press_until(task, MENU, lambda: menu_open(task), STORY):
-        raise RuntimeError("story menu did not open")
-    task.click_through(MENU_SKIP, STORY, {STORY_SKIP})
+    for attempt in range(1, SKIP_TRIES + 1):
+        if not menu_open(task) and not press_until(task, MENU, lambda: menu_open(task), STORY):
+            raise RuntimeError("story menu did not open")
+        try:
+            task.click_through(MENU_SKIP, STORY, {STORY_SKIP}, SKIP_WAIT)
+            break
+        except TimeoutError:
+            if attempt == SKIP_TRIES:
+                raise
     return task.click_through(SKIP_CONFIRM, STORY_SKIP, targets, MOBILIZE_TIMEOUT)
 
 
