@@ -124,9 +124,9 @@ class TestCafe(BATestCase):
     def test_a_student_out_of_the_first_view_is_patted_after_the_pans(self):
         # Nobody shows until the last pan, the bottom left corner. Each key and tap moves the game on one frame.
         sent = self.record_inputs()
-        self.show_per_input(sent, *[CAFE + "13_cafe2_zoomed_out"] * 5, CAFE + "17_cafe2_zoomed_mark", CAFE + "c2/pat_04")
+        self.show_per_input(sent, *[CAFE + "13_cafe2_zoomed_out"] * 4, CAFE + "17_cafe2_zoomed_mark", CAFE + "c2/pat_04")
         self.assertEqual(CafeHeadpatPart().pat_in(self.task, CAFE_2), 1)
-        self.assertEqual(sent, [*PANS, *find_marks(load_frame(CAFE + "17_cafe2_zoomed_mark"))])
+        self.assertEqual(sent, [*(key for holds in PANS for key, _ in holds), *find_marks(load_frame(CAFE + "17_cafe2_zoomed_mark"))])
 
     def test_a_mark_that_stays_is_tapped_twice_and_left(self):
         # The first tap may only bring the hidden UI back, so a mark gets a second tap, and never a third.

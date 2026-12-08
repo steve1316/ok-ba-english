@@ -92,21 +92,21 @@ MARK_TAP = (70, 5)
 # Cafe buttons a mark can sit under, as `(x, y, to_x, to_y)`: the top bar, the Move row, the side icons, the expand
 # button and the bottom bar. The bottom bar holds the paid Bonus Invitation, so a tap there could spend Pyroxene.
 UI_BOXES = ((0, 0, 1, 0.08), (0, 0.08, 0.4, 0.19), (0, 0.19, 0.1, 0.45), (0.9, 0.08, 1, 0.18), (0, 0.84, 1, 1))
+# Seconds between one pat and the next. A mark clears about 0.1 s after its tap, so without this the taps run together.
+PAT_GAP = 1.0
 # Seconds a mark may take to clear after its tap.
 PAT_WAIT = 3
 # Distance, as a fraction of frame width, inside which a mark counts as the one tapped. A student walks less than this while it clears.
 SAME_MARK = 0.05
 # Most taps in one view of a Cafe, so a mark that keeps coming back cannot hold the run.
 MAX_TAPS = 20
-# Keys that pan a Cafe's camera, held in turn so the views reach the top, then each corner: top left, top right, bottom right and
-# bottom left. The room is about two views wide and tall, so the corners cover it.
-PANS = ("w", "a", "d", "s", "a")
-# Seconds each pan key is held. The camera stops at the room's edge sooner, so each corner view is the same every run.
-PAN_HOLD = 2
+# The views patted in each Cafe: bottom left, right, then left. Each is the `(key, seconds)` holds that pan the camera there from the
+# last one. The camera stops at the room's edge, so a 2 second hold crosses the room and each view is the same every run.
+PANS = ((("a", 2), ("s", 1)), (("d", 2),), (("a", 2),))
 # The emulator's stand-in for each pan key, which it cannot hold: a drag `(x, y, to_x, to_y)` across open floor, against the pan.
-DRAGS = {"w": (0.45, 0.25, 0.45, 0.8), "a": (0.15, 0.5, 0.85, 0.5), "d": (0.85, 0.5, 0.15, 0.5), "s": (0.45, 0.8, 0.45, 0.25)}
-# Drags per pan key. On MuMu a 0.31-of-height drag moved the room 0.063-0.085, so crossing a view takes ~7, and the edge stops the rest.
-PAN_DRAGS = 8
+DRAGS = {"a": (0.15, 0.5, 0.85, 0.5), "d": (0.85, 0.5, 0.15, 0.5), "s": (0.45, 0.8, 0.45, 0.25)}
+# Drags per second of a hold. On MuMu a 0.31-of-height drag moved the room 0.063-0.085, so crossing a view takes ~7, and the edge stops the rest.
+DRAGS_PER_SECOND = 4
 # Seconds each drag takes, as in that measurement.
 DRAG_TIME = 0.6
 # Seconds the finger rests at a drag's end before it lifts, so the camera does not coast on.
@@ -164,17 +164,18 @@ def near(a: tuple[float, float], b: tuple[float, float]) -> bool:
     return np.hypot(a[0] - b[0], (a[1] - b[1]) * 9 / 16) < SAME_MARK
 
 
-def pan(task, key: str):
-    """Pan the Cafe's camera one way: hold the key on the Steam client, or drag the floor `PAN_DRAGS` times on the emulator.
+def pan(task, key: str, seconds: int):
+    """Pan the Cafe's camera one way: hold the key on the Steam client, or drag the floor on the emulator.
 
     Args:
         task: The running `DailyRunTask`, showing a Cafe.
         key: A pan key from `PANS`.
+        seconds: How long that hold lasts, from `PANS`.
     """
     if not task.is_adb():
-        task.send_key(key, down_time=PAN_HOLD)
+        task.send_key(key, down_time=seconds)
         return
-    for _ in range(PAN_DRAGS):
+    for _ in range(seconds * DRAGS_PER_SECOND):
         task.swipe_relative(*DRAGS[key], duration=DRAG_TIME, settle_time=DRAG_REST)
 
 
@@ -506,7 +507,7 @@ class CafeHeadpatPart(CafePart):
     name = "Cafe Headpat"
     counts = ("Pats",)
     description = "Pats every student in both Cafes once."
-    info = "Pans the camera to each corner too, so students out of view are found."
+    info = "Pans the camera left and right, so students out of view are found."
 
     def run(self, task) -> Result:
         """Pat in the Cafe that opens, then move to the other one and pat there.
@@ -525,7 +526,7 @@ class CafeHeadpatPart(CafePart):
         return Result.SKIPPED
 
     def pat_in(self, task, cafe: str) -> int:
-        """Pat in the view the Cafe opens on and in each view `PANS` reaches, then bring back any hidden buttons.
+        """Pan as `PANS` says, patting after each pan, then bring back any hidden buttons.
 
         Args:
             task: The running `DailyRunTask`, showing `cafe`.
@@ -535,9 +536,10 @@ class CafeHeadpatPart(CafePart):
             How many students were patted.
         """
         task.wait_any({cafe}, hold=RETRY_AFTER)
-        patted = self.pat_view(task)
-        for key in PANS:
-            pan(task, key)
+        patted = 0
+        for holds in PANS:
+            for key, seconds in holds:
+                pan(task, key, seconds)
             patted += self.pat_view(task)
         if task.current_page({cafe}) is None:
             task.click_relative(*FLOOR)
@@ -574,4 +576,5 @@ class CafeHeadpatPart(CafePart):
                 task.step(f"{self.name}: patted {pats} so far")
             else:
                 failed.append(point)
+            task.sleep(PAT_GAP)
         return patted
