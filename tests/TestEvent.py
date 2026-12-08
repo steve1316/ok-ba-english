@@ -216,7 +216,7 @@ class TestEvent(BATestCase):
         self.show_per_input(sent, f"{S}/s20_list_after", f"{S}/s25_battle_info")
         with mock.patch("src.tasks.event.affordable", return_value=True), mock.patch("src.tasks.event.fight") as fight:
             self.assertTrue(play_row(self.task, ENTER_02))
-        fight.assert_called_once_with(self.task, EVENT)
+        fight.assert_called_once_with(self.task, EVENT, preset_ok=True)
 
     def test_play_row_short_on_ap_closes(self):
         for name, info, close in [("episode", "s12_episode_info", EPISODE_CLOSE), ("battle", "s25_battle_info", SHORT.close_x)]:

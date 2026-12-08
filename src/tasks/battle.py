@@ -12,6 +12,7 @@ from src.tasks.pages import BATTLE_DONE
 from src.tasks.pages import EVENT_BONUS
 from src.tasks.pages import FORMATION
 from src.tasks.pages import MISSION_INFO
+from src.tasks.pages import MISSION_RESULT
 from src.tasks.pages import QUICK_FORMATION
 from src.tasks.pages import REWARD
 from src.tasks.pages import REWARD_SKIP
@@ -29,6 +30,8 @@ QUICK_AUTO = (0.485, 0.824)
 QUICK_CONFIRM = (0.913, 0.824)
 # The toast Auto shows: "The unit was automatically formed."
 TOAST_BOX = (0.30, 0.46, 0.70, 0.54)
+# Seconds Quick Formation gets to open. On a preset team it never does.
+QUICK_TIMEOUT = 10
 # Formation's Mobilize, which starts the battle.
 MOBILIZE = (0.92, 0.915)
 # The battle's speed and AUTO buttons, bottom right.
@@ -52,13 +55,13 @@ MOBILIZE_TIMEOUT = 30
 # The battle itself, in seconds. A stage's own timer is 3:00, so a battle past this is lost or stuck.
 BATTLE_TIMEOUT = 300
 # The after-battle screens in the order they show, and the button that moves each on: Battle Complete's Confirm, the event bonus panel's
-# Confirm, the rewards animation's Skip, then REWARD ACQUIRED's Confirm. The last is pressed here, since the REWARD popup's own click lands
-# beside Go to Lobby. The later screens are drawn over a dimmed "Battle Complete", so each wait looks only for the screens after it.
+# Confirm, the rewards animation's Skip, MISSION RESULT's Confirm, then REWARD ACQUIRED's Confirm. The last two share a spot and are pressed
+# here, since the REWARD popup's own click lands beside Go to Lobby. The later screens are drawn over a dimmed "Battle Complete", so each wait looks only for the screens after it.
 DONE_CONFIRM = (0.913, 0.925)
 BONUS_CONFIRM = (0.50, 0.93)
 SKIP = (0.93, 0.068)
 REWARD_CONFIRM = (0.60, 0.915)
-CHAIN = {BATTLE_DONE: DONE_CONFIRM, EVENT_BONUS: BONUS_CONFIRM, REWARD_SKIP: SKIP, REWARD: REWARD_CONFIRM}
+CHAIN = {BATTLE_DONE: DONE_CONFIRM, EVENT_BONUS: BONUS_CONFIRM, REWARD_SKIP: SKIP, MISSION_RESULT: REWARD_CONFIRM, REWARD: REWARD_CONFIRM}
 # The story player's Menu, the Skip at the end of the icon row it opens, and the "Skip this story?" dialog's Confirm.
 MENU = (0.94, 0.055)
 MENU_SKIP = (0.943, 0.165)
@@ -172,12 +175,36 @@ def skip_story(task: Any, targets: set[str]) -> str:
     return task.click_through(SKIP_CONFIRM, STORY_SKIP, targets, MOBILIZE_TIMEOUT)
 
 
-def fight(task: Any, back_to: str):
+def auto_form(task: Any, preset_ok: bool):
+    """Fill the team with Quick Formation's Auto, or leave a preset team as it is.
+
+    Args:
+        task: The running `BaseBATask`, on Formation.
+        preset_ok: True where the game may preset the team, from `fight`. Quick Formation does nothing then.
+
+    Raises:
+        TimeoutError: Quick Formation did not open and no preset team is allowed, or Formation is no longer showing.
+        RuntimeError: Auto formed no team.
+    """
+    try:
+        task.click_through(QUICK, FORMATION, {QUICK_FORMATION}, QUICK_TIMEOUT)
+    except TimeoutError:
+        if not preset_ok or task.current_page({FORMATION}) != FORMATION:
+            raise
+        task.log_info("Battle: preset team")
+        return
+    if not press_until(task, QUICK_AUTO, lambda: any("automatically formed" in text for text in task.read_texts(TOAST_BOX)), QUICK_FORMATION):
+        raise RuntimeError("Quick Formation's Auto formed no team")
+    task.click_through(QUICK_CONFIRM, QUICK_FORMATION, {FORMATION})
+
+
+def fight(task: Any, back_to: str, preset_ok: bool = False):
     """Fight the stage open on Mission Info with Quick Formation's Auto team, then press through the after-battle screens, skipping any story.
 
     Args:
         task: The running `BaseBATask`, on Mission Info.
         back_to: The page the game returns to after the battle, such as the Event page.
+        preset_ok: True for an Event Story battle, where the game may preset the team.
 
     Raises:
         RuntimeError: Auto formed no team, speed or AUTO would not set, or the battle did not finish within `BATTLE_TIMEOUT`.
@@ -185,10 +212,7 @@ def fight(task: Any, back_to: str):
     if task.click_through(START_MISSION, MISSION_INFO, {FORMATION, STORY}) == STORY:
         skip_story(task, {FORMATION})
     task.step("Battle: forming a team")
-    task.click_through(QUICK, FORMATION, {QUICK_FORMATION})
-    if not press_until(task, QUICK_AUTO, lambda: any("automatically formed" in text for text in task.read_texts(TOAST_BOX)), QUICK_FORMATION):
-        raise RuntimeError("Quick Formation's Auto formed no team")
-    task.click_through(QUICK_CONFIRM, QUICK_FORMATION, {FORMATION})
+    auto_form(task, preset_ok)
     task.click_through(MOBILIZE, FORMATION, {BATTLE}, MOBILIZE_TIMEOUT)
     set_battle(task)
     task.step("Battle: fighting")

@@ -69,6 +69,7 @@ QUICK_FORMATION = "quick_formation"
 BATTLE = "battle"
 BATTLE_DONE = "battle_done"
 EVENT_BONUS = "event_bonus"
+MISSION_RESULT = "mission_result"
 REWARD_SKIP = "reward_skip"
 EVENT = "event"
 EPISODE_INFO = "episode_info"
@@ -128,6 +129,8 @@ PAGES = {probe.name: probe for probe in [
     # The after-battle screens, each over a dimmed "Battle Complete", so they come before it, in the order `battle.CHAIN` presses them.
     Probe(EVENT_BONUS, title=re.compile(r"Final Rewards Earned"), box=(0.20, 0.55, 0.80, 0.63)),
     Probe(REWARD_SKIP, title=re.compile(r"^Skip"), box=(0.86, 0.03, 0.99, 0.11)),
+    # The stars a first clear earned, which some battles show once the rewards are skipped.
+    Probe(MISSION_RESULT, title=re.compile(r"MISSION|RESULT"), box=(0.30, 0.28, 0.70, 0.39)),
     Probe(BATTLE_DONE, title=re.compile(r"^Battle Complete$"), box=(0.03, 0.02, 0.37, 0.10)),
     # The story player, known by its Menu button top right. Event Story episodes play one, and so do Story battles before and after the fight.
     Probe(STORY, title=re.compile(r"^Menu$"), box=(0.90, 0.02, 0.98, 0.09)),

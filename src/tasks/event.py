@@ -407,7 +407,7 @@ def play_row(task: Any, enter: tuple[float, float]) -> bool:
         if not affordable(task):
             close_info(task, SHORT, EVENT)
             return False
-        fight(task, EVENT)
+        fight(task, EVENT, preset_ok=True)
         return True
     if not affordable(task, EPISODE_TAG_BOX):
         task.click_through(EPISODE_CLOSE, EPISODE_INFO, {EVENT})
