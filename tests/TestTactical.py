@@ -39,6 +39,8 @@ FRAMES = "tactical_challenge/android"
 FIGHT = (f"{FRAMES}/t13_standby_done", f"{FRAMES}/t08_opponent", f"{FRAMES}/t09_formation", f"{FRAMES}/t10_after_mobilize_c")
 # Covers the ticked Skip Battle box on t09.
 TICK_AREA = (0.86, 0.82, 0.885, 0.85)
+# Covers the Tactical Challenge tile's dot on Campaign.
+DOT_AREA = (0.71, 0.82, 0.745, 0.865)
 
 
 class TestTactical(BATestCase):
@@ -113,6 +115,13 @@ class TestTactical(BATestCase):
         self.assertRaisesRegex(RuntimeError, "Confirm did not read", fight_bottom, self.task)
         self.assert_clicks(sent, [BOTTOM_ROW, ATTACK, MOBILIZE])
 
+    def test_a_tile_with_no_dot_is_not_opened(self):
+        sent = self.record_inputs()
+        self.show(blank(f"{FRAMES}/t00_campaign", DOT_AREA))
+        with mock.patch.object(self.task, "go"):
+            self.assertEqual(TacticalPart().run(self.task), Result.SKIPPED)
+        self.assertEqual(sent, [])
+
     def test_run_spends_the_set_tickets_it_owns(self):
         # t11 owns 4 tickets and t01 owns 5.
         for setting, name, claimed, fights, result in [(5, "t11_after_result", False, 4, Result.DONE), (2, "t01_tc_entry", False, 2, Result.DONE),
@@ -138,7 +147,7 @@ class TestTactical(BATestCase):
         Yields:
             The `fight_bottom` mock, to count the fights.
         """
-        with mock.patch.object(self.task, "go"), mock.patch.object(self.task, "click_through"), \
+        with mock.patch.object(self.task, "go"), mock.patch.object(self.task, "click_through"), mock.patch.object(self.task, "badge_shown", return_value=True), \
                 mock.patch.object(self.task, "part_config", return_value={"Tactical Challenge Tickets": setting}), \
                 mock.patch("src.tasks.tactical.press_lit", return_value=claimed), mock.patch("src.tasks.tactical.fight_bottom") as fight:
             yield fight

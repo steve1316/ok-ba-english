@@ -7,6 +7,7 @@ from enum import Enum
 from typing import Any
 from typing import NamedTuple
 
+from src.tasks.BaseBATask import BADGE_ANY
 from src.tasks.BaseBATask import BaseBATask
 from src.tasks.pages import CAMPAIGN_PAGES
 
@@ -110,6 +111,23 @@ class Part:
 
 class CampaignPart(Part):
     """A part reached through Campaign, which can follow another one without going Home in between."""
+
+    # Where the part's Campaign tile shows a dot when something waits, in frame fractions. None skips the check.
+    badge: tuple[float, float] | None = None
+
+    def nothing_on_tile(self, task: BaseBATask) -> bool:
+        """Say whether the part's Campaign tile has no dot, logging it when so.
+
+        Args:
+            task: The running `DailyRunTask`, on Campaign.
+
+        Returns:
+            True when the part has a dot to look for and none shows.
+        """
+        if not self.badge or task.badge_shown(*self.badge, BADGE_ANY):
+            return False
+        task.log_info(f"{self.name}: no dot on its tile")
+        return True
 
     def can_start_here(self, task: BaseBATask) -> bool:
         """Say whether the game is on Campaign or a page under it.

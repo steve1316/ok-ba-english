@@ -397,7 +397,7 @@ class TicketSweepPart(CampaignPart):
             task: The running `DailyRunTask`.
 
         Returns:
-            DONE when anything was swept. SKIPPED when the place is `OFF`, there was none of `ticket`, or Max left nothing to sweep.
+            DONE when anything was swept. SKIPPED when the place is `OFF`, the tile has no dot, there was none of `ticket`, or Max left nothing.
 
         Raises:
             RuntimeError: The setting names an unknown place, the stock did not read, no stage is 3-starred, or `sweep` refused the stage.
@@ -410,6 +410,8 @@ class TicketSweepPart(CampaignPart):
         if name not in self.places:
             raise RuntimeError(f"unknown {setting} {name!r}")
         task.go(CAMPAIGN)
+        if self.nothing_on_tile(task):
+            return Result.SKIPPED
         task.click_through(self.tile, CAMPAIGN, {self.select_page})
         stock = owned(task, self.stock_box)
         task.step(f"{self.name}: read {stock} {self.ticket} owned")

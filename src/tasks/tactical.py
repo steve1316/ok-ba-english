@@ -24,6 +24,8 @@ from src.tasks.sweep import owned
 
 # Campaign's Tactical Challenge tile, above its label.
 TC_TILE = (0.68, 0.80)
+# The tile's dot, shown while there are rewards to claim or tickets to spend.
+TC_BADGE = (0.7275, 0.8435)
 # The claim buttons on the page's left panel. OCR reads "Claim" lit or grey, so `button_lit` tells them apart.
 TIME_CLAIM = (0.276, 0.537)
 DAILY_CLAIM = (0.276, 0.647)
@@ -121,6 +123,7 @@ class TacticalPart(CampaignPart):
 
     name = "Tactical Challenge"
     counts = ("Rewards", "Fights")
+    badge = TC_BADGE
     description = "Claims the Time and Daily Rewards, then spends tickets on the weakest opponent."
     info = "Each fight skips the battle. A fight also counts for the daily task."
     settings = (
@@ -135,12 +138,14 @@ class TacticalPart(CampaignPart):
             task: The running `DailyRunTask`.
 
         Returns:
-            DONE when a reward was claimed or a fight was fought, else SKIPPED.
+            DONE when a reward was claimed or a fight was fought, else SKIPPED, as when the tile has no dot.
 
         Raises:
             RuntimeError: The tickets did not read, or a fight failed.
         """
         task.go(CAMPAIGN)
+        if self.nothing_on_tile(task):
+            return Result.SKIPPED
         task.click_through(TC_TILE, CAMPAIGN, {TACTICAL})
         claimed = press_lit(task, TACTICAL, CLAIMS, self.name)
         if claimed:

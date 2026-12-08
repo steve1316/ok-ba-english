@@ -60,6 +60,10 @@ BADGE_RADIUS = 0.012
 BADGE_SHARE = 0.015
 # The badge red as HSV bounds for `cv2.inRange`, in two ranges since red's hue wraps past 180.
 BADGE_RED = (((0, 150, 150), (8, 255, 255)), ((172, 150, 150), (180, 255, 255)))
+# The yellow some icons' dot turns instead, read at hue 22 on Cafe and Lesson.
+BADGE_YELLOW = ((12, 150, 150), (32, 255, 255))
+# Either colour, for the icons that show both.
+BADGE_ANY = (*BADGE_RED, BADGE_YELLOW)
 # Seconds a wait may last in all, loading screens included, before it gives up on a game that never finishes loading.
 LOADING_CAP = 300
 # Popup action that clicks the popup's own template where it matched, for an icon the Android client draws elsewhere.
@@ -566,29 +570,31 @@ class BaseBATask(BaseTask):
             mask |= cv2.inRange(patch, low, high)
         return np.count_nonzero(mask) / mask.size
 
-    def nothing_badged(self, page: str) -> bool:
+    def nothing_badged(self, page: str, colours: tuple = BADGE_RED) -> bool:
         """Say whether the lobby is up and shows no badge dot on a page's icon, so the page has nothing to claim.
 
         Args:
             page: A page name in `BADGES`, from the part asking.
+            colours: HSV ranges the dot may be, passed to `badge_shown`.
 
         Returns:
             True only on the lobby with no dot. Any other screen says False, since its pixels say nothing about the badge.
         """
-        return not self.badge_shown(*BADGES[page]) and self.current_page({LOBBY}) == LOBBY
+        return not self.badge_shown(*BADGES[page], colours) and self.current_page({LOBBY}) == LOBBY
 
-    def badge_shown(self, x: float, y: float) -> bool:
-        """Say whether the lobby shows its red badge dot at a point.
+    def badge_shown(self, x: float, y: float, colours: tuple = BADGE_RED) -> bool:
+        """Say whether the lobby shows its badge dot at a point.
 
         Args:
             x: Dot centre as a fraction of frame width, from `BADGES`.
             y: Dot centre as a fraction of frame height, from `BADGES`.
+            colours: HSV ranges that count as the dot, `BADGE_RED` unless the icon also shows another.
 
         Returns:
-            True when at least `BADGE_SHARE` of the square around the point is badge red.
+            True when at least `BADGE_SHARE` of the square around the point is in `colours`.
         """
         half = int(BADGE_RADIUS * self.frame.shape[1])
-        return self.colour_share(x, y, half, *BADGE_RED) >= BADGE_SHARE
+        return self.colour_share(x, y, half, *colours) >= BADGE_SHARE
 
     def current_page(self, names: Iterable[str] | None = None) -> str | None:
         """Name the page or popup on the current frame.

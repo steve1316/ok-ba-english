@@ -10,6 +10,8 @@ from src.tasks.sweep import TicketSweepPart
 
 # The Scrimmage tile on Campaign.
 SCRIMMAGE_TILE = (0.555, 0.85)
+# The tile's dot, shown while there are tickets to spend.
+SCRIMMAGE_BADGE = (0.5743, 0.842)
 # Each academy's row on Academy Select, in the order the game lists them.
 ACADEMIES = {
     "Trinity": (0.74, 0.28),
@@ -33,3 +35,4 @@ class ScrimmagePart(TicketSweepPart):
     select_page = SCRIMMAGE_SELECT
     places = ACADEMIES
     ticket = "Scrimmage Ticket"
+    badge = SCRIMMAGE_BADGE

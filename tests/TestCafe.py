@@ -45,6 +45,19 @@ INVITE = "cafe/invite/"
 class TestCafe(BATestCase):
     task_class = BaseBATask
 
+    def test_a_lobby_with_no_dot_on_cafe_skips_every_cafe_part(self):
+        sent = self.record_inputs()
+        self.show("core_loop/start/09_lobby")
+        for part in (CafeEarningsPart(), CafeInvitePart(), CafeHeadpatPart()):
+            with self.subTest(part=part.name):
+                self.assertEqual(part.run(self.task), Result.SKIPPED)
+        self.assertEqual(sent, [])
+        # A red or a yellow dot is something to do.
+        for frame in ("crafting/android/c00_lobby_badge", "core_loop/reset/02_lobby_badges"):
+            with self.subTest(frame=frame):
+                self.show(frame)
+                self.assertFalse(CafeInvitePart().nothing_waiting(self.task))
+
     def test_both_cafes_on_cooldown_are_left_without_opening_the_list(self):
         # Each Cafe shows its visitor Guide on the way in, and its Invitation label reads a cooldown timer.
         sent = self.record_inputs()

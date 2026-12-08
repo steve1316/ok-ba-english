@@ -9,6 +9,7 @@ import re
 import cv2
 import numpy as np
 
+from src.tasks.BaseBATask import BADGE_ANY
 from src.tasks.BaseBATask import RETRY_AFTER
 from src.tasks.BaseBATask import titled
 from src.tasks.pages import CAFE_1
@@ -211,6 +212,20 @@ class CafePart(Part):
         """
         return task.current_page({CAFE_1, CAFE_2}) is not None
 
+    def nothing_waiting(self, task) -> bool:
+        """Say whether the lobby shows no dot on Cafe, so none of the Cafe parts has anything to do, and log the skip.
+
+        Args:
+            task: The running `DailyRunTask`.
+
+        Returns:
+            True only on the lobby with neither a red nor a yellow dot.
+        """
+        if not task.nothing_badged(CAFE_1, BADGE_ANY):
+            return False
+        task.log_info(f"{self.name}: no dot on Cafe")
+        return True
+
 
 def visit_both(task, visit) -> list:
     """Run a visit in the Cafe that opens, then move to the other Cafe and run it there.
@@ -358,6 +373,8 @@ class CafeEarningsPart(CafePart):
         Raises:
             RuntimeError: Claim was still lit after the claim.
         """
+        if self.nothing_waiting(task):
+            return Result.SKIPPED
         cafe = enter_cafe(task)
         fill = PERCENT.search(" ".join(task.read_texts(EARNINGS_BOX)))
         task.step(f"{self.name}: the button reads {fill.group(0) if fill else None}")
@@ -406,6 +423,8 @@ class CafeInvitePart(CafePart):
         Raises:
             RuntimeError: An invite was left unconfirmed, as `invite_in` says.
         """
+        if self.nothing_waiting(task):
+            return Result.SKIPPED
         if any(visit_both(task, self.invite_in)):
             return Result.DONE
         task.log_info(f"{self.name}: both Invitations are on cooldown")
@@ -498,6 +517,8 @@ class CafeHeadpatPart(CafePart):
         Returns:
             DONE when any student was patted. SKIPPED when no mark cleared in either Cafe.
         """
+        if self.nothing_waiting(task):
+            return Result.SKIPPED
         if sum(visit_both(task, self.pat_in)):
             return Result.DONE
         task.log_info(f"{self.name}: no student to pat")

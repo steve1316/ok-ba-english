@@ -10,6 +10,7 @@ from typing import NamedTuple
 import cv2
 import numpy as np
 
+from src.tasks.BaseBATask import BADGE_ANY
 from src.tasks.BaseBATask import upscaler
 from src.tasks.pages import ALL_LOCATIONS
 from src.tasks.pages import LESSON
@@ -41,6 +42,8 @@ CHECK_SHARE = 0.004
 # "Tickets Owned N/M", top of the panel, and the top-right card naming the location on its map, such as "Rank 12 Schale Office". The
 # name box stops above the "MAX" label a maxed rank bar shows just under the name.
 TICKETS_BOX = (0.42, 0.19, 0.58, 0.23)
+# The same count on the Lesson page, top left, before any location is opened.
+PAGE_TICKETS_BOX = (0.03, 0.11, 0.21, 0.17)
 TICKETS = re.compile(r"(\d+) ?/ ?\d+")
 LOCATION_BOX = (0.72, 0.13, 0.98, 0.178)
 LOCATION_RANK = re.compile(r"Rank ?\d*")
@@ -122,11 +125,12 @@ def read_rooms(task) -> list[Room]:
     return rooms
 
 
-def tickets_left(task) -> int:
-    """Read how many Lesson tickets are left, from the panel's "Tickets Owned N/M".
+def tickets_left(task, box: tuple[float, float, float, float] = TICKETS_BOX) -> int:
+    """Read how many Lesson tickets are left, from a "Tickets Owned N/M".
 
     Args:
-        task: The running `BaseBATask`, with the panel open.
+        task: The running `BaseBATask`, with the panel open or on the Lesson page.
+        box: Where the count is, `PAGE_TICKETS_BOX` on the Lesson page.
 
     Returns:
         N.
@@ -134,7 +138,7 @@ def tickets_left(task) -> int:
     Raises:
         RuntimeError: The count could not be read, so the part fails instead of passing for one with no tickets left.
     """
-    found = TICKETS.search(" ".join(task.read_texts(TICKETS_BOX)))
+    found = TICKETS.search(" ".join(task.read_texts(box)))
     if not found:
         raise RuntimeError("could not read the Lesson ticket count")
     task.step(f"Lessons: read {found.group(1)} ticket(s) left")
@@ -228,14 +232,24 @@ class LessonsPart(Part):
     description = "Spends Lesson tickets, rooms with students under rank 20 first."
     info = "Later laps take any room not held today, so no ticket is left."
 
-    def enter(self, task):
-        """Open the first location's map from wherever the game is.
+    def enter(self, task) -> bool:
+        """Open the first location's map from wherever the game is, unless there are no tickets, by the lobby's dot or the Lesson page's count.
 
         Args:
             task: The running `DailyRunTask`.
+
+        Returns:
+            True once the map is up. False when the lobby shows no dot on Lesson, or the page reads 0 tickets.
         """
+        if task.nothing_badged(LESSON, BADGE_ANY):
+            task.log_info(f"{self.name}: no dot on Lesson")
+            return False
         task.go(LESSON)
+        if tickets_left(task, PAGE_TICKETS_BOX) == 0:
+            task.log_info(f"{self.name}: no tickets left")
+            return False
         task.click_through(FIRST_LOCATION, LESSON, {LOCATION})
+        return True
 
     def open_panel(self, task):
         """Open the All Locations panel over the map.
@@ -283,7 +297,8 @@ class LessonsPart(Part):
         Returns:
             DONE when a ticket was spent, SKIPPED when none was.
         """
-        self.enter(task)
+        if not self.enter(task):
+            return Result.SKIPPED
         name = location_name(task)
         spent = 0
         for bar in BARS:

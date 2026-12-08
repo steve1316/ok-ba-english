@@ -77,6 +77,16 @@ class TestBounty(BATestCase):
             self.assertEqual(BountyPart().run(self.task), Result.SKIPPED)
         self.assertEqual(sent, [BOUNTY_TILE])
 
+    def test_a_tile_with_no_dot_is_not_opened(self):
+        # The Steam Campaign has a dot on Tactical Challenge only.
+        for part, place in [(BountyPart(), "Overpass"), (ScrimmagePart(), "Trinity")]:
+            with self.subTest(part=part.name):
+                sent = self.record_inputs()
+                self.show("campaign/pc_only_tc_dot")
+                with self.patched(place, part.settings[0].key):
+                    self.assertEqual(part.run(self.task), Result.SKIPPED)
+                self.assertEqual(sent, [])
+
     def test_the_set_place_is_entered_and_its_latest_stage_swept(self):
         # Trinity has 4 stages, so its latest is not at the list's bottom edge.
         bounty = ["01_campaign", "02_location_select"]

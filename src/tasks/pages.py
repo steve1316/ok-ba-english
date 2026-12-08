@@ -152,8 +152,10 @@ ENTRY = {
     SOCIAL: (0.42, 0.93),
     MOMOTALK: (0.107, 0.20),
 }
-# The red dot the lobby shows on a page's icon while that page has something to claim, by page name.
+# The dot the lobby shows on a page's icon while that page has something to claim, by page name. Red, and on Cafe and Lesson yellow too.
 BADGES = {
+    CAFE_1: (0.0965, 0.946),
+    LESSON: (0.1912, 0.946),
     "mailbox": (0.932, 0.024),
     "tasks": (0.058, 0.352),
     CASH_SHOP: (0.136, 0.353),
