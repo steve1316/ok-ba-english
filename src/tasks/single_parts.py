@@ -6,6 +6,7 @@ with its screenshot. The class names are fixed, since the MCP bridge and each ta
 
 from typing import Any
 
+from src.fixes.task_icons import game_art
 from src.fixes.task_icons import two_tone
 from src.tasks.BaseBATask import BaseBATask
 from src.tasks.DailyRunTask import PARTS
@@ -22,8 +23,6 @@ class SinglePartTask(BaseBATask):
 
     # The part this task runs, set by each subclass.
     part: Part
-    # The stem of the task's icon in `icons/tasks/`, set by each subclass.
-    icon_name: str
 
     def __init__(self, *args: Any, **kwargs: Any):
         """Name the task after its part, show the part's fine print behind Instructions and put it on the single parts tab.
@@ -38,7 +37,7 @@ class SinglePartTask(BaseBATask):
         self.instructions = self.part.info
         self.default_config = {}
         self.group_name = SINGLE_GROUP
-        self.icon = two_tone(self.icon_name)
+        self.icon = game_art(self.name)
         self.group_icon = two_tone("parts")
 
     def part_config(self) -> dict:
@@ -63,116 +62,99 @@ class RunCafeEarnings(SinglePartTask):
     """Run Cafe Earnings alone."""
 
     part = PARTS_BY_NAME["Cafe Earnings"]
-    icon_name = "cup"
 
 
 class RunCafeInvite(SinglePartTask):
     """Run Cafe Invite alone."""
 
     part = PARTS_BY_NAME["Cafe Invite"]
-    icon_name = "cup"
 
 
 class RunCafeHeadpat(SinglePartTask):
     """Run Cafe Headpat alone."""
 
     part = PARTS_BY_NAME["Cafe Headpat"]
-    icon_name = "cup"
 
 
 class RunLessons(SinglePartTask):
     """Run Lessons alone."""
 
     part = PARTS_BY_NAME["Lessons"]
-    icon_name = "book"
 
 
 class RunMomoTalk(SinglePartTask):
     """Run MomoTalk alone."""
 
     part = PARTS_BY_NAME["MomoTalk"]
-    icon_name = "chat"
 
 
 class RunClub(SinglePartTask):
     """Run Club alone."""
 
     part = PARTS_BY_NAME["Club"]
-    icon_name = "people"
 
 
 class RunMail(SinglePartTask):
     """Run Mail alone."""
 
     part = PARTS_BY_NAME["Mail"]
-    icon_name = "mail"
 
 
 class RunFreeDailyPack(SinglePartTask):
     """Run Free Daily Pack alone."""
 
     part = PARTS_BY_NAME["Free Daily Pack"]
-    icon_name = "gift"
 
 
 class RunShop(SinglePartTask):
     """Run Shop alone."""
 
     part = PARTS_BY_NAME["Shop"]
-    icon_name = "cart"
 
 
 class RunMission(SinglePartTask):
     """Run Mission alone."""
 
     part = PARTS_BY_NAME["Mission"]
-    icon_name = "flag"
 
 
 class RunEvent(SinglePartTask):
     """Run Event alone."""
 
     part = PARTS_BY_NAME["Event"]
-    icon_name = "star"
 
 
 class RunBounty(SinglePartTask):
     """Run Bounty alone."""
 
     part = PARTS_BY_NAME["Bounty"]
-    icon_name = "target"
 
 
 class RunScrimmage(SinglePartTask):
     """Run Scrimmage alone."""
 
     part = PARTS_BY_NAME["Scrimmage"]
-    icon_name = "swords"
 
 
 class RunCommissions(SinglePartTask):
     """Run Commissions alone."""
 
     part = PARTS_BY_NAME["Commissions"]
-    icon_name = "briefcase"
 
 
 class RunTacticalChallenge(SinglePartTask):
     """Run Tactical Challenge alone."""
 
     part = PARTS_BY_NAME["Tactical Challenge"]
-    icon_name = "swords"
 
 
 class RunCrafting(SinglePartTask):
     """Run Crafting alone."""
 
     part = PARTS_BY_NAME["Crafting"]
-    icon_name = "flask"
 
 
 class RunTasks(SinglePartTask):
     """Run Tasks alone."""
 
     part = PARTS_BY_NAME["Tasks"]
-    icon_name = "list"

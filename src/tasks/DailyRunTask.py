@@ -4,12 +4,11 @@ A part runs once per time its entry is listed, and each one checks the game for 
 that fails is logged and the rest still run, unless it stopped on a dangerous popup.
 """
 
-from itertools import groupby
 from typing import Any
 
 from ok import TaskDisabledException
 
-from src.fixes.task_icons import two_tone
+from src.fixes.task_icons import game_art
 from src.tasks.BaseBATask import BaseBATask
 from src.tasks.BaseBATask import DangerousPopup
 from src.tasks.bounty import BountyPart
@@ -89,7 +88,7 @@ class DailyRunTask(BaseBATask):
     """The one-time task that runs every enabled part of `PARTS` in order."""
 
     def __init__(self, *args: Any, **kwargs: Any):
-        """Name the task for the GUI, offer its parts in the Run order and give each part of a shared entry an on/off switch.
+        """Name the task for the GUI, offer its parts in the Run order and give each shared entry an on/off switch.
 
         Args:
             *args: Passed through to `BaseTask` by the framework.
@@ -99,20 +98,21 @@ class DailyRunTask(BaseBATask):
         self.name = "Daily Run"
         self.description = "Run the daily workflows in the Run order"
         self.group_name = DAILY_GROUP
-        self.icon = self.group_icon = two_tone("calendar")
+        self.icon = self.group_icon = game_art(self.name)
         self.instructions = INSTRUCTIONS
         self.parts = list(PARTS)
         names = entries(self.parts)
-        switched = [part for part in self.parts if part.entry]
-        self.default_config = {RUN_ORDER: names, **{part.name: True for part in switched}}
-        self.config_description = {RUN_ORDER: RUN_ORDER_DESCRIPTION, **{part.name: part.description for part in switched}}
+        switches = {part.entry: part for part in self.parts if part.entry}
+        self.default_config = {RUN_ORDER: names, **{entry: True for entry in switches}}
+        self.config_description = {RUN_ORDER: RUN_ORDER_DESCRIPTION, **{entry: part.entry_description for entry, part in switches.items()}}
         self.config_type = {RUN_ORDER: {"options_available": names, "allow_duplication": True, "list_help": RUN_ORDER_HELP,
                                        "list_headings": RUN_ORDER_HEADINGS}}
-        # Header title -> the switches under it, for `src.fixes.sections`. The Run order row is in none, so it stays above them.
-        self.config_sections = [(entry, [part.name for part in group]) for entry, group in groupby(switched, key=lambda part: part.entry)]
-        # Config key -> the fine print on its info icon, for `src.fixes.row_hints`.
-        self.config_info = {RUN_ORDER: RUN_ORDER_INFO, **{part.name: part.info for part in switched}}
-        self.config_sections += [(part.name, [setting.key for setting in part.settings]) for part in self.parts if part.settings]
+        # Header title -> the settings under it, for `src.fixes.sections`. The Run order and the switches are in none, so they stay above.
+        self.config_sections = [(part.name, [setting.key for setting in part.settings]) for part in self.parts if part.settings]
+        self.config_section_icons = {title: game_art(title) for title, _ in self.config_sections}
+        # Config key -> the fine print on its info icon, and the key it is locked without, for `src.fixes.row_hints`.
+        self.config_info = {RUN_ORDER: RUN_ORDER_INFO, **{entry: part.entry_info for entry, part in switches.items()}}
+        self.config_needs = {setting.key: setting.needs for part in self.parts for setting in part.settings if setting.needs}
         for setting in (setting for part in self.parts for setting in part.settings):
             self.default_config[setting.key] = setting.default
             self.config_description[setting.key] = setting.description
@@ -128,7 +128,7 @@ class DailyRunTask(BaseBATask):
         self.config[RUN_ORDER] = run_order(self.config.get(RUN_ORDER), self.parts)
 
     def run(self):
-        """Check the emulator display, run the first part and then each listed entry's switched-on parts, then log one summary line.
+        """Check the emulator display, run the first part and then the parts of each listed, switched-on entry, then log one summary line.
 
         A part after a failed one starts from the lobby, since a failure can leave anything up, such as a Notice over the page it was on.
         """
@@ -139,7 +139,7 @@ class DailyRunTask(BaseBATask):
         queue = [part for name in run_order(self.config.get(RUN_ORDER), self.parts) for part in self.parts[1:] if part.run_entry == name]
         result = None
         for part in [self.parts[0], *queue]:
-            if part.entry and not self.config.get(part.name, True):
+            if part.entry and not self.config.get(part.entry, True):
                 continue
             try:
                 if result == Result.FAILED or not part.can_start_here(self):

@@ -19,6 +19,7 @@ from src.tasks.pages import MISSION_INFO_BOX
 from src.tasks.pages import STAGE_LIST
 from src.tasks.pages import SWEEP_DONE
 from src.tasks.pages import SWEEP_NOTICE
+from src.tasks.parts import OFF
 from src.tasks.parts import Part
 from src.tasks.parts import Result
 
@@ -384,13 +385,16 @@ class TicketSweepPart(Part):
             task: The running `DailyRunTask`.
 
         Returns:
-            DONE when anything was swept. SKIPPED when there was none of `ticket`, or Max left nothing to sweep.
+            DONE when anything was swept. SKIPPED when the place is `OFF`, there was none of `ticket`, or Max left nothing to sweep.
 
         Raises:
             RuntimeError: The setting names an unknown place, the stock did not read, no stage is 3-starred, or `sweep` refused the stage.
         """
         setting = self.settings[0].key
         name = task.part_config()[setting]
+        if name == OFF:
+            task.log_info(f"{self.name}: {setting} is {OFF}")
+            return Result.SKIPPED
         if name not in self.places:
             raise RuntimeError(f"unknown {setting} {name!r}")
         task.go(CAMPAIGN)

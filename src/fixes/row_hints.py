@@ -1,7 +1,7 @@
-"""Mark a task's changed settings rows with a green pill, and hang each row's fine print on an info icon after its title.
+"""Mark a task's changed settings rows with a green pill, show each row's fine print on an info icon, and lock rows that cannot apply.
 
-ok-script shows no sign of which rows were moved off their defaults, and a row's description is its only text. A task opts in
-with a `config_info` dict of key -> fine print, and `sections.py` calls `decorate` and `refresh` on its card.
+ok-script shows no sign of which rows were moved off their defaults, and cannot lock a row. A task opts in with `config_info`,
+a dict of key -> fine print, and `config_needs`, a dict of key -> the key it depends on. `sections.py` calls `decorate` and `refresh`.
 """
 
 from PySide6.QtCore import QEvent
@@ -11,6 +11,7 @@ from PySide6.QtCore import QTimer
 from PySide6.QtGui import QFontMetrics
 from PySide6.QtGui import QIcon
 from PySide6.QtGui import QPainter
+from PySide6.QtWidgets import QGraphicsOpacityEffect
 from PySide6.QtWidgets import QHBoxLayout
 from PySide6.QtWidgets import QLabel
 from PySide6.QtWidgets import QStyle
@@ -22,6 +23,10 @@ from ok.ui.qt.kit.feedback import Pill
 from ok.ui.qt.kit.icons import icon
 from ok.ui.qt.kit.theme import theme
 
+from src.tasks.parts import OFF
+
+# How faded a locked row is.
+LOCKED_OPACITY = 0.4
 # The pill after a changed row's title.
 CHANGED = "Changed"
 # The kit icon drawn after a row's title when hovering it shows more, its theme colour, and its size in pixels.
@@ -276,8 +281,23 @@ def decorate(card: QWidget, keys: list[str]):
         setattr(row, PILL_ATTR, pill)
 
 
+def _set_locked(row: QWidget, locked: bool):
+    """Disable and fade a row, or bring it back. Disabling alone leaves the text looking live.
+
+    Args:
+        row: The settings row.
+        locked: Whether the row cannot apply right now.
+    """
+    row.setEnabled(not locked)
+    if row.graphicsEffect() is None:
+        effect = QGraphicsOpacityEffect(row)
+        effect.setOpacity(LOCKED_OPACITY)
+        row.setGraphicsEffect(effect)
+    row.graphicsEffect().setEnabled(locked)
+
+
 def refresh(card: QWidget):
-    """Show the Changed pill on each row whose value is off its default, and hide it on the rest.
+    """Show the Changed pill on each row off its default, and lock each row whose `config_needs` row is `OFF` or empty.
 
     Args:
         card: A settings card, re-checked after any of its values changes.
@@ -286,3 +306,7 @@ def refresh(card: QWidget):
         pill = getattr(row, PILL_ATTR, None)
         if pill is not None:
             pill.setVisible(changed(card, row.key))
+    for key, needed in getattr(card.task, "config_needs", {}).items():
+        row = card.config_widget_by_key.get(key)
+        if row is not None:
+            _set_locked(row, card.config.get(needed) in (OFF, []))

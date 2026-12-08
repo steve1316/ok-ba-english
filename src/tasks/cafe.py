@@ -191,6 +191,10 @@ def enter_cafe(task) -> str:
 class CafePart(Part):
     """A part that runs in the Cafes, so it can start in either one without the trip to the lobby."""
 
+    entry = "Cafe"
+    entry_description = "Claims Cafe earnings, invites a student to each Cafe and pats everyone."
+    entry_info = "Earnings stay unclaimed at the AP limit. Only a free invite is confirmed, never one that costs Pyroxene."
+
     def can_start_here(self, task) -> bool:
         """Start in either Cafe without going back to the lobby.
 
@@ -334,7 +338,6 @@ class CafeEarningsPart(CafePart):
     name = "Cafe Earnings"
     description = "Claims the AP and Credits both Cafes have earned."
     info = "Left unclaimed when AP is already at its limit, since the game refuses the claim."
-    entry = "Cafe"
 
     def run(self, task) -> Result:
         """Open the Earnings panel unless it reads empty, claim if Claim is lit, and close the panel.
@@ -377,7 +380,6 @@ class CafeInvitePart(CafePart):
     name = "Cafe Invite"
     description = "Invites the lowest-ranked free student to each Cafe."
     info = "Only a plain invite is confirmed, never one that costs Pyroxene."
-    entry = "Cafe"
 
     def run(self, task) -> Result:
         """Invite in the Cafe that opens, then move to the other one and invite there.
@@ -466,7 +468,6 @@ class CafeHeadpatPart(CafePart):
     name = "Cafe Headpat"
     description = "Pats every student in both Cafes once."
     info = "Pans the camera to each corner too, so students out of view are found."
-    entry = "Cafe"
 
     def run(self, task) -> Result:
         """Pat in the Cafe that opens, then move to the other one and pat there.

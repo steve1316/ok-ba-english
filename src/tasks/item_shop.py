@@ -14,9 +14,12 @@ from src.tasks.pages import REWARD
 from src.tasks.pages import SHOP
 from src.tasks.pages import SHOP_BUY
 from src.tasks.pages import SHOP_REFRESH
+from src.tasks.parts import COUNT_OPTIONS
+from src.tasks.parts import OFF
 from src.tasks.parts import Part
 from src.tasks.parts import Result
 from src.tasks.parts import Setting
+from src.tasks.parts import off_as_zero
 
 # The grid's reading box, in frame fractions. Its top edge is where a scrolled row's names start to be cut off.
 GRID_BOX = (0.49, 0.18, 0.95, 0.85)
@@ -380,7 +383,7 @@ def refresh_tc(task: Any, picks: list[str], wanted: int) -> bool:
     Args:
         task: The running `BaseBATask`, on the Tactical Challenge tab.
         picks: The "Tactical Challenge items" setting.
-        wanted: The "Tactical Challenge refreshes" setting.
+        wanted: The "Tactical Challenge refreshes" setting as a number, 0 for none.
 
     Returns:
         True when anything was bought after a refresh.
@@ -422,9 +425,9 @@ class ShopPart(Part):
         Setting("Tactical Challenge items", ["Lesser Energy Drink (30 AP) x1", "Normal Energy Drink (60 AP) x1"],
                 "Items to buy with Tactical Challenge coins.", "Each pick is bought once per restock while it is in stock.",
                 {"options_available": [item.option for item in TC_ITEMS]}),
-        Setting("Tactical Challenge refreshes", 0, "Restocks the Tactical Challenge tab this many times a day and buys the picks again.",
+        Setting("Tactical Challenge refreshes", OFF, "Restocks the Tactical Challenge tab this many times a day and buys the picks again.",
                 "Each refresh costs Tactical Challenge coins. The Normal tab is never refreshed, since it costs Pyroxenes.",
-                {"min": 0, "max": 3}),
+                {"type": "drop_down", "options": COUNT_OPTIONS}, needs="Tactical Challenge items"),
     )
 
     def can_start_here(self, task) -> bool:
@@ -470,7 +473,7 @@ class ShopPart(Part):
             task.click_relative(*TC_TAB)
             settle(task)
             bought = buy_tab(task, TC_ITEMS, tc) or bought
-            bought = refresh_tc(task, tc, config["Tactical Challenge refreshes"]) or bought
+            bought = refresh_tc(task, tc, off_as_zero(config["Tactical Challenge refreshes"])) or bought
         if failed:
             raise failed
         return Result.DONE if bought else Result.SKIPPED

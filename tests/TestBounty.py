@@ -63,6 +63,13 @@ class TestBounty(BATestCase):
         with mock.patch.object(self.task, "go"), mock.patch.object(self.task, "part_config", return_value={setting: place, **(extra or {})}):
             yield
 
+    def test_off_skips_without_leaving_the_lobby(self):
+        sent = self.record_inputs()
+        with self.patched("Off"):
+            self.assertEqual(BountyPart().run(self.task), Result.SKIPPED)
+            self.task.go.assert_not_called()
+        self.assertEqual(sent, [])
+
     def test_no_tickets_skips_without_entering(self):
         sent = self.record_inputs()
         self.show_per_input(sent, *frames(FRAMES, "01_campaign", "13_location_zero"))
