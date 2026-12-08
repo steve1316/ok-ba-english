@@ -200,8 +200,8 @@ class TestMomoTalk(BATestCase):
         self.show_per_input(sent, *OPENED)
         with mock.patch("src.tasks.momotalk.work_chat", return_value=1):
             self.assertEqual(MomoTalkPart().run(self.task), Result.DONE)
-        # m16 never changes, so one scroll reads the same list and ends it.
-        self.assertEqual(sent.count("scroll"), 1)
+        # The badges stop above the bottom row, so there is nothing to scroll to.
+        self.assertEqual(sent.count("scroll"), 0)
         # The close's retry can send it twice when the first read after it, on the frame from before, is slower than `RETRY_AFTER`.
         self.assertEqual(sent[-1], CLOSE)
         self.assert_clicks([item for item in sent if item not in ("scroll", CLOSE)], [ENTRY[MOMOTALK], UNREAD_TAB, (ROW_X, 0.453), (ROW_X, 0.560), (ROW_X, 0.667)])
@@ -220,8 +220,7 @@ class TestMomoTalk(BATestCase):
         self.show(PC + "m16_chat_ended")
         with mock.patch("src.tasks.momotalk.work_chat", return_value=1):
             self.assertEqual(work_list(self.task), 2)
-        self.assertEqual(sent.count("scroll"), 1)
-        self.assert_clicks([item for item in sent if item != "scroll"], [(ROW_X, 0.560), (ROW_X, 0.667)])
+        self.assert_clicks(sent, [(ROW_X, 0.560), (ROW_X, 0.667)])
 
     def test_the_window_closes_after_a_failure(self):
         sent = self.record_inputs()

@@ -58,6 +58,8 @@ LIST_BOX = (0.23, 0.28, 0.50, 0.875)
 # Where the list scroll drag starts and ends, in frame fractions. It drags the list up to show the rows below.
 SCROLL_FROM = (0.35, 0.80)
 SCROLL_TO = (0.35, 0.40)
+# Least y of a badge that means unread chats may go on below, as a fraction of frame height. The list's last full row is at or under it.
+MORE_BELOW_Y = 0.74
 # Most chats and list scrolls one run may take, so a list that keeps changing cannot hold the run.
 MAX_CHATS = 30
 MAX_SCROLLS = 10
@@ -269,9 +271,10 @@ def work_chat(task: Any) -> int:
 
 
 def work_list(task: Any) -> int:
-    """Open each badged chat on the unread list once and work it, scrolling down until the list stops moving.
+    """Open each badged chat on the unread list once and work it, scrolling down only while the badges reach the bottom row.
 
-    A row stays badged while it is selected, even after its chat ends, so a name is opened only once a run.
+    A row stays badged while it is selected, even after its chat ends, so a name is opened only once a run. The list is sorted by Unread, so a
+    row without a badge below the last badged one means no unread chat is further down.
 
     Args:
         task: The running `BaseBATask`, on `MOMOTALK_UNREAD`.
@@ -282,9 +285,13 @@ def work_list(task: Any) -> int:
     worked = set()
     scrolls = 0
     before = None
+    lowest = 0.0
     while len(worked) < MAX_CHATS:
         task.next_frame()
-        row = next((row for row in badged_rows(task) if row.name not in worked), None)
+        rows = badged_rows(task)
+        # Kept across looks, since an answered row loses its badge.
+        lowest = max([lowest, *(row.y for row in rows)])
+        row = next((row for row in rows if row.name not in worked), None)
         if row:
             task.step(f"MomoTalk: answering {row.name}")
             task.click_relative(ROW_X, row.y)
@@ -293,9 +300,10 @@ def work_list(task: Any) -> int:
             task.tally("Chats answered", len(worked), f"{len(worked)} chat(s) answered")
             continue
         names = task.read_texts(LIST_BOX)
-        if names == before or scrolls == MAX_SCROLLS:
+        if lowest < MORE_BELOW_Y or names == before or scrolls == MAX_SCROLLS:
             break
         before = names
+        lowest = 0.0
         task.scroll_list(SCROLL_FROM, SCROLL_TO)
         scrolls += 1
     return len(worked)
