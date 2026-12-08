@@ -53,6 +53,8 @@ RANK = re.compile(r"^\d{1,2}$")
 # Location Info's Start Lesson, which spends one ticket, and the Lesson Report's Confirm.
 START = (0.5, 0.763)
 REPORT_CONFIRM = (0.5, 0.773)
+# Seconds from Start to the report. Several rank-up and reward popups can show in between.
+REPORT_TIMEOUT = 30
 # The Lesson page's first location row, the map's All Locations button, the panel's X, and the map's right arrow to the next location.
 FIRST_LOCATION = (0.7, 0.26)
 ALL_LOCATIONS_BUTTON = (0.91, 0.922)
@@ -215,7 +217,7 @@ def hold_lesson(task, room: Room):
         room: The card from `pick` to hold the lesson in.
     """
     task.click_through(room.point, ALL_LOCATIONS, {LOCATION_INFO})
-    task.click_through(START, LOCATION_INFO, {LESSON_REPORT})
+    task.click_through(START, LOCATION_INFO, {LESSON_REPORT}, REPORT_TIMEOUT)
     task.click_through(REPORT_CONFIRM, LESSON_REPORT, {ALL_LOCATIONS})
 
 
