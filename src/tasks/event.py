@@ -58,6 +58,10 @@ QUEST_LABEL_BOX = (0.68, 0.13, 0.80, 0.18)
 QUESTS = 12
 # The Quest tab's column of stage numbers, "08" to "12" as it opens scrolled to the bottom.
 QUEST_NUMBER_BOX = (0.53, 0.18, 0.61, 0.93)
+# The AP one run takes: `CHEAP_COST` up to Quest `CHEAP_QUESTS`, `DEAR_COST` above it.
+CHEAP_QUESTS = 4
+CHEAP_COST = 10
+DEAR_COST = 20
 QUEST_NUMBER = re.compile(r"\d{1,2}")
 # A row's Enter button: its x, and how far below the row's number it sits.
 QUEST_ENTER_X = 0.882
@@ -589,7 +593,7 @@ class EventPart(CampaignPart):
                 continue
             if stars < 3:
                 give_up(task, f"Quest {pick} needs 3 stars to sweep")
-            swept = sweep(task, "AP", runs, any_amount=True, closes_to=EVENT)
+            swept = sweep(task, "AP", runs, any_amount=True, closes_to=EVENT, cost=CHEAP_COST if pick <= CHEAP_QUESTS else DEAR_COST)
             if swept:
                 task.tally("Sweeps", f"{swept} on Quest {pick}", f"{swept} sweep(s)")
                 task.step(f"Event: swept Quest {pick} {swept} time(s)")

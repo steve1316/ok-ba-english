@@ -49,6 +49,10 @@ STAR_YELLOW = ((15, 100, 150), (35, 255, 255))
 MAX = (0.845, 0.417)
 # Mission Info's minus button, which lowers the sweep count by one.
 MINUS = (0.669, 0.418)
+PLUS = (0.793, 0.418)
+# Seconds between the count's plus or minus presses, and the wait after the last one before the count is read.
+STEP_GAP = 0.25
+STEP_SETTLE = 0.5
 # The sweep count between Mission Info's - and + buttons.
 COUNT_BOX = (0.68, 0.39, 0.78, 0.45)
 # Mission Info's Start Sweep button.
@@ -78,6 +82,8 @@ class CountButtons(NamedTuple):
     max: tuple[float, float]
     # The minus button, which lowers the count by one.
     minus: tuple[float, float]
+    # The plus button, which raises the count by one.
+    plus: tuple[float, float]
     # The count between the minus and plus buttons.
     box: tuple[float, float, float, float]
 
@@ -96,9 +102,9 @@ class InfoLayout(NamedTuple):
 
 
 # The short Mission Info, which Bounty, Scrimmage, Commissions and a Mission stage without Concentrated Command tabs open.
-SHORT = InfoLayout(STARS, CountButtons(MAX, MINUS, COUNT_BOX), START_SWEEP, CLOSE_X)
+SHORT = InfoLayout(STARS, CountButtons(MAX, MINUS, PLUS, COUNT_BOX), START_SWEEP, CLOSE_X)
 # The tall Mission Info of a Mission stage with Concentrated Command tabs, measured on Hard 30-3 and Normal 30-5.
-TALL = InfoLayout(((0.128, 0.551), (0.128, 0.598), (0.128, 0.644)), CountButtons((0.846, 0.456), (0.669, 0.456), (0.68, 0.43, 0.78, 0.49)),
+TALL = InfoLayout(((0.128, 0.551), (0.128, 0.598), (0.128, 0.644)), CountButtons((0.846, 0.456), (0.669, 0.456), (0.793, 0.456), (0.68, 0.43, 0.78, 0.49)),
                   (0.73, 0.603), (0.88, 0.152))
 
 
@@ -254,7 +260,7 @@ def press_count(task: Any, point: tuple[float, float], buttons: CountButtons) ->
 
     Args:
         task: The running `BaseBATask`, on the count's page.
-        point: The button, `buttons.max` or `buttons.minus`.
+        point: The button, `buttons.max`, `buttons.minus` or `buttons.plus`.
         buttons: The count's buttons and box.
 
     Returns:
@@ -265,26 +271,50 @@ def press_count(task: Any, point: tuple[float, float], buttons: CountButtons) ->
     return count
 
 
-def set_count(task: Any, buttons: CountButtons, limit: int) -> int | None:
-    """Press Max, then minus down to `limit` when Max set more.
+def set_count(task: Any, buttons: CountButtons, limit: int, cost: int = 0) -> int | None:
+    """Set the count to `limit` the way that takes fewer presses: plus from where it starts, or Max and then minus.
+
+    Only a caller that gives `cost` can be sent up with plus, since that needs to know what Max would set. The presses go `STEP_GAP` apart
+    and the count is read after the last one, then any press the game dropped is made up one at a time.
 
     Args:
         task: The running `BaseBATask`, on the count's page.
         buttons: The count's buttons and box.
         limit: The most to set, from the part's setting. 0 keeps Max.
+        cost: The AP one sweep takes, from the caller. 0 when unknown, which always starts at Max.
 
     Returns:
         The count set. None or 0 when Max left nothing, since the game's dimmed 0 never reads.
 
     Raises:
-        RuntimeError: Minus did not move the count or lost it. Nothing is closed.
+        RuntimeError: Plus or minus did not move the count or lost it. Nothing is closed.
     """
-    count = press_count(task, buttons.max, buttons)
-    while count and limit and count > limit:
-        lowered = press_count(task, buttons.minus, buttons)
-        if lowered in (None, count):
+    count = number(task.read_texts(buttons.box)) if limit and cost else None
+    have = owned(task, AP_BOX) if count and count <= limit else None
+    top = have // cost if have is not None else 0
+    if have is not None:
+        task.step(f"Read {have} AP, so Max would be {top}")
+    # Going up takes `limit - count` presses. Going down takes one for Max, then `top - limit`.
+    up = have is not None and limit <= top and limit - count <= 1 + top - limit
+    if not up:
+        count = press_count(task, buttons.max, buttons)
+    if not count or not limit or count == limit or (count < limit and not up):
+        return count
+    for _ in range(abs(limit - count)):
+        task.click_relative(*(buttons.plus if up else buttons.minus))
+        task.sleep(STEP_GAP)
+    task.sleep(STEP_SETTLE)
+    task.next_frame()
+    # One frame can miss the number, so it gets a moment to read.
+    before, count = count, task.wait_until(lambda: number(task.read_texts(buttons.box)), time_out=RETRY_AFTER, settle_time=0)
+    task.step(f"Sweep count reads {count}")
+    if count is None:
+        raise RuntimeError(f"sweep count lost after {before}")
+    while count != limit:
+        stepped = press_count(task, buttons.plus if count < limit else buttons.minus, buttons)
+        if stepped in (None, count):
             raise RuntimeError(f"sweep count stuck at {count}")
-        count = lowered
+        count = stepped
     return count
 
 
@@ -316,7 +346,7 @@ def close_info(task: Any, layout: InfoLayout = SHORT, closes_to: str = STAGE_LIS
     task.click_through(layout.close_x, MISSION_INFO, {closes_to})
 
 
-def sweep(task: Any, ticket: str, limit: int = 0, any_amount: bool = False, closes_to: str = STAGE_LIST) -> int:
+def sweep(task: Any, ticket: str, limit: int = 0, any_amount: bool = False, closes_to: str = STAGE_LIST, cost: int = 0) -> int:
     """Sweep the open stage as many times as Max allows, or `limit` times when that is fewer, then close Mission Info.
 
     Args:
@@ -325,12 +355,13 @@ def sweep(task: Any, ticket: str, limit: int = 0, any_amount: bool = False, clos
         limit: The most sweeps to run, from the part's setting. 0 sweeps as many as Max allows.
         any_amount: Passed to `notice_matches`, True when the Notice names the total cost rather than the count.
         closes_to: The page under Mission Info, the Stage List or the Mission area page.
+        cost: Passed to `set_count`, the AP one sweep takes, or 0 when unknown.
 
     Returns:
         How many times the stage was swept. 0 when Max left nothing to sweep.
 
     Raises:
-        RuntimeError: The stage is not 3-starred, minus did not move the count or lost it, or the Notice did not name `ticket` and the
+        RuntimeError: The stage is not 3-starred, the count would not step, or the Notice did not name `ticket` and the
             count. Mission Info is closed first.
     """
     layout = info_layout(task)
@@ -338,7 +369,7 @@ def sweep(task: Any, ticket: str, limit: int = 0, any_amount: bool = False, clos
         close_info(task, layout, closes_to)
         raise RuntimeError("needs 3 stars to sweep")
     try:
-        count = set_count(task, layout.count, limit)
+        count = set_count(task, layout.count, limit, cost)
     except RuntimeError:
         close_info(task, layout, closes_to)
         raise

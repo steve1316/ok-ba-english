@@ -178,16 +178,16 @@ class TestBounty(BATestCase):
     def test_a_minus_that_never_lands_stops_before_sweeping(self):
         # The count stays at Max's 3, so sweeping now would spend more AP than the setting allows.
         sent = self.record_inputs()
-        self.show_per_input(sent, *frames(COMMISSIONS, "05_mission_info", "06_max", "06_max", "06_max", "10_stage_list_after"))
+        self.show_per_input(sent, *frames(COMMISSIONS, "05_mission_info", "06_max", "06_max", "06_max", "06_max", "10_stage_list_after"))
         self.assertRaisesRegex(RuntimeError, "sweep count stuck", sweep, self.task, "AP", 2, any_amount=True)
-        self.assertEqual(sent, [MAX, MINUS, MINUS, CLOSE_X])
+        self.assertEqual(sent, [MAX, MINUS, MINUS, MINUS, CLOSE_X])
 
     def test_an_unread_count_is_not_taken_for_nothing_to_sweep(self):
         # A real 0 never reads, so an unread count only means 0 before any number has read. One read after that must not skip the AP.
         read = self.task.read_texts
         for case, shown, clicks in [
             ("one frame", ["05_mission_info", "06_max", "09_minus", "07_sweep_notice", *AFTER_CONFIRM], [MAX, MINUS, START_SWEEP, NOTICE_CONFIRM, SKIP, SUMMARY_CONFIRM, CLOSE_X]),
-            ("lost after minus", ["05_mission_info", "06_max", "09_minus", "09_minus", "10_stage_list_after"], [MAX, MINUS, MINUS, CLOSE_X]),
+            ("lost after minus", ["05_mission_info", "06_max", "09_minus", "10_stage_list_after"], [MAX, MINUS, CLOSE_X]),
         ]:
             with self.subTest(case=case):
                 sent = self.record_inputs()
@@ -213,7 +213,7 @@ class TestBounty(BATestCase):
                     if case == "one frame":
                         self.assertEqual(sweep(self.task, "AP", 2, any_amount=True), 2)
                     else:
-                        self.assertRaisesRegex(RuntimeError, "stuck at 3", sweep, self.task, "AP", 2, any_amount=True)
+                        self.assertRaisesRegex(RuntimeError, "lost after 3", sweep, self.task, "AP", 2, any_amount=True)
                 self.assert_clicks(sent, clicks)
 
     def test_notice_matches_an_ap_amount(self):

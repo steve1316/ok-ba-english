@@ -334,14 +334,14 @@ class TestEvent(BATestCase):
                 if limit is None:
                     mocks["sweep"].assert_not_called()
                 else:
-                    mocks["sweep"].assert_called_once_with(self.task, "AP", limit, any_amount=True, closes_to=EVENT)
+                    mocks["sweep"].assert_called_once_with(self.task, "AP", limit, any_amount=True, closes_to=EVENT, cost=20)
 
     def test_a_stage_on_the_way_is_fought_first(self):
         # Quest 10 has no stars, so it blocks the arrows. Fighting it is not a run of the pick.
         mocks = self.run_on_info("12", 3, [10, 12], [0, 3])
         self.assertEqual(mocks["result"], Result.DONE)
         mocks["fight"].assert_called_once_with(self.task, EVENT)
-        mocks["sweep"].assert_called_once_with(self.task, "AP", 3, any_amount=True, closes_to=EVENT)
+        mocks["sweep"].assert_called_once_with(self.task, "AP", 3, any_amount=True, closes_to=EVENT, cost=20)
 
     def test_short_ap_skips_the_fight(self):
         mocks = self.run_on_info("12", 0, [12], [0], can_afford=False)
