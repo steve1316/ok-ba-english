@@ -54,7 +54,7 @@ RUN_ORDER_OFF = "_run_order_off"
 DISABLED = "Disabled"
 # The entries listed until the player changes the Run Order, the rest being there to add. Tasks follows the parts that count toward it,
 # and Mail goes last to collect what was sent to the mailbox.
-DEFAULT_ORDER = ["Cafe", "Lessons", "Club", "Crafting", "Free Daily Pack", "Bounty", "Scrimmage", "Tactical Challenge", "Tasks", "Mail"]
+DEFAULT_ORDER = ["Cafe", "Lessons", "MomoTalk", "Club", "Crafting", "Free Daily Pack", "Bounty", "Scrimmage", "Tactical Challenge", "Tasks", "Mail"]
 # The Run Order row's description, the text on its info icon, the help at the top of its Edit List dialog, one line per action, and the
 # dialog's options title, options caption and list title.
 RUN_ORDER_DESCRIPTION = "The parts that run after Start Game, in order. A part can be listed more than once."
