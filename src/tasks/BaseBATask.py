@@ -120,6 +120,25 @@ class DangerousPopup(RuntimeError):
     """A popup from `DANGEROUS` is up, such as a purchase prompt. Nothing was clicked, and the whole run has to stop."""
 
 
+def in_lines(boxes: list[Any]) -> list[Any]:
+    """Order OCR boxes line by line, left to right. ok-script orders the words of one line by their few pixels of height jitter.
+
+    Args:
+        boxes: ok-script's text boxes from one read.
+
+    Returns:
+        The same boxes, so words on a line join into the sentence the screen shows.
+    """
+    lines: list[list[Any]] = []
+    for box in sorted(boxes, key=lambda box: box.y + box.height / 2):
+        # A box whose middle is above the bottom of the line's first box shares that line.
+        if lines and box.y + box.height / 2 < lines[-1][0].y + lines[-1][0].height:
+            lines[-1].append(box)
+        else:
+            lines.append([box])
+    return [box for line in lines for box in sorted(line, key=lambda box: box.x)]
+
+
 def upscaler(scale: float) -> Callable[[np.ndarray], np.ndarray]:
     """Make an OCR `frame_processor` that enlarges each cropped box before it is read.
 
@@ -438,7 +457,7 @@ class BaseBATask(BaseTask):
             box: `(x, y, to_x, to_y)` in frame fractions, from a `Probe` or a part's own reading box.
 
         Returns:
-            ok-script's text boxes, top to bottom, placed in frame pixels.
+            ok-script's text boxes, line by line and left to right, placed in frame pixels.
         """
         if self.texts_frame is not self.frame:
             self.texts_frame, self.texts_seen = self.frame, {}
@@ -452,7 +471,7 @@ class BaseBATask(BaseTask):
                 for text in found:
                     text.x, text.y = left + round((text.x - left) / scale), top + round((text.y - top) / scale)
                     text.width, text.height = round(text.width / scale), round(text.height / scale)
-            self.texts_seen[box] = found
+            self.texts_seen[box] = in_lines(found)
         return self.texts_seen[box]
 
     def read_texts(self, box: tuple[float, float, float, float]) -> list[str]:
@@ -462,7 +481,7 @@ class BaseBATask(BaseTask):
             box: `(x, y, to_x, to_y)` in frame fractions, from a `Probe`.
 
         Returns:
-            Each text OCR found in the box, top to bottom.
+            Each text OCR found in the box, line by line and left to right.
         """
         return [text.name for text in self.read_boxes(box)]
 
