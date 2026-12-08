@@ -8,7 +8,7 @@ from typing import Any
 
 from ok import TaskDisabledException
 
-from src.fixes.task_icons import two_tone
+from src.fixes.task_icons import game_art
 from src.tasks.BaseBATask import BaseBATask
 from src.tasks.BaseBATask import DangerousPopup
 from src.tasks.bounty import BountyPart
@@ -98,7 +98,7 @@ class DailyRunTask(BaseBATask):
         self.name = "Daily Run"
         self.description = "Run the daily workflows in the Run order"
         self.group_name = DAILY_GROUP
-        self.icon = self.group_icon = two_tone("calendar")
+        self.icon = self.group_icon = game_art(self.name)
         self.instructions = INSTRUCTIONS
         self.parts = list(PARTS)
         names = entries(self.parts)
@@ -109,6 +109,7 @@ class DailyRunTask(BaseBATask):
                                        "list_headings": RUN_ORDER_HEADINGS}}
         # Header title -> the settings under it, for `src.fixes.sections`. The Run order and the switches are in none, so they stay above.
         self.config_sections = [(part.name, [setting.key for setting in part.settings]) for part in self.parts if part.settings]
+        self.config_section_icons = {title: game_art(title) for title, _ in self.config_sections}
         # Config key -> the fine print on its info icon, and the key it is locked without, for `src.fixes.row_hints`.
         self.config_info = {RUN_ORDER: RUN_ORDER_INFO, **{entry: part.entry_info for entry, part in switches.items()}}
         self.config_needs = {setting.key: setting.needs for part in self.parts for setting in part.settings if setting.needs}

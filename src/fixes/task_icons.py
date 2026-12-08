@@ -1,7 +1,7 @@
-"""The icons on the task rows and tabs, drawn in two colours that follow the theme.
+"""The icons on the task rows, tabs and section headers, from `icons/tasks/`.
 
-ok-script can only tint an icon one colour, which would flatten the blue key mark into the rest of the shape. A `QIcon` passes
-through its icon lookup untouched, so these draw themselves from the SVGs in `icons/tasks/`.
+A `QIcon` passes through ok-script's icon lookup untouched. The tasks use Blue Archive art. The plain app icons are SVGs drawn
+in two colours that follow the theme, since ok-script can only tint an icon one colour.
 """
 
 from pathlib import Path
@@ -26,7 +26,7 @@ logger = Logger.get_logger(__name__)
 
 # Absolute, because the app can be started from a shortcut whose working directory is not the install folder.
 ICON_DIR = Path(__file__).resolve().parents[2] / "icons" / "tasks"
-# The two colours every file in `ICON_DIR` is drawn in. They only mark what to swap, so an SVG still previews on a dark background.
+# The two colours every SVG in `ICON_DIR` is drawn in. They only mark what to swap, so an SVG still previews on a dark background.
 INK_PLACEHOLDER = "#FFFFFF"
 KEY_PLACEHOLDER = "#4FC3FF"
 # Key mark colours, by whether the theme is dark. The darker light-theme shade holds over 4.5:1 on white.
@@ -109,11 +109,27 @@ class TwoToneEngine(QIconEngine):
         return TwoToneEngine(self.markup)
 
 
-def two_tone(name: str) -> QIcon:
-    """Load one icon from `ICON_DIR`.
+def game_art(title: str) -> QIcon:
+    """Load the Blue Archive art for a task or part.
 
     Args:
-        name: The file's name without `.svg`, such as `calendar`.
+        title: The task's or part's name, whose file is that name lowercased with underscores, such as `daily_run.png`.
+
+    Returns:
+        The art, or a blank icon when there is no file for it.
+    """
+    path = ICON_DIR / f"{title.lower().replace(' ', '_')}.png"
+    if not path.is_file():
+        logger.warning(f"no art for the task icon {title}")
+        return QIcon()
+    return QIcon(str(path))
+
+
+def two_tone(name: str) -> QIcon:
+    """Load one SVG icon from `ICON_DIR`.
+
+    Args:
+        name: The file's name without `.svg`, such as `parts`.
 
     Returns:
         An icon that follows the theme, or a blank one when the file or the theme is missing.
