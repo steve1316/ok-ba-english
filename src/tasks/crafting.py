@@ -240,6 +240,20 @@ def near(point: tuple[float, float], spot: tuple[float, float]) -> bool:
     return abs(point[0] - spot[0]) < BADGE_REACH and abs(point[1] - spot[1]) < BADGE_REACH
 
 
+def seek_pieces(task: Any) -> tuple[float, float] | None:
+    """Look for the Keystone Pieces tile in the materials grid's top row.
+
+    Args:
+        task: The running `BaseBATask`, on a materials screen.
+
+    Returns:
+        The tile's icon centre in frame fractions, or None when neither client's Pieces icon is there, as under a filling ring's glow.
+    """
+    row = task.box_of_screen(*TOP_ROW_BOX)
+    match = next(filter(None, (task.find_one(name, box=row) for name in PIECES_TEMPLATES)), None)
+    return None if match is None else task.box_centre(match)
+
+
 def find_pieces(task: Any) -> tuple[float, float]:
     """Find the Keystone Pieces tile in the materials grid's top row, wherever the list put it.
 
@@ -252,11 +266,10 @@ def find_pieces(task: Any) -> tuple[float, float]:
     Raises:
         RuntimeError: Neither client's Pieces icon is in the top row.
     """
-    row = task.box_of_screen(*TOP_ROW_BOX)
-    match = next(filter(None, (task.find_one(name, box=row) for name in PIECES_TEMPLATES)), None)
-    if match is None:
+    spot = seek_pieces(task)
+    if spot is None:
         raise RuntimeError("Crafting: Keystone Pieces not found")
-    return task.box_centre(match)
+    return spot
 
 
 def filled_badges(task: Any) -> list[tuple[float, float]]:
@@ -345,8 +358,17 @@ def buy_node(task: Any, node: int, keystone: bool):
     if keystone and not near(pieces, PIECES_TILE_1):
         raise RuntimeError("Crafting: Node 1 does not list the Keystone before Pieces")
     tile = KEYSTONE_TILE if keystone else pieces
+    def filled() -> bool:
+        """Say whether the click filled the ring. The glow hides Pieces for a moment, which is waited out.
+
+        Returns:
+            True when `ring_ok` passes and Pieces reads where it did.
+        """
+        spot = seek_pieces(task)
+        return spot is not None and near(spot, pieces) and ring_ok(task, tile)
+
     # Pieces still where it was means the grid did not move under the click. The tile is clicked again only when nothing went in.
-    if not press_until(task, tile, lambda: ring_ok(task, tile) and near(find_pieces(task), pieces), CRAFT_MATERIALS, lambda: not filled_badges(task)):
+    if not press_until(task, tile, filled, CRAFT_MATERIALS, lambda: not filled_badges(task)):
         raise RuntimeError("Crafting: ring not filled with Keystones or Pieces only")
     task.click_relative(*ACTION)
     clicked_at = time.time()

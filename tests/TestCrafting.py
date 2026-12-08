@@ -289,3 +289,12 @@ class TestCrafting(BATestCase):
         with self.assertRaisesRegex(RuntimeError, "Keystone Pieces not found"):
             buy_node(self.task, 1, keystone=True)
         self.assertNotIn(KEYSTONE_TILE, sent)
+
+    def test_the_rings_glow_over_pieces_is_waited_out(self):
+        spot = (0.705, 0.27)
+        sent = self.record_inputs()
+        self.show("crafting/pc/pieces_glow")
+        with mock.patch.multiple("src.tasks.crafting", auto_fill_on=mock.Mock(return_value=True), ring_ok=mock.Mock(return_value=True),
+                                 seek_pieces=mock.Mock(side_effect=[spot, None, spot])), mock.patch.object(self.task, "wait_any"):
+            buy_node(self.task, 1, False)
+        self.assertEqual(len(sent), 2)
