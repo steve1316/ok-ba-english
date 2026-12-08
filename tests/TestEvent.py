@@ -14,7 +14,7 @@ from src.tasks.DailyRunTask import DailyRunTask
 from src.tasks.battle import MENU
 from src.tasks.battle import MENU_SKIP
 from src.tasks.battle import SKIP_CONFIRM
-from src.tasks.event import BACK
+from src.tasks.pages import BACK
 from src.tasks.event import BANNER
 from src.tasks.event import ENTER_EPISODE
 from src.tasks.event import EPISODE_CLOSE

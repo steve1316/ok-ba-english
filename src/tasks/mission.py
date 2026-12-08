@@ -16,7 +16,7 @@ from src.tasks.pages import MULTI_SWEEP
 from src.tasks.pages import SWEEP_CONTENT
 from src.tasks.pages import SWEEP_DONE
 from src.tasks.parts import OFF
-from src.tasks.parts import Part
+from src.tasks.parts import CampaignPart
 from src.tasks.parts import Result
 from src.tasks.parts import Setting
 from src.tasks.sweep import AP_BOX
@@ -402,7 +402,7 @@ def sweep_list(task: Any, n: int, runs: int) -> int:
     return rounds
 
 
-class MissionPart(Part):
+class MissionPart(CampaignPart):
     """Sweep the player's Multi-Sweep list, then each Mission stage they named, with AP."""
 
     name = "Mission"

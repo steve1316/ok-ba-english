@@ -163,6 +163,10 @@ BADGES = {
 }
 # The house icon in every sub-page header. One click goes straight back to the lobby.
 HOME = (0.966, 0.033)
+# The Back arrow, top left of a sub-page.
+BACK = (0.043, 0.05)
+# Campaign and the pages under it, each of which `BACK` takes one step closer to Campaign.
+CAMPAIGN_PAGES = {CAMPAIGN, EVENT, TACTICAL, MISSION_AREA, BOUNTY_SELECT, SCRIMMAGE_SELECT, COMMISSIONS_SELECT, STAGE_LIST}
 
 # Popups that must stop the run rather than be tapped through. Pyroxene-spend and update prompts go here once captured.
 DANGEROUS: dict[str, Probe] = {}

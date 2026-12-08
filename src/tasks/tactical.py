@@ -17,7 +17,7 @@ from src.tasks.pages import TC_FORMATION
 from src.tasks.pages import TC_OPPONENT
 from src.tasks.pages import TC_RESULT
 from src.tasks.pages import Probe
-from src.tasks.parts import Part
+from src.tasks.parts import CampaignPart
 from src.tasks.parts import Result
 from src.tasks.parts import Setting
 from src.tasks.sweep import owned
@@ -116,7 +116,7 @@ def fight_bottom(task: Any):
     task.click_through(confirm, TC_RESULT, {TACTICAL})
 
 
-class TacticalPart(Part):
+class TacticalPart(CampaignPart):
     """Claim the Tactical Challenge rewards, then fight the weakest opponent with the tickets the player set."""
 
     name = "Tactical Challenge"

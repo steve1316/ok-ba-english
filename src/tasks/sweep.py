@@ -20,7 +20,7 @@ from src.tasks.pages import STAGE_LIST
 from src.tasks.pages import SWEEP_DONE
 from src.tasks.pages import SWEEP_NOTICE
 from src.tasks.parts import OFF
-from src.tasks.parts import Part
+from src.tasks.parts import CampaignPart
 from src.tasks.parts import Result
 
 # "Tickets Owned N/6", top left of Bounty's Location Select and Scrimmage's Academy Select. N can pass the daily cap.
@@ -360,7 +360,7 @@ def sweep(task: Any, ticket: str, limit: int = 0, any_amount: bool = False, clos
     return count
 
 
-class TicketSweepPart(Part):
+class TicketSweepPart(CampaignPart):
     """Sweep the latest 3-starred stage of the place its first setting names, as many times as Max allows or `limit_setting` says.
 
     Subclasses set the four values below, and may change the three after them.

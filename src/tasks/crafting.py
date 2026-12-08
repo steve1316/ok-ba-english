@@ -11,7 +11,7 @@ from typing import Any
 
 from src.tasks.BaseBATask import RETRY_AFTER
 from src.tasks.claims import press_lit
-from src.tasks.event import BACK
+from src.tasks.pages import BACK
 from src.tasks.pages import CRAFT_LIST
 from src.tasks.pages import CRAFT_MAP
 from src.tasks.pages import CRAFT_MATERIALS

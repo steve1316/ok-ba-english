@@ -22,7 +22,7 @@ from src.tasks.pages import MISSION_INFO
 from src.tasks.pages import REWARD
 from src.tasks.pages import STORY
 from src.tasks.parts import OFF
-from src.tasks.parts import Part
+from src.tasks.parts import CampaignPart
 from src.tasks.parts import Result
 from src.tasks.parts import Setting
 from src.tasks.sweep import AP_BOX
@@ -54,8 +54,6 @@ SCHEDULE_BOX = (0.08, 0.79, 0.47, 0.83)
 # The Event page's Quest tab, and the box its label reads in. An event without Quest stages has no such tab.
 QUEST_TAB = (0.74, 0.152)
 QUEST_LABEL_BOX = (0.68, 0.13, 0.80, 0.18)
-# The Event page's back arrow, top left, which returns to Campaign.
-BACK = (0.043, 0.05)
 # Every event has this many Quest stages.
 QUESTS = 12
 # The Quest tab's column of stage numbers, "08" to "12" as it opens scrolled to the bottom.
@@ -202,7 +200,7 @@ def visit_events(task: Any, visit: Callable[[Any], bool]) -> bool | None:
         if not repeat and visit(task):
             return True
         seen.add(line)
-        task.click_through(BACK, EVENT, {CAMPAIGN})
+        task.go(CAMPAIGN)
         if repeat or not banner_changed(task, before):
             break
     return False
@@ -491,7 +489,7 @@ def give_up(task: Any, message: str):
     raise RuntimeError(message)
 
 
-class EventPart(Part):
+class EventPart(CampaignPart):
     """Play the running events' Story, then run the player's pick of a Quest stage with AP, fighting it and any uncleared stage before it first."""
 
     name = "Event"

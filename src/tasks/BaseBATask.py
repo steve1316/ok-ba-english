@@ -20,9 +20,12 @@ import win32process
 from ok import BaseTask
 from ok import TaskDisabledException
 
+from src.tasks.pages import BACK
 from src.tasks.pages import BADGES
 from src.tasks.pages import CAFE_1
 from src.tasks.pages import CAFE_2
+from src.tasks.pages import CAMPAIGN
+from src.tasks.pages import CAMPAIGN_PAGES
 from src.tasks.pages import DANGEROUS
 from src.tasks.pages import DIALOGS
 from src.tasks.pages import ENTRY
@@ -843,7 +846,7 @@ class BaseBATask(BaseTask):
                 self.click_through(HOME, landed, {LOBBY})
 
     def go(self, page: str, timeout: float = 10):
-        """Open `page` from wherever the game is, by way of the lobby.
+        """Open `page` from wherever the game is, by way of the lobby. A page under Campaign reaches Campaign with Back instead.
 
         Args:
             page: A page name with an `ENTRY` click, such as `tasks`.
@@ -855,5 +858,13 @@ class BaseBATask(BaseTask):
         if self.current_page({page}) == page:
             return
         self.step(f"Opening {titled(page)}")
+        if page == CAMPAIGN:
+            here = self.current_page([*DANGEROUS, *self.popups(), *PAGES])
+            if here in CAMPAIGN_PAGES:
+                # After a battle the game's Back goes straight to the Lobby.
+                while here not in (CAMPAIGN, LOBBY):
+                    here = self.click_through(BACK, here, CAMPAIGN_PAGES - {here} | {LOBBY}, timeout)
+                if here == CAMPAIGN:
+                    return
         self.go_lobby()
         self.click_through(ENTRY[page], LOBBY, {page}, timeout)

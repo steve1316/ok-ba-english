@@ -8,6 +8,7 @@ from typing import Any
 from typing import NamedTuple
 
 from src.tasks.BaseBATask import BaseBATask
+from src.tasks.pages import CAMPAIGN_PAGES
 
 # The task tabs: Daily Run on one, the tasks that run a single part on the other.
 DAILY_GROUP = "Daily"
@@ -105,3 +106,18 @@ class Part:
             DONE when the work was done, SKIPPED when the game showed nothing to do.
         """
         raise NotImplementedError
+
+
+class CampaignPart(Part):
+    """A part reached through Campaign, which can follow another one without going Home in between."""
+
+    def can_start_here(self, task: BaseBATask) -> bool:
+        """Say whether the game is on Campaign or a page under it.
+
+        Args:
+            task: The running `DailyRunTask`.
+
+        Returns:
+            True when `task.go(CAMPAIGN)` can get there with Back.
+        """
+        return task.current_page(CAMPAIGN_PAGES) is not None
