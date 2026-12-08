@@ -131,13 +131,13 @@ class TestDailyRun(BATestCase):
         self.assertTrue(run_order_type["allow_duplication"])
         self.assertEqual(set(self.task.default_config), {RUN_ORDER, "Cafe", *shop, *mission, *event, "Bounty location", "Scrimmage academy",
                                                             "Commissions request", "Commissions sweeps", "Tactical Challenge tickets", "Crafting nodes"})
-        self.assertEqual(self.task.config_sections, [("Shop", shop), ("Mission", mission), ("Event", event),
+        self.assertEqual(self.task.config_sections, [("Cafe", ["Cafe"]), ("Shop", shop), ("Mission", mission), ("Event", event),
                                                        ("Bounty", ["Bounty location"]), ("Scrimmage", ["Scrimmage academy"]), ("Commissions", ["Commissions request", "Commissions sweeps"]),
                                                        ("Tactical Challenge", ["Tactical Challenge tickets"]), ("Crafting", ["Crafting nodes"])])
 
     def test_every_task_and_section_has_its_art(self):
         # The art is found by name, so a renamed part would quietly lose its icon.
-        for name in [self.task.name, *(part.name for part in PARTS[1:])]:
+        for name in [self.task.name, *(part.name for part in PARTS[1:]), *self.task.config_section_icons]:
             with self.subTest(name):
                 self.assertFalse(game_art(name).isNull())
 

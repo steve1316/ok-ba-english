@@ -107,8 +107,15 @@ class DailyRunTask(BaseBATask):
         self.config_description = {RUN_ORDER: RUN_ORDER_DESCRIPTION, **{entry: part.entry_description for entry, part in switches.items()}}
         self.config_type = {RUN_ORDER: {"options_available": names, "allow_duplication": True, "list_help": RUN_ORDER_HELP,
                                        "list_headings": RUN_ORDER_HEADINGS}}
-        # Header title -> the settings under it, for `src.fixes.sections`. The Run order and the switches are in none, so they stay above.
-        self.config_sections = [(part.name, [setting.key for setting in part.settings]) for part in self.parts if part.settings]
+        # Header title -> the settings under it, for `src.fixes.sections`. The Run order is in none, so it stays above.
+        sections = {}
+        for part in self.parts:
+            keys = [part.entry] if part.entry else []
+            keys += [setting.key for setting in part.settings]
+            if keys:
+                # By entry, so the parts sharing a switch share its section. A dict, to list that switch once.
+                sections.setdefault(part.run_entry, {}).update(dict.fromkeys(keys))
+        self.config_sections = [(title, list(keys)) for title, keys in sections.items()]
         self.config_section_icons = {title: game_art(title) for title, _ in self.config_sections}
         # Config key -> the fine print on its info icon, and the key it is locked without, for `src.fixes.row_hints`.
         self.config_info = {RUN_ORDER: RUN_ORDER_INFO, **{entry: part.entry_info for entry, part in switches.items()}}
