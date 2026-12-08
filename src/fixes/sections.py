@@ -8,7 +8,11 @@ from dataclasses import dataclass
 from dataclasses import field
 from functools import partial
 
+from PySide6.QtCore import QSize
+from PySide6.QtCore import Qt
+from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import QHBoxLayout
+from PySide6.QtWidgets import QLabel
 from PySide6.QtWidgets import QWidget
 
 from ok import Logger
@@ -31,6 +35,8 @@ CHANGED = "{} changed"
 SECTIONS_ATTR = "_ba_sections"
 # A header's chevron while its section is open and while it is folded.
 OPEN_ICON, FOLDED_ICON = "chevron-down", "chevron-right"
+# The side of the art on a header, and its place in the button's layout: after the chevron, before the title.
+ART_SIZE, ART_INDEX = 18, 2
 # Set once the patches are in, so a second `apply` changes nothing.
 _patched = False
 
@@ -53,11 +59,12 @@ class Section:
     expanded: bool = True
 
 
-def _build_header(title: str) -> tuple[QWidget, Button, Label]:
+def _build_header(title: str, art: QIcon) -> tuple[QWidget, Button, Label]:
     """Build a header row with a chevron button that toggles its section and a count of its changed rows.
 
     Args:
         title: The section title from the task's `config_sections`.
+        art: The section's icon from the task's `config_section_icons`, blank when it has none.
 
     Returns:
         A `(header, button, count)` triple.
@@ -67,6 +74,12 @@ def _build_header(title: str) -> tuple[QWidget, Button, Label]:
     # The button's own padding already spaces the count from the title.
     layout.setSpacing(0)
     button = Button(og.app.tr(title), OPEN_ICON, "subtle")
+    if not art.isNull():
+        # The button's one icon slot holds the chevron, so the art is a label of its own inside it.
+        picture = QLabel(button)
+        picture.setPixmap(art.pixmap(QSize(ART_SIZE, ART_SIZE), button.devicePixelRatioF()))
+        picture.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+        button.layout().insertWidget(ART_INDEX, picture)
     count = Label("", parent=header)
     count.setProperty("tone", "success")
     count.hide()
@@ -163,11 +176,12 @@ def add_sections(card: QWidget):
     grouped = [key for _, keys in present for key in keys]
     # ok-script's own re-layout follows `config_keys`, so the ungrouped rows lead it and the grouped rows trail it.
     card.config_keys[:] = [*(key for key in card.config_keys if key not in grouped), *grouped]
+    art = getattr(card.task, "config_section_icons", {})
     sections = []
     for title, keys in present:
         if not keys:
             continue
-        header, button, count = _build_header(title)
+        header, button, count = _build_header(title, art.get(title, QIcon()))
         section = Section(title, header, button, count, [card.config_widget_by_key[key] for key in keys])
         button.clicked.connect(partial(toggle, card, section))
         sections.append(section)

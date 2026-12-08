@@ -8,6 +8,7 @@ from unittest import mock
 
 from tests.ba_case import BATestCase
 from src.config import config
+from src.fixes.task_icons import game_art
 from src.tasks.BaseBATask import DangerousPopup
 from src.tasks.DailyRunTask import PARTS
 from src.tasks.DailyRunTask import RUN_ORDER
@@ -133,6 +134,12 @@ class TestDailyRun(BATestCase):
         self.assertEqual(self.task.config_sections, [("Shop", shop), ("Mission", mission), ("Event", event),
                                                        ("Bounty", ["Bounty location"]), ("Scrimmage", ["Scrimmage academy"]), ("Commissions", ["Commissions request", "Commissions sweeps"]),
                                                        ("Tactical Challenge", ["Tactical Challenge tickets"]), ("Crafting", ["Crafting nodes"])])
+
+    def test_every_task_and_section_has_its_art(self):
+        # The art is found by name, so a renamed part would quietly lose its icon.
+        for name in [self.task.name, *(part.name for part in PARTS[1:])]:
+            with self.subTest(name):
+                self.assertFalse(game_art(name).isNull())
 
     def test_dependent_rows_name_a_setting_that_can_be_off(self):
         # A misspelled or un-turn-off-able `needs` would leave the row never locking, with nothing to show for it.
