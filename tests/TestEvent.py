@@ -151,6 +151,14 @@ class TestEvent(BATestCase):
         self.assert_clicks(sent, [BANNER, BACK, BANNER, BACK])
         log.assert_called_with("Event: no event with a Quest tab")
 
+    def test_a_concluded_event_is_passed_over(self):
+        # Its banner still says "day(s) remaining" and its page still has a Quest tab, so only the page's own words give it away.
+        sent = self.record_inputs()
+        moved = blank(f"{E}/01_campaign", (0.0, 0.18, 0.20, 0.30))
+        self.show_per_input(sent, f"{E}/01_campaign", "event/pc/concluded", moved, f"{E}/02_event")
+        self.assertTrue(open_quest_event(self.task))
+        self.assert_clicks(sent, [BANNER, BACK, BANNER])
+
     def test_quest_numbers_read_from_mission_info(self):
         # OCR reads the title as "01 | Street ...", "10| Supply ..." or the number on its own.
         for n, name in enumerate(INFO, start=1):
@@ -278,21 +286,20 @@ class TestEvent(BATestCase):
                     self.assertAlmostEqual(can_play.call_args.args[1][1], ENTER_02[1], delta=0.02)
 
     def test_story_runs_before_quest(self):
-        # Story clears unlock Quest stages, so it runs first. Story off leaves a Quest-only run as it was.
-        for case, story, stage, played, quest, result, story_called in [("story only", True, "Off", 2, None, Result.DONE, True),
-                                                                        ("story with nothing to play", True, "Off", 0, None, Result.SKIPPED, True),
-                                                                        ("both", True, "12", 1, False, Result.DONE, True),
-                                                                        ("quest only", False, "12", 0, False, Result.SKIPPED, False)]:
+        # Story clears unlock Quest stages, so it runs first, and the Quest runs on that same visit without leaving the event.
+        for case, story, stage, played, result, order in [("story only", True, "Off", 2, Result.DONE, ["story"]),
+                                                          ("story with nothing to play", True, "Off", 0, Result.SKIPPED, ["story"]),
+                                                          ("both", True, "12", 1, Result.DONE, ["story", "tab", "quest"]),
+                                                          ("quest only", False, "12", 0, Result.SKIPPED, ["open", "quest"])]:
             with self.subTest(case):
                 calls = mock.Mock()
-                calls.clear_event_story.return_value = played
-                calls.open_quest_event.return_value = quest
-                calls.visit_events.side_effect = lambda task, visit: visit(task)
-                with mock.patch.multiple("src.tasks.event", clear_event_story=calls.clear_event_story, open_quest_event=calls.open_quest_event,
-                                         visit_events=calls.visit_events), mock.patch.object(self.task, "log_info"):
+                calls.story.return_value = played
+                calls.quest.return_value = Result.SKIPPED
+                calls.visit.side_effect = lambda task, visit: visit(task)
+                with mock.patch.multiple("src.tasks.event", clear_event_story=calls.story, open_quest_tab=calls.tab, open_quest_event=calls.open,
+                                         visit_events=calls.visit), mock.patch.object(EventPart, "run_quest", calls.quest), mock.patch.object(self.task, "log_info"):
                     self.assertEqual(self.run_part(stage, story=story), result)
-                names = [name for name, _, _ in calls.mock_calls if name in ("clear_event_story", "open_quest_event")]
-                self.assertEqual(names, ["clear_event_story"] * story_called + ["open_quest_event"] * (stage != "Off"))
+                self.assertEqual([name for name, _, _ in calls.mock_calls if name in ("story", "tab", "open", "quest")], order)
 
     def test_a_quest_opens_from_its_row_or_the_lowest_row_shown(self):
         # Rows 01-07 are scrolled off, so 3 starts on row 08 and steps left. Row 12 shows, so 12 opens from it.

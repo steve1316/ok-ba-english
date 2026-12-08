@@ -43,8 +43,8 @@ BANNER = (0.08, 0.235)
 BANNER_HALF = 0.03
 # Mean difference per HSV channel, 0-255, that counts as a new banner. A different event's art moves it far more than this.
 BANNER_DIFF = 25
-# Seconds to wait for the banner to move on to the next event. It cycles on its own, so no change means one event is running.
-BANNER_WAIT = 15
+# Seconds to wait for the banner to show an event not opened yet. It turns every 3 s or so, and none by then means all were opened.
+BANNER_WAIT = 10
 # Events tried before giving up, so a schedule that never reads cannot cycle forever.
 MOST_EVENTS = 5
 # Above the banner, "3 day(s) remaining", shown only while an event runs.
@@ -54,6 +54,8 @@ SCHEDULE_BOX = (0.08, 0.79, 0.47, 0.83)
 # The Event page's Quest tab, and the box its label reads in. An event without Quest stages has no such tab.
 QUEST_TAB = (0.74, 0.152)
 QUEST_LABEL_BOX = (0.68, 0.13, 0.80, 0.18)
+# "Event Period concluded." where an ended event's stages were. Its banner still counts down the days left to spend its rewards.
+CONCLUDED_BOX = (0.60, 0.53, 0.88, 0.61)
 # Every event has this many Quest stages.
 QUESTS = 12
 # The Quest tab's column of stage numbers, "08" to "12" as it opens scrolled to the bottom.
@@ -163,19 +165,21 @@ def banner_patch(task: Any) -> Any:
     return task.hsv_patch(*BANNER, int(BANNER_HALF * task.frame.shape[1])).astype(int)
 
 
-def banner_changed(task: Any, before: Any) -> bool:
-    """Wait for Campaign's banner to move on from the event just opened.
+def new_banner(task: Any, opened: list[Any]) -> bool:
+    """Wait on Campaign for its banner to show an event not opened yet.
 
     Args:
         task: The running `BaseBATask`, on Campaign.
-        before: The banner's patch from before that event was opened, from `banner_patch`.
+        opened: The banner's patch from before each event was opened, from `banner_patch`.
 
     Returns:
-        True once the banner differs by `BANNER_DIFF`, False when it did not within `BANNER_WAIT`.
+        True once the banner differs from all of them by `BANNER_DIFF`, False when it did not within `BANNER_WAIT`.
     """
+    task.step("Looking for another event")
     start = time.time()
     while time.time() - start < BANNER_WAIT:
-        if abs(banner_patch(task) - before).mean() >= BANNER_DIFF:
+        patch = banner_patch(task)
+        if all(abs(patch - before).mean() >= BANNER_DIFF for before in opened):
             return True
         task.next_frame()
     return False
@@ -183,6 +187,8 @@ def banner_changed(task: Any, before: Any) -> bool:
 
 def visit_events(task: Any, visit: Callable[[Any], bool]) -> bool | None:
     """Open each running event the banner cycles through and hand its page to `visit`, until one is kept or the events run out.
+
+    An event whose period has concluded is never handed over.
 
     Args:
         task: The running `BaseBATask`, on Campaign.
@@ -195,17 +201,19 @@ def visit_events(task: Any, visit: Callable[[Any], bool]) -> bool | None:
         task.log_info("Event: no event")
         return None
     seen = set()
+    opened = []
     for _ in range(MOST_EVENTS):
-        before = banner_patch(task)
+        opened.append(banner_patch(task))
         task.click_through(BANNER, CAMPAIGN, {EVENT})
         line = schedule(task)
         # An unread schedule never matches, so a misread costs a try but cannot end the search early.
         repeat = line is not None and line in seen
-        if not repeat and visit(task):
+        concluded = any("concluded" in text for text in task.read_texts(CONCLUDED_BOX))
+        if not repeat and not concluded and visit(task):
             return True
         seen.add(line)
         task.go(CAMPAIGN)
-        if repeat or not banner_changed(task, before):
+        if repeat or not new_banner(task, opened):
             break
     return False
 
@@ -494,7 +502,7 @@ def give_up(task: Any, message: str):
 
 
 class EventPart(CampaignPart):
-    """Play the running events' Story, then run the player's pick of a Quest stage with AP, fighting it and any uncleared stage before it first."""
+    """Play the running event's Story, then run the player's pick of a Quest stage with AP, fighting it and any uncleared stage before it first."""
 
     name = "Event"
     counts = ("Story", "Quests cleared", "Sweeps")
@@ -510,7 +518,7 @@ class EventPart(CampaignPart):
     )
 
     def run(self, task) -> Result:
-        """Play each running event's Story when set, then the Quest pick when set. The part ends on Campaign or the Event page.
+        """Play the running event's Story when set, then the Quest pick when set. The part ends on Campaign or the Event page.
 
         Args:
             task: The running `DailyRunTask`.
@@ -526,44 +534,45 @@ class EventPart(CampaignPart):
             task.log_info("Event: nothing set")
             return Result.SKIPPED
         task.go(CAMPAIGN)
-        played = 0
+        stage, runs = config["Event Quest Stage"], config["Event Quest Runs"]
+        played, quest = 0, None
         if config["Event Story"]:
 
             def clear(event_task) -> bool:
-                """Play one event's Story, then pass on to the next event.
+                """Play one event's Story and run the Quest pick while still on that event.
 
                 Args:
                     event_task: The running task, on that event's page, from `visit_events`.
 
                 Returns:
-                    False, so every running event is visited.
+                    True to stop there. False only when a Quest pick is set and this event has no Quest tab, so the next one is tried.
                 """
-                nonlocal played
+                nonlocal played, quest
                 played += clear_event_story(event_task)
-                return False
+                if stage != OFF and quest is None and open_quest_tab(event_task):
+                    quest = self.run_quest(event_task, int(stage), runs)
+                return stage == OFF or quest is not None
 
-            visit_events(task, clear)
-        quest = Result.SKIPPED
-        if config["Event Quest Stage"] != OFF:
-            quest = self.run_quest(task, int(config["Event Quest Stage"]), config["Event Quest Runs"])
+            if visit_events(task, clear) is False and stage != OFF and quest is None:
+                task.log_info("Event: no event with a Quest tab")
+        elif open_quest_event(task):
+            quest = self.run_quest(task, int(stage), runs)
         return Result.DONE if played or quest == Result.DONE else Result.SKIPPED
 
     def run_quest(self, task, pick: int, runs: int) -> Result:
-        """Open the event with a Quest tab, fight each uncleared stage up to the pick, then sweep the pick. It ends on the Event page.
+        """Fight each uncleared stage up to the pick, then sweep the pick. It starts and ends on the Event page.
 
         Args:
-            task: The running `DailyRunTask`, on Campaign.
+            task: The running `DailyRunTask`, on the event's Quest tab.
             pick: The stage, from the "Event Quest Stage" setting.
             runs: The runs wanted, from the "Event Quest Runs" setting. 0 runs as many as the AP allows.
 
         Returns:
-            DONE when anything was fought or swept. SKIPPED when no event has a Quest tab or the AP covered nothing.
+            DONE when anything was fought or swept. SKIPPED when the AP covered nothing.
 
         Raises:
             RuntimeError: The pick is locked, out of reach or has 1-2 stars, with Mission Info closed first, or a fight or sweep failed.
         """
-        if not open_quest_event(task):
-            return Result.SKIPPED
         fought = False
         # One pass per stage fought, plus the pick's sweep.
         for _ in range(QUESTS + 1):
