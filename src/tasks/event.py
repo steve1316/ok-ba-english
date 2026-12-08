@@ -532,14 +532,16 @@ class EventPart(CampaignPart):
     name = "Event"
     counts = ("Story", "Quests cleared", "Sweeps")
     description = "Plays the running event's Story and runs the Quest stage you pick with AP."
-    info = "A stage with 3 stars is swept. One not cleared yet is fought with Quick Formation's Auto team, and so is each one before it."
+    info = "A stage with 3 stars is swept. With Event Quest Clearing on, one not cleared yet is fought with Quick Formation's Auto team, and so is each one before it."
     settings = (
-        Setting("Event Story", False, "Plays the running event's Story: skips each episode and fights each battle.",
-                "Runs before the Quest runs, since the Story unlocks Quest stages. Each entry costs AP like a stage."),
+        Setting("Event Story", True, "Plays the Story you haven't cleared yet to unlock it all. Cleared entries are never replayed.",
+                "Skips each episode and fights each battle. Runs before the Quest runs, since the Story unlocks Quest stages. Each entry costs AP like a stage."),
         Setting("Event Quest Stage", OFF, "Which Quest stage to run on the event.", "Only an event with a Quest tab is used.",
                 {"type": "drop_down", "options": [OFF, *map(str, range(1, QUESTS + 1))]}),
-        Setting("Event Quest Runs", 0, "How many times to run it. 0 runs as many as your AP allows.",
-                "A stage not cleared yet is fought once first, and that counts as a run.", {"min": 0, "max": 99}, needs="Event Quest Stage"),
+        Setting("Event Quest Clearing", True, "Fights every Quest stage not cleared yet, up to the one you pick.",
+                "Off only sweeps, so Event fails when the picked stage is locked or not cleared yet.", needs="Event Quest Stage"),
+        Setting("Event Quest Runs", 0, "How many times to run it. 0 will run as many as your AP allows.",
+                "Stages fought to reach it do not count. If it is not cleared yet and gets fought, its first clear is one of the runs.", {"min": 0, "max": 99}, needs="Event Quest Stage"),
     )
 
     def run(self, task) -> Result:
@@ -559,7 +561,7 @@ class EventPart(CampaignPart):
             task.log_info("Event: nothing set")
             return Result.SKIPPED
         task.go(CAMPAIGN)
-        stage, runs = config["Event Quest Stage"], config["Event Quest Runs"]
+        stage, runs, clearing = config["Event Quest Stage"], config["Event Quest Runs"], config["Event Quest Clearing"]
         played, quest = 0, None
         if config["Event Story"]:
 
@@ -575,28 +577,30 @@ class EventPart(CampaignPart):
                 nonlocal played, quest
                 played += clear_event_story(event_task)
                 if stage != OFF and quest is None and open_quest_tab(event_task):
-                    quest = self.run_quest(event_task, int(stage), runs)
+                    quest = self.run_quest(event_task, int(stage), runs, clearing)
                 return stage == OFF or quest is not None
 
             if visit_events(task, clear) is False and stage != OFF and quest is None:
                 task.log_info("Event: no event with a Quest tab")
         elif open_quest_event(task):
-            quest = self.run_quest(task, int(stage), runs)
+            quest = self.run_quest(task, int(stage), runs, clearing)
         return Result.DONE if played or quest == Result.DONE else Result.SKIPPED
 
-    def run_quest(self, task, pick: int, runs: int) -> Result:
-        """Fight each uncleared stage up to the pick, then sweep the pick. It starts and ends on the Event page.
+    def run_quest(self, task, pick: int, runs: int, clearing: bool) -> Result:
+        """Fight each uncleared stage up to the pick when clearing is on, then sweep the pick. It starts and ends on the Event page.
 
         Args:
             task: The running `DailyRunTask`, on the event's Quest tab.
             pick: The stage, from the "Event Quest Stage" setting.
             runs: The runs wanted, from the "Event Quest Runs" setting. 0 runs as many as the AP allows.
+            clearing: The "Event Quest Clearing" setting. Off never fights, only sweeps.
 
         Returns:
             DONE when anything was fought or swept. SKIPPED when the AP covered nothing.
 
         Raises:
-            RuntimeError: The pick is locked, out of reach or has 1-2 stars, with Mission Info closed first, or a fight or sweep failed.
+            RuntimeError: The pick is locked, out of reach, has 1-2 stars or needs a clear with clearing off, with Mission Info closed first,
+                or a fight or sweep failed.
         """
         fought = False
         # One pass per stage fought, plus the pick's sweep.
@@ -612,6 +616,8 @@ class EventPart(CampaignPart):
             if shown < pick and stars:
                 give_up(task, f"Quest {pick} is locked. Play more of the Event Story.")
             if not stars:
+                if not clearing:
+                    give_up(task, f"Quest {pick} is not cleared yet" if shown == pick else f"Quest {pick} is locked. Quest {shown} is not cleared yet.")
                 if not affordable(task):
                     close_info(task, SHORT, EVENT)
                     task.log_info(f"Event: not enough AP for Quest {shown}")

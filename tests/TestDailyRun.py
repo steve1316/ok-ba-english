@@ -158,7 +158,7 @@ class TestDailyRun(BATestCase):
         # section of their own.
         shop = ["Normal Items", "Tactical Challenge Items", "Tactical Challenge Refreshes"]
         mission = ["Mission Multi-Sweep List", "Mission Multi-Sweep Runs", "Mission Stages"]
-        event = ["Event Story", "Event Quest Stage", "Event Quest Runs"]
+        event = ["Event Story", "Event Quest Stage", "Event Quest Clearing", "Event Quest Runs"]
         run_order_type = self.task.config_type[RUN_ORDER]
         self.assertEqual(run_order_type["options_available"], ["Cafe", "Lessons", "MomoTalk", "Club", "Mail", "Free Daily Pack", "Shop", "Mission", "Event", "Bounty", "Scrimmage", "Commissions",
                                                                "Tactical Challenge", "Crafting", "Tasks"])
@@ -177,7 +177,7 @@ class TestDailyRun(BATestCase):
 
     def test_dependent_rows_name_a_setting_that_can_be_off(self):
         # A misspelled or un-turn-off-able `needs` would leave the row never locking, with nothing to show for it.
-        self.assertEqual(len(self.task.config_needs), 5)
+        self.assertEqual(len(self.task.config_needs), 6)
         for key, needed in self.task.config_needs.items():
             with self.subTest(key):
                 types = self.task.config_type[needed]

@@ -75,7 +75,7 @@ class TestEvent(BATestCase):
         Returns:
             What the part returned.
         """
-        config = {"Event Story": story, "Event Quest Stage": stage, "Event Quest Runs": runs}
+        config = {"Event Story": story, "Event Quest Stage": stage, "Event Quest Runs": runs, "Event Quest Clearing": True}
         with mock.patch.object(self.task, "go"), mock.patch.object(self.task, "part_config", return_value=config):
             return EventPart().run(self.task)
 
