@@ -253,15 +253,19 @@ class TestCrafting(BATestCase):
                 if outcomes[0]:
                     step.assert_any_call(f"Crafting slot 1: {outcomes[0][0]}")
 
-    def test_off_claims_and_starts_nothing(self):
-        with mock.patch("src.tasks.crafting.open_list", return_value=False), mock.patch.object(self.task, "part_config", return_value={"Crafting Nodes": "Off"}), \
-                mock.patch("src.tasks.crafting.claim_finished", return_value=True), mock.patch("src.tasks.crafting.craft_slot") as craft:
-            self.assertEqual(CraftingPart().run(self.task), Result.DONE)
-        craft.assert_not_called()
+    def test_only_as_many_crafts_are_started_as_are_wanted_active(self):
+        # (the "Crafting Slots" setting, empty slots, crafts started). A craft already running counts toward the wanted number.
+        for wanted, empty, started in [("Off", 3, 0), ("1", 3, 1), ("2", 3, 2), ("2", 2, 1), ("2", 1, 0), ("3", 2, 2)]:
+            config = {"Crafting Slots": wanted, "Crafting Nodes": "2"}
+            with self.subTest(wanted=wanted, empty=empty), mock.patch("src.tasks.crafting.open_list", return_value=False), mock.patch.object(self.task, "part_config", return_value=config), \
+                    mock.patch("src.tasks.crafting.claim_finished", return_value=True), mock.patch("src.tasks.crafting.empty_slots", return_value=list(SLOTS[3 - empty:])), \
+                    mock.patch("src.tasks.crafting.craft_slot", return_value=["Shiny"]) as craft, mock.patch.object(self.task, "log_info"):
+                self.assertEqual(CraftingPart().run(self.task), Result.DONE)
+                self.assertEqual([call.args[2] for call in craft.call_args_list], [2] * started)
 
     def test_a_craft_left_set_up_is_started(self):
         # A run that fails between the nodes and the Notice leaves the game reopening on that craft, with no Crafting List to wait for.
-        config = {"Crafting Nodes": "Off"}
+        config = {"Crafting Slots": "Off", "Crafting Nodes": "1"}
         # Already showing, or only reached by the lobby's Crafting button.
         for shown, opened in [(CRAFT_READY, []), (None, [ENTRY[CRAFT_LIST]])]:
             with self.subTest(shown=shown), mock.patch.object(self.task, "go_lobby"), mock.patch.object(self.task, "current_page", return_value=shown), \

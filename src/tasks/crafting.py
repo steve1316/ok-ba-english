@@ -479,20 +479,21 @@ def open_list(task: Any) -> bool:
 
 
 class CraftingPart(Part):
-    """Claim finished crafts, then start a craft in each empty slot."""
+    """Claim finished crafts, then start crafts until as many run as the player wants."""
 
     name = "Crafting"
     counts = ("Crafts started", "Claimed")
-    description = "Claims finished crafts, then starts a craft in each empty slot with Keystones or Keystone Pieces."
+    description = "Claims finished crafts, then starts new ones with Keystones or Keystone Pieces."
     info = "Never uses any other material, Quick Craft or Acceleration Tickets. Sub-nodes are picked by a fixed priority list."
     settings = (
-        Setting("Crafting Nodes", "1",
-                "How many nodes each craft goes to. Node 1 costs a Keystone or 10 Pieces, Node 2 20 Pieces, Node 3 50 Pieces. Off only claims finished crafts.",
-                "A craft short of Pieces stops at the deepest node it can pay for.", {"type": "drop_down", "options": COUNT_OPTIONS}),
+        Setting("Crafting Slots", "3", "How many crafts to keep running. Off only claims finished crafts.",
+                "Crafts already running count toward this.", {"type": "drop_down", "options": COUNT_OPTIONS}),
+        Setting("Crafting Nodes", "1", "How many nodes each craft goes to.\n\nNode 1 costs a Keystone or 10 Pieces.\nNode 2 costs 20 Pieces.\nNode 3 costs 50 Pieces.",
+                "A craft short of Pieces stops at the deepest node it can pay for.", {"type": "drop_down", "options": COUNT_OPTIONS[1:]}, needs="Crafting Slots"),
     )
 
     def run(self, task) -> Result:
-        """Open the Crafting List, press Claim All when lit, and unless the setting is Off fill the empty slots until Node 1 cannot be paid.
+        """Open the Crafting List, claim the finished crafts, and fill empty slots until enough crafts run or Node 1 cannot be paid.
 
         Ends on the list.
 
@@ -512,11 +513,12 @@ class CraftingPart(Part):
         claimed = claim_finished(task)
         if claimed:
             task.tally("Claimed", "Finished crafts", "claimed the finished crafts")
-        wanted = off_as_zero(task.part_config()[self.settings[0].key])
+        slots, nodes = (off_as_zero(task.part_config()[setting.key]) for setting in self.settings)
+        empty = empty_slots(task) if slots else []
         crafted = 0
-        for slot in empty_slots(task) if wanted else ():
+        for slot in empty[:max(0, slots - (len(SLOTS) - len(empty)))]:
             task.step(f"{self.name}: setting up a craft in slot {SLOTS.index(slot) + 1}")
-            picks = craft_slot(task, slot, wanted)
+            picks = craft_slot(task, slot, nodes)
             if picks is None:
                 task.log_info(f"{self.name}: not enough Keystones or Pieces")
                 break

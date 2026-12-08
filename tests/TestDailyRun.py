@@ -164,10 +164,10 @@ class TestDailyRun(BATestCase):
                                                                "Tactical Challenge", "Crafting", "Tasks"])
         self.assertTrue(run_order_type["allow_duplication"])
         self.assertEqual(set(self.task.default_config), {RUN_ORDER, "Claim Cafe", *shop, *mission, *event, "Bounty Location", "Scrimmage Academy",
-                                                            "Commissions Request", "Commissions Sweeps", "Tactical Challenge Tickets", "Crafting Nodes"})
+                                                            "Commissions Request", "Commissions Sweeps", "Tactical Challenge Tickets", "Crafting Slots", "Crafting Nodes"})
         self.assertEqual(self.task.config_sections, [("Cafe", ["Claim Cafe"]), ("Shop", shop), ("Mission", mission), ("Event", event),
                                                        ("Bounty", ["Bounty Location"]), ("Scrimmage", ["Scrimmage Academy"]), ("Commissions", ["Commissions Request", "Commissions Sweeps"]),
-                                                       ("Tactical Challenge", ["Tactical Challenge Tickets"]), ("Crafting", ["Crafting Nodes"])])
+                                                       ("Tactical Challenge", ["Tactical Challenge Tickets"]), ("Crafting", ["Crafting Slots", "Crafting Nodes"])])
 
     def test_every_task_and_section_has_its_art(self):
         # The art is found by name, so a renamed part would quietly lose its icon.
@@ -177,7 +177,7 @@ class TestDailyRun(BATestCase):
 
     def test_dependent_rows_name_a_setting_that_can_be_off(self):
         # A misspelled or un-turn-off-able `needs` would leave the row never locking, with nothing to show for it.
-        self.assertEqual(len(self.task.config_needs), 4)
+        self.assertEqual(len(self.task.config_needs), 5)
         for key, needed in self.task.config_needs.items():
             with self.subTest(key):
                 types = self.task.config_type[needed]
