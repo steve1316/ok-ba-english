@@ -283,9 +283,11 @@ def work_list(task: Any) -> int:
         task.next_frame()
         row = next((row for row in badged_rows(task) if row.name not in worked), None)
         if row:
+            task.step(f"MomoTalk: answering {row.name}")
             task.click_relative(ROW_X, row.y)
             work_chat(task)
             worked.add(row.name)
+            task.tally("Chats answered", len(worked), f"{len(worked)} chat(s) answered")
             continue
         names = task.read_texts(LIST_BOX)
         if names == before or scrolls == MAX_SCROLLS:
@@ -300,6 +302,7 @@ class MomoTalkPart(Part):
     """Answer every unread MomoTalk chat and claim each Relationship Story."""
 
     name = "MomoTalk"
+    counts = ("Chats answered",)
     description = "Answers every unread MomoTalk chat and claims each Relationship Story by skipping it."
     info = "Picks reply option 1. Runs after Lessons, since a relationship rank-up can unlock a new chat or story."
 
@@ -313,6 +316,7 @@ class MomoTalkPart(Part):
             DONE when a chat was worked. SKIPPED when the lobby showed no badge or no row carried one.
         """
         if task.nothing_badged(MOMOTALK):
+            task.log_info(f"{self.name}: nothing unread")
             return Result.SKIPPED
         try:
             # Not `go`, since the window can open on either tab and `go` waits for one name.
@@ -327,4 +331,8 @@ class MomoTalkPart(Part):
             shown = task.current_page({MOMOTALK, MOMOTALK_UNREAD})
             if shown:
                 task.click_through(CLOSE, shown, {LOBBY})
+        if worked:
+            task.step(f"{self.name}: answered {worked} chat(s)")
+        else:
+            task.log_info(f"{self.name}: nothing unread")
         return Result.DONE if worked else Result.SKIPPED

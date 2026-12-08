@@ -371,6 +371,7 @@ def craft_slot(task: Any, slot: tuple[float, float], wanted: int) -> list[str] |
     """
     task.click_through(slot, CRAFT_LIST, {CRAFT_MATERIALS})
     keystones, pieces = owned_counts(task)
+    task.step(f"Crafting: read {keystones} Keystone(s) and {pieces} Pieces")
     nodes = affordable(keystones, pieces, wanted)
     if not nodes:
         task.click_through(BACK, CRAFT_MATERIALS, {CRAFT_LIST})
@@ -395,6 +396,7 @@ class CraftingPart(Part):
     """Claim finished crafts, then start a craft in each empty slot."""
 
     name = "Crafting"
+    counts = ("Crafts started", "Claimed")
     description = "Claims finished crafts, then starts a craft in each empty slot with Keystones or Keystone Pieces."
     info = "Never uses any other material, Quick Craft or Acceleration Tickets. Sub-nodes are picked by a fixed priority list."
     settings = (
@@ -419,13 +421,17 @@ class CraftingPart(Part):
         """
         task.go(CRAFT_LIST)
         claimed = press_lit(task, CRAFT_LIST, (CLAIM_ALL,), self.name)
+        if claimed:
+            task.tally("Claimed", "Finished crafts", "claimed the finished crafts")
         wanted = off_as_zero(task.part_config()[self.settings[0].key])
         crafted = 0
         for slot in empty_slots(task) if wanted else ():
+            task.step(f"{self.name}: setting up a craft in slot {SLOTS.index(slot) + 1}")
             picks = craft_slot(task, slot, wanted)
             if picks is None:
                 task.log_info(f"{self.name}: not enough Keystones or Pieces")
                 break
             crafted += 1
-            task.log_info(f"{self.name}: slot {SLOTS.index(slot) + 1} {' > '.join(picks)}")
+            task.tally("Crafts started", crafted, f"{crafted} craft(s) started")
+            task.step(f"Crafting slot {SLOTS.index(slot) + 1}: {' > '.join(picks)}")
         return Result.DONE if claimed or crafted else Result.SKIPPED

@@ -4,11 +4,17 @@ A part runs once per time its entry is listed, and each one checks the game for 
 that fails is logged and the rest still run, unless it stopped on a dangerous popup.
 """
 
+from collections import Counter
 from typing import Any
 
 from ok import TaskDisabledException
 
 from src.fixes.task_icons import game_art
+from src.tasks.BaseBATask import ELAPSED_ROW
+from src.tasks.BaseBATask import LOG_ROW
+from src.tasks.BaseBATask import SUMMARY_ROW
+from src.tasks.BaseBATask import UNREAD
+from src.tasks.BaseBATask import WAITING
 from src.tasks.BaseBATask import BaseBATask
 from src.tasks.BaseBATask import DangerousPopup
 from src.tasks.bounty import BountyPart
@@ -119,7 +125,7 @@ class DailyRunTask(BaseBATask):
         self.config_sections = [(title, list(keys)) for title, keys in sections.items()]
         self.config_section_icons = {title: game_art(title) for title, _ in self.config_sections}
         # Config key -> the fine print on its info icon, and the key it is locked without, for `src.fixes.row_hints`.
-        self.config_info = {RUN_ORDER: RUN_ORDER_INFO, **{switch: part.entry_info for switch, part in switches.items()}}
+        self.config_info = {RUN_ORDER: RUN_ORDER_INFO}
         self.config_needs = {setting.key: setting.needs for part in self.parts for setting in part.settings if setting.needs}
         for setting in (setting for part in self.parts for setting in part.settings):
             self.default_config[setting.key] = setting.default
@@ -135,6 +141,30 @@ class DailyRunTask(BaseBATask):
         super().load_config()
         self.config[RUN_ORDER] = run_order(self.config.get(RUN_ORDER), self.parts)
 
+    def queued(self) -> list[tuple[Part, str]]:
+        """List the parts of the next run in order, from the Run Order and the switches.
+
+        Returns:
+            Each part with its Info row. A part listed again is numbered, "Event (2)", so it has a row of its own.
+        """
+        order = (run_order(self.config.get(RUN_ORDER), self.parts))
+        queue = [part for name in order for part in self.parts[1:] if part.run_entry == name]
+        queued, listed = [], Counter()
+        for part in [self.parts[0], *queue]:
+            if not part.entry or self.config.get(part.entry_switch, True):
+                listed[part.name] += 1
+                queued.append((part, part.name if listed[part.name] == 1 else f"{part.name} ({listed[part.name]})"))
+        return queued
+
+    def info_preview(self) -> dict:
+        """List the rows a run would fill, so the Info tab shows them before the first one.
+
+        Returns:
+            The elapsed, Log and Summary rows, then a row per part, empty.
+        """
+        parts = {row: UNREAD for _, row in self.queued()}
+        return {**dict.fromkeys((ELAPSED_ROW, LOG_ROW, SUMMARY_ROW), UNREAD), **parts}
+
     def run(self):
         """Check the emulator display, run the first part and then the parts of each listed, switched-on entry, then log one summary line.
 
@@ -144,21 +174,23 @@ class DailyRunTask(BaseBATask):
         self.results = []
         self.info_clear()
         self.lobby_seen = False
-        queue = [part for name in run_order(self.config.get(RUN_ORDER), self.parts) for part in self.parts[1:] if part.run_entry == name]
+        queue = self.queued()
+        self.info[LOG_ROW] = UNREAD
+        self.info[SUMMARY_ROW] = UNREAD
+        self.info.update({row: WAITING for _, row in queue})
         result = None
-        for part in [self.parts[0], *queue]:
+        for part, row in queue:
             if part.entry and not self.config.get(part.entry_switch, True):
                 continue
             try:
-                if result == Result.FAILED or not part.can_start_here(self):
-                    self.go_lobby()
-                result = part.run(self)
+                result = self.run_part(part, row, from_lobby=result == Result.FAILED)
             except (TaskDisabledException, DangerousPopup):
                 raise
             except Exception as error:
                 self.log_error(f"{part.name} failed", error)
                 result = Result.FAILED
             self.results.append((part.name, result))
-            self.info_set(part.name, result.value)
+            ended = Counter(result for _, result in self.results)
+            self.info[SUMMARY_ROW] = ", ".join(f"{ended[kind]} {kind.value.lower()}" for kind in Result if ended[kind])
         summary = ", ".join(f"{name} {result.value}" for name, result in self.results)
         self.log_info(f"Daily Run: {summary or 'nothing to do'}")

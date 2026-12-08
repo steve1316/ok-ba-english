@@ -40,6 +40,7 @@ def press_lit(task, page: str, buttons: tuple[tuple[float, float], ...], name: s
             if button in refused or not task.button_lit(*button):
                 continue
             pressed = True
+            task.step(f"{name}: claiming")
             shown = task.click_through(button, page, {REWARD, FULL})
             task.wait_any({page})
             if shown == REWARD:
@@ -81,9 +82,13 @@ class ClaimPart(Part):
             DONE when a press gave a reward. SKIPPED when the lobby showed no badge, no button was lit, or the inventory was full.
         """
         if task.nothing_badged(self.page):
+            task.log_info(f"{self.name}: nothing to claim")
             return Result.SKIPPED
         task.go(self.page)
-        return Result.DONE if press_lit(task, self.page, self.buttons, self.name) else Result.SKIPPED
+        if not press_lit(task, self.page, self.buttons, self.name):
+            return Result.SKIPPED
+        task.log_info(f"{self.name}: claimed the rewards")
+        return Result.DONE
 
 
 class MailPart(ClaimPart):

@@ -260,7 +260,9 @@ def press_count(task: Any, point: tuple[float, float], buttons: CountButtons) ->
     Returns:
         The count after the clicks, or the one from before when it did not move.
     """
-    return press_until_changed(task, point, lambda: number(task.read_texts(buttons.box)), MISSION_INFO)
+    count = press_until_changed(task, point, lambda: number(task.read_texts(buttons.box)), MISSION_INFO)
+    task.step(f"Sweep count reads {count}")
+    return count
 
 
 def set_count(task: Any, buttons: CountButtons, limit: int) -> int | None:
@@ -350,6 +352,7 @@ def sweep(task: Any, ticket: str, limit: int = 0, any_amount: bool = False, clos
         task.click_through(NOTICE_CANCEL, SWEEP_NOTICE, {MISSION_INFO})
         close_info(task, layout, closes_to)
         raise RuntimeError(f"sweep notice read {text!r}")
+    task.step(f"Sweeping {count} time(s)")
     task.click_through(NOTICE_CONFIRM, SWEEP_NOTICE, {SWEEP_DONE})
     skip_to_summary(task)
     task.click_through(SUMMARY_CONFIRM, SWEEP_DONE, {MISSION_INFO})
@@ -378,6 +381,15 @@ class TicketSweepPart(Part):
     # The setting that caps the sweeps, 0 meaning Max. None sweeps as many times as Max allows.
     limit_setting: str | None = None
 
+    @property
+    def counts(self) -> tuple[str, ...]:
+        """Name the part's count rows.
+
+        Returns:
+            The place setting's last word, such as "Location", then what `run` counts.
+        """
+        return self.settings[0].key.split()[-1], "Sweeps" if self.any_amount else "Tickets used"
+
     def run(self, task) -> Result:
         """Open the picked place and sweep its latest 3-starred stage. The part ends on the Stage List.
 
@@ -400,11 +412,14 @@ class TicketSweepPart(Part):
         task.go(CAMPAIGN)
         task.click_through(self.tile, CAMPAIGN, {self.select_page})
         stock = owned(task, self.stock_box)
+        task.step(f"{self.name}: read {stock} {self.ticket} owned")
         if stock is None:
             raise RuntimeError(f"could not read {self.ticket}s")
         if stock == 0:
             task.log_info(f"{self.name}: no {self.ticket}")
             return Result.SKIPPED
+        task.tally(setting.split()[-1], name)
+        task.step(f"{self.name}: opening {name}")
         task.click_through(self.places[name], self.select_page, {STAGE_LIST})
         latest = latest_enter(task)
         if latest is None:
@@ -412,5 +427,12 @@ class TicketSweepPart(Part):
         task.click_through(latest, STAGE_LIST, {MISSION_INFO})
         limit = task.part_config()[self.limit_setting] if self.limit_setting else 0
         count = sweep(task, self.ticket, limit, self.any_amount)
-        task.log_info(f"{self.name}: swept {count} at {name}")
-        return Result.DONE if count else Result.SKIPPED
+        if not count:
+            task.log_info(f"{self.name}: nothing to sweep at {name}")
+            return Result.SKIPPED
+        if self.any_amount:
+            task.tally("Sweeps", count, f"{count} sweep(s)")
+        else:
+            task.tally("Tickets used", f"{count}/{stock}", f"{count}/{stock} tickets used")
+        task.step(f"{self.name}: swept {count} at {name}")
+        return Result.DONE

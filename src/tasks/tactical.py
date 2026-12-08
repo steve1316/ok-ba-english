@@ -120,6 +120,7 @@ class TacticalPart(Part):
     """Claim the Tactical Challenge rewards, then fight the weakest opponent with the tickets the player set."""
 
     name = "Tactical Challenge"
+    counts = ("Rewards", "Fights")
     description = "Claims the Time and Daily Rewards, then spends tickets on the weakest opponent."
     info = "Each fight skips the battle. A fight also counts for the daily task."
     settings = (
@@ -142,11 +143,17 @@ class TacticalPart(Part):
         task.go(CAMPAIGN)
         task.click_through(TC_TILE, CAMPAIGN, {TACTICAL})
         claimed = press_lit(task, TACTICAL, CLAIMS, self.name)
+        if claimed:
+            task.tally("Rewards", "Claimed", "claimed the rewards")
         tickets = owned(task, TICKETS_BOX)
+        task.step(f"{self.name}: read {tickets} ticket(s)")
         if tickets is None:
             raise RuntimeError("could not read Tactical Challenge tickets")
         fights = min(task.part_config()[self.settings[0].key], tickets)
-        for _ in range(fights):
+        for fought in range(1, fights + 1):
+            task.step(f"{self.name}: fight {fought} of {fights}")
             fight_bottom(task)
-        task.log_info(f"{self.name}: fought {fights}")
+            task.tally("Fights", fought, f"{fought} fight(s)")
+        if not fights:
+            task.log_info(f"{self.name}: no fights")
         return Result.DONE if claimed or fights else Result.SKIPPED

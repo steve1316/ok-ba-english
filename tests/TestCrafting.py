@@ -238,14 +238,15 @@ class TestCrafting(BATestCase):
         for claimed, outcomes, calls, result in cases:
             with self.subTest(claimed=claimed, outcomes=outcomes), mock.patch.object(self.task, "go"), \
                     mock.patch("src.tasks.crafting.press_lit", return_value=claimed), mock.patch("src.tasks.crafting.empty_slots", return_value=list(SLOTS)), \
-                    mock.patch("src.tasks.crafting.craft_slot", side_effect=outcomes) as craft, mock.patch.object(self.task, "log_info") as log:
+                    mock.patch("src.tasks.crafting.craft_slot", side_effect=outcomes) as craft, mock.patch.object(self.task, "log_info") as log, \
+                    mock.patch.object(self.task, "step") as step:
                 self.assertEqual(CraftingPart().run(self.task), result)
                 self.assertEqual(craft.call_count, calls)
                 self.assertEqual({call.args[2] for call in craft.call_args_list}, {1})
                 lines = [call.args[0] for call in log.call_args_list]
                 self.assertEqual("Crafting: not enough Keystones or Pieces" in lines, None in outcomes)
                 if outcomes[0]:
-                    self.assertIn(f"Crafting: slot 1 {outcomes[0][0]}", lines)
+                    step.assert_any_call(f"Crafting slot 1: {outcomes[0][0]}")
 
     def test_off_claims_and_starts_nothing(self):
         with mock.patch.object(self.task, "go"), mock.patch.object(self.task, "part_config", return_value={"Crafting Nodes": "Off"}), \

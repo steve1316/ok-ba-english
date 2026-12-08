@@ -137,6 +137,7 @@ def tickets_left(task) -> int:
     found = TICKETS.search(" ".join(task.read_texts(TICKETS_BOX)))
     if not found:
         raise RuntimeError("could not read the Lesson ticket count")
+    task.step(f"Lessons: read {found.group(1)} ticket(s) left")
     return int(found.group(1))
 
 
@@ -223,6 +224,7 @@ class LessonsPart(Part):
     """Spend the Lesson tickets, best rooms first, loosening the bar each lap until the tickets run out."""
 
     name = "Lessons"
+    counts = ("Tickets used",)
     description = "Spends Lesson tickets, rooms with students under rank 20 first."
     info = "Later laps take any room not held today, so no ticket is left."
 
@@ -290,11 +292,30 @@ class LessonsPart(Part):
                 seen.add(name)
                 self.open_panel(task)
                 while (tickets := tickets_left(task)) > 0 and (room := pick(read_rooms(task), bar)):
-                    task.log_info(f"{self.name}: {room.name} at {name}, ranks {room.ranks}, {tickets} tickets left")
+                    task.log_info(f"Lesson in {room.name} at {name}, ranks {room.ranks}, {tickets} tickets left")
                     hold_lesson(task, room)
                     spent += 1
+                    used = f"{spent}/{spent + tickets - 1}"
+                    task.tally("Tickets used", used, f"{used} tickets used")
                 self.close_panel(task)
                 if tickets == 0:
-                    return Result.DONE if spent else Result.SKIPPED
+                    return self.report(task, spent, tickets)
                 name = self.next_location(task, name)
-        return Result.DONE if spent else Result.SKIPPED
+        return self.report(task, spent, tickets)
+
+    def report(self, task, spent: int, tickets: int) -> Result:
+        """Say how many lessons were held and end the part.
+
+        Args:
+            task: The running `DailyRunTask`.
+            spent: Lessons held this run.
+            tickets: Lesson tickets left, as last read.
+
+        Returns:
+            DONE when a ticket was spent, SKIPPED when none was.
+        """
+        if spent:
+            task.step(f"{self.name}: held {spent}, {tickets} tickets left")
+            return Result.DONE
+        task.log_info(f"{self.name}: no room to hold a lesson in, {tickets} tickets left" if tickets else f"{self.name}: no tickets left")
+        return Result.SKIPPED

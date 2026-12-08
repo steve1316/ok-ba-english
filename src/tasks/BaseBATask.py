@@ -9,6 +9,7 @@ import time
 from collections.abc import Callable
 from collections.abc import Iterable
 from typing import Any
+from typing import NamedTuple
 
 import cv2
 import numpy as np
@@ -17,8 +18,11 @@ import win32con
 import win32gui
 import win32process
 from ok import BaseTask
+from ok import TaskDisabledException
 
 from src.tasks.pages import BADGES
+from src.tasks.pages import CAFE_1
+from src.tasks.pages import CAFE_2
 from src.tasks.pages import DANGEROUS
 from src.tasks.pages import DIALOGS
 from src.tasks.pages import ENTRY
@@ -89,6 +93,27 @@ SWIPE_TIME = 1.5
 DRAG_STEPS = 20
 # Window classes of the desktop itself, which fills the monitor whenever nothing else has focus.
 DESKTOP_CLASSES = {"Progman", "WorkerW"}
+# Info rows: the framework's last logged line, kept on top, and how long the run took, added above it once the run ends.
+LOG_ROW = "Log"
+ELAPSED_ROW = "Time Elapsed"
+# A single part's row for how it ended, and Daily Run's row counting how its parts ended.
+RESULT_ROW = "Result"
+SUMMARY_ROW = "Summary"
+# How the Log row names a page being opened, where the page's own name reads badly.
+PAGE_TITLES = {CAFE_1: "Cafe 1", CAFE_2: "Cafe 2"}
+# What a part's row reads before the part ends. `UNREAD` holds the Log row's place until something is logged.
+WAITING = "Waiting"
+RUNNING = "Running"
+UNREAD = "-"
+
+
+class Tally(NamedTuple):
+    """One count a part keeps, shown as its own row on a single part and inside the part's row on Daily Run."""
+
+    # The value as the single part's row shows it, such as "5/5".
+    value: str
+    # The same count as words for Daily Run's row, such as "5/5 tickets used". "" leaves it off that row.
+    phrase: str
 
 
 class DangerousPopup(RuntimeError):
@@ -105,6 +130,30 @@ def upscaler(scale: float) -> Callable[[np.ndarray], np.ndarray]:
         The processor, for ok-script's `ocr`.
     """
     return lambda image: cv2.resize(image, None, fx=scale, fy=scale, interpolation=cv2.INTER_CUBIC)
+
+
+def capitalized(text: str) -> str:
+    """Capitalize the first letter and leave the rest as it is, unlike `str.capitalize`.
+
+    Args:
+        text: The words, from the caller.
+
+    Returns:
+        The words, or "" for "".
+    """
+    return text[:1].upper() + text[1:]
+
+
+def titled(page: str) -> str:
+    """Name a page or popup as the Log row writes it.
+
+    Args:
+        page: A name from `pages.py`, such as "mission_info".
+
+    Returns:
+        The name from `PAGE_TITLES`, or the name in words with capitals.
+    """
+    return PAGE_TITLES.get(page, page.replace("_", " ").title())
 
 
 def number(texts: list[str]) -> int | None:
@@ -139,8 +188,25 @@ def foreign_full_screen(game_hwnd: int) -> bool:
     return left <= m_left and top <= m_top and right >= m_right and bottom >= m_bottom
 
 
+def clock(seconds: float) -> str:
+    """Format a duration like the header's own clock, "0:14" or "1:02:03".
+
+    Args:
+        seconds: The duration, from a run's or a part's start time.
+
+    Returns:
+        Minutes and seconds, led by hours when there are any.
+    """
+    minutes, seconds = divmod(int(seconds), 60)
+    hours, minutes = divmod(minutes, 60)
+    return f"{hours}:{minutes:02}:{seconds:02}" if hours else f"{minutes}:{seconds:02}"
+
+
 class BaseBATask(BaseTask):
     """Base class the Blue Archive tasks share: knowing which screen is up, and getting to another one."""
+
+    # True on a task that shows a part's counts as rows of their own, with a Result row, instead of one row named after the part.
+    tally_rows = False
 
     def __init__(self, *args: Any, **kwargs: Any):
         """Start each task not yet sure the login popups are gone.
@@ -155,6 +221,199 @@ class BaseBATask(BaseTask):
         # The frame `texts_seen` was read from, and its OCR results by box, so each box is read at most once per frame.
         self.texts_frame = None
         self.texts_seen = {}
+        # "<part name>: " while a part runs, and what it has logged behind that, for its Info row.
+        self.part_prefix = ""
+        self.part_lines: list[str] = []
+        # The running part's Info row, "" between parts, and its counts by row label.
+        self.part_row = ""
+        self.part_tallies: dict[str, Tally] = {}
+        # The page or popup last logged, so a screen is named once for as long as it stays.
+        self.logged_page: str | None = None
+
+    def log_info(self, message: str, *args: Any, **kwargs: Any):
+        """Log as the framework does, and keep the running part's own lines for its Info row.
+
+        Args:
+            message: The line. One that starts with the running part's name and a colon goes on its row.
+            *args: Passed to the framework.
+            **kwargs: Passed to the framework.
+        """
+        super().log_info(message, *args, **kwargs)
+        if self.part_prefix and message.startswith(self.part_prefix):
+            self.part_lines.append(message.removeprefix(self.part_prefix))
+
+    def step(self, message: str):
+        """Log what the bot is doing now, which the Log row shows, without adding it to the part's row.
+
+        Args:
+            message: The line.
+        """
+        super().log_info(message)
+
+    def click_relative(self, x: float, y: float, *args: Any, **kwargs: Any) -> Any:
+        """Click as the framework does, and say where on the Log row.
+
+        Args:
+            x: Fraction of frame width.
+            y: Fraction of frame height.
+            *args: Passed to the framework.
+            **kwargs: Passed to the framework.
+
+        Returns:
+            What the framework returns.
+        """
+        self.step(f"Clicking at ({x:.3f}, {y:.3f})")
+        return super().click_relative(x, y, *args, **kwargs)
+
+    def send_key(self, key: str, *args: Any, **kwargs: Any) -> Any:
+        """Press a key as the framework does, and name it on the Log row.
+
+        Args:
+            key: The key.
+            *args: Passed to the framework, the first being how long to hold the key.
+            **kwargs: Passed to the framework.
+
+        Returns:
+            What the framework returns.
+        """
+        held = kwargs.get("down_time", args[0] if args else 0)
+        self.step(f"Holding {key.upper()} for {held}s" if held >= 1 else f"Pressing {key.title()}")
+        return super().send_key(key, *args, **kwargs)
+
+    def swipe_relative(self, from_x: float, from_y: float, to_x: float, to_y: float, *args: Any, **kwargs: Any) -> Any:
+        """Swipe as the framework does, and say where on the Log row.
+
+        Args:
+            from_x: Where the swipe starts, as a fraction of frame width.
+            from_y: Where it starts, as a fraction of frame height.
+            to_x: Where it ends, as a fraction of frame width.
+            to_y: Where it ends, as a fraction of frame height.
+            *args: Passed to the framework.
+            **kwargs: Passed to the framework.
+
+        Returns:
+            What the framework returns.
+        """
+        self.step(f"Swiping from ({from_x:.2f}, {from_y:.2f}) to ({to_x:.2f}, {to_y:.2f})")
+        return super().swipe_relative(from_x, from_y, to_x, to_y, *args, **kwargs)
+
+    def tally(self, label: str, value: Any, phrase: str = ""):
+        """Set one of the running part's counts, and show it right away.
+
+        Args:
+            label: The count's row on a single part, such as "Tickets used".
+            value: The count as that row shows it.
+            phrase: The count as words for Daily Run's row. "" leaves it off that row.
+        """
+        self.part_tallies[label] = Tally(str(value), phrase)
+        if not self.part_row:
+            return
+        if self.tally_rows:
+            self.info[label] = str(value)
+        else:
+            said = self.part_said()
+            self.info[self.part_row] = f"{RUNNING}: {said}" if said else RUNNING
+
+    def tally_joined(self, label: str, *items: str) -> str:
+        """Add items to a count that lists what was done, without writing it.
+
+        Args:
+            label: The count's name, as given to `tally`.
+            *items: What to add, from the caller.
+
+        Returns:
+            The count's value with the items after it, comma separated, for the caller to pass to `tally`.
+        """
+        return ", ".join(filter(None, [self.tally_value(label), *items]))
+
+    def tally_value(self, label: str) -> str:
+        """Read one of the running part's counts, to add to it.
+
+        Args:
+            label: The count's label, as `tally` took it.
+
+        Returns:
+            Its value, or "" when it has not been set.
+        """
+        tally = self.part_tallies.get(label)
+        return tally.value if tally else ""
+
+    def part_said(self) -> str:
+        """Put what the running part has done into words: its counts, or its own log lines when it counted nothing.
+
+        Returns:
+            The words with a capital first letter, or "" when there is nothing to say.
+        """
+        said = ", ".join(tally.phrase for tally in self.part_tallies.values() if tally.phrase)
+        said = said or ". ".join(dict.fromkeys(line.rstrip(".") for line in self.part_lines if line))
+        return capitalized(said)
+
+    def run_part(self, part: Any, row: str, from_lobby: bool = False) -> Any:
+        """Run a part, showing its progress while it runs, then how it ended, how long it took and what it did.
+
+        Daily Run keeps this in one row per part. A task with `tally_rows` shows it in a Result row, with a row per count.
+
+        Args:
+            part: The `Part` to run.
+            row: Its Info row, which differs from the part's name when the part is listed more than once.
+            from_lobby: True to go to the lobby first even when the part could start where the game is.
+
+        Returns:
+            The part's `Result`.
+
+        Raises:
+            Exception: Whatever the part raised, once its row says so.
+        """
+        info_row = RESULT_ROW if self.tally_rows else row
+        self.info[info_row] = RUNNING
+        self.part_prefix, self.part_lines = f"{part.name}: ", []
+        self.part_row, self.part_tallies = row, {}
+        self.step(f"{part.name}: starting")
+        started = time.monotonic()
+        ended, reason = "Stopped", ""
+        try:
+            if from_lobby or not part.can_start_here(self):
+                self.go_lobby()
+            result = part.run(self)
+            ended = result.value.capitalize()
+            return result
+        except TaskDisabledException:
+            raise
+        except Exception as error:
+            ended = "Failed"
+            reason = str(error.args[0]).removeprefix(self.part_prefix) if error.args else type(error).__name__
+            reason = capitalized(reason) + ("" if reason.endswith(".") else ".")
+            raise
+        finally:
+            said = self.part_said()
+            line = f"{ended} in {clock(time.monotonic() - started)}" + (f": {said}" if said else "") + (f"\n{reason}" if reason else "")
+            self.info[info_row] = line
+            self.step(f"{part.name}: {ended.lower()}")
+            self.part_prefix, self.part_row = "", ""
+
+    def info_preview(self) -> dict:
+        """Give the rows the Info tab shows before the task has any of its own, for `src.fixes.info_table`.
+
+        Returns:
+            Row names and values. Empty here, which leaves the tab hidden until the task runs.
+        """
+        return {}
+
+    def enable(self):
+        """Queue the task, forgetting the last run's start so one stopped while still queued adds no time."""
+        if not self.enabled:
+            self.start_time = 0
+            self.logged_page = None
+        super().enable()
+
+    def disable(self):
+        """Stop the task, leaving the run's time as the top Info row whether it finished, was stopped or crashed.
+
+        Only the first call adds it, since the executor disables a task again once it is off.
+        """
+        if self.enabled and self.start_time:
+            self.info = {ELAPSED_ROW: clock(time.time() - self.start_time), **self.info}
+        super().disable()
 
     def part_config(self) -> dict:
         """Give the config a part's own settings are read from.
@@ -375,6 +634,7 @@ class BaseBATask(BaseTask):
             action = self.find_probe((POPUPS | LOGIN)[seen])
         if action is None:
             return None
+        self.step(f"Closing the {titled(seen)} popup")
         if isinstance(action, str):
             self.send_key(action)
         else:
@@ -431,6 +691,9 @@ class BaseBATask(BaseTask):
             now = time.time()
             if last != shown:
                 shown, shown_at = last, now
+            if last and last != self.logged_page:
+                self.step(f"Seeing {titled(last)}")
+                self.logged_page = last
             if last in DANGEROUS:
                 raise DangerousPopup(f"stopped on {last}")
             if last in targets and now - shown_at >= hold:
@@ -501,6 +764,7 @@ class BaseBATask(BaseTask):
             return
         if foreign_full_screen(self.hwnd.hwnd):
             raise RuntimeError("another program's full-screen window is in front, so the list cannot be scrolled")
+        self.step(f"Dragging the list from ({start[0]:.2f}, {start[1]:.2f}) to ({end[0]:.2f}, {end[1]:.2f})")
         hands = self.executor.interaction
         points = [(round((start[0] + (end[0] - start[0]) * step / DRAG_STEPS) * self.width),
                    round((start[1] + (end[1] - start[1]) * step / DRAG_STEPS) * self.height)) for step in range(DRAG_STEPS + 1)]
@@ -542,8 +806,10 @@ class BaseBATask(BaseTask):
         if page == LOBBY:
             self.lobby_seen = True
         elif page in PAGES:
+            self.step("Going to the Lobby")
             self.click_through(HOME, page, {LOBBY})
         else:
+            self.step("Going to the Lobby")
             if page is None:
                 self.send_key("esc")
             self.wait_any({LOBBY})
@@ -560,5 +826,6 @@ class BaseBATask(BaseTask):
         """
         if self.current_page({page}) == page:
             return
+        self.step(f"Opening {titled(page)}")
         self.go_lobby()
         self.click_through(ENTRY[page], LOBBY, {page}, timeout)

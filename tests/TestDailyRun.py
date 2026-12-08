@@ -3,8 +3,11 @@
 The parts are fakes, so these tests pin the runner alone. The single-part tasks are checked here too, against the real `PARTS`.
 """
 
+import time
 import unittest
 from unittest import mock
+
+from ok import TaskDisabledException
 
 from tests.ba_case import BATestCase
 from src.config import config
@@ -116,8 +119,37 @@ class TestDailyRun(BATestCase):
         self.task.config[RUN_ORDER] = ["C", "A", "C"]
         self.task.run()
         self.assertEqual(self.ran, ["S", "C1", "C2", "A", "C1", "C2"])
-        # Each result lands on the Info tab as the part ends.
-        self.assertEqual(self.task.info_get("C2"), "DONE")
+        # An entry listed again gets rows of its own rather than writing over the first ones.
+        self.assertEqual(list(self.task.info), ["Log", "Summary", "S", "C1", "C2", "A", "C1 (2)", "C2 (2)"])
+        self.assertEqual(self.task.info_get("C2 (2)"), "Done in 0:00")
+
+    def test_each_row_says_how_its_part_stands(self):
+        # Every part is listed before the first one runs, and a row carries only what its own part logged as "<name>: ...".
+        seen = []
+
+        def talk(task):
+            seen.append(dict(task.info))
+            task.log_info("A: swept 6 at Overpass")
+            task.log_info("Elsewhere: not this part")
+            return Result.DONE
+
+        self.task.parts[1].run = talk
+        self.task.config[RUN_ORDER] = ["A", "B"]
+        self.task.run()
+        self.assertEqual({key: seen[0][key] for key in ("S", "A", "B")}, {"S": "Skipped in 0:00", "A": "Running", "B": "Waiting"})
+        self.assertEqual(self.task.info_get("A"), "Done in 0:00: Swept 6 at Overpass")
+        self.assertEqual(self.task.info_get("B"), "Failed in 0:00\nB broke.")
+
+    def test_a_stopped_run_marks_its_part_and_keeps_its_time_on_top(self):
+        self.task.parts[1].result = TaskDisabledException()
+        with self.assertRaises(TaskDisabledException):
+            self.task.run()
+        self.assertEqual((self.task.info_get("A"), self.task.info_get("B")), ("Stopped in 0:00", "Waiting"))
+        self.task.start_time = time.time() - 65
+        # `disable` also talks to the executor, so only the row it adds is checked.
+        with mock.patch.object(type(self.task), "enabled", new_callable=mock.PropertyMock, return_value=True), mock.patch("ok.BaseTask.disable"):
+            self.task.disable()
+        self.assertEqual(next(iter(self.task.info.items())), ("Time Elapsed", "1:05"))
 
     def test_run_order_offers_the_cafe_once_and_allows_repeats(self):
         # Against the real `PARTS`: the Cafe's three parts are one pickable entry with one switch, no other entry has a switch,
@@ -207,7 +239,7 @@ class TestDailyRun(BATestCase):
         with mock.patch.object(RunMail.part, "run", lambda task: calls.append("Mail") or Result.DONE):
             task.run()
         self.assertEqual(calls, ["Start Game", "Mail"])
-        self.assertEqual(task.info_get("Mail"), "DONE")
+        self.assertEqual(task.info_get("Result"), "Done in 0:00")
         with mock.patch.object(RunMail.part, "run", side_effect=RuntimeError("Mail broke")), self.assertRaises(RuntimeError):
             task.run()
 

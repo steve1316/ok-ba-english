@@ -10,6 +10,7 @@ import cv2
 import numpy as np
 
 from src.tasks.BaseBATask import RETRY_AFTER
+from src.tasks.BaseBATask import titled
 from src.tasks.pages import CAFE_1
 from src.tasks.pages import CAFE_2
 from src.tasks.pages import DIALOGS
@@ -185,7 +186,11 @@ def enter_cafe(task) -> str:
     Returns:
         The Cafe that showed, `CAFE_1` or `CAFE_2`.
     """
-    return task.current_page({CAFE_1, CAFE_2}) or task.click_through(CAFE_ENTRY, LOBBY, {CAFE_1, CAFE_2}, CAFE_LOAD)
+    here = task.current_page({CAFE_1, CAFE_2})
+    if here:
+        return here
+    task.step("Entering the Cafe")
+    return task.click_through(CAFE_ENTRY, LOBBY, {CAFE_1, CAFE_2}, CAFE_LOAD)
 
 
 class CafePart(Part):
@@ -194,7 +199,6 @@ class CafePart(Part):
     entry = "Cafe"
     entry_switch = "Claim Cafe"
     entry_description = "Claims Cafe earnings, invites a student to each Cafe and pats everyone."
-    entry_info = "Earnings stay unclaimed at the AP limit. Only a free invite is confirmed, never one that costs Pyroxene."
 
     def can_start_here(self, task) -> bool:
         """Start in either Cafe without going back to the lobby.
@@ -221,6 +225,7 @@ def visit_both(task, visit) -> list:
     here = enter_cafe(task)
     there = CAFE_2 if here == CAFE_1 else CAFE_1
     first = visit(task, here)
+    task.step("Moving to the other Cafe")
     task.click_through(MOVE, here, {there}, CAFE_LOAD)
     return [first, visit(task, there)]
 
@@ -337,6 +342,7 @@ class CafeEarningsPart(CafePart):
     """Claim the Credits and AP both Cafes have earned, from the one panel."""
 
     name = "Cafe Earnings"
+    counts = ("Earnings",)
     description = "Claims the AP and Credits both Cafes have earned."
     info = "Left unclaimed when AP is already at its limit, since the game refuses the claim."
 
@@ -354,7 +360,9 @@ class CafeEarningsPart(CafePart):
         """
         cafe = enter_cafe(task)
         fill = PERCENT.search(" ".join(task.read_texts(EARNINGS_BOX)))
+        task.step(f"{self.name}: the button reads {fill.group(0) if fill else None}")
         if fill and float(fill.group(1)) == 0:
+            task.log_info(f"{self.name}: nothing to claim")
             return Result.SKIPPED
         task.click_through(EARNINGS, cafe, {EARNINGS_PANEL})
         claimed = False
@@ -366,7 +374,10 @@ class CafeEarningsPart(CafePart):
                 page = task.wait_any({EARNINGS_PANEL, cafe}, hold=RETRY_AFTER)
                 if page == EARNINGS_PANEL and task.button_lit(*CLAIM):
                     raise RuntimeError(f"{self.name}: Claim is still lit after the claim")
-                if not claimed:
+                if claimed:
+                    task.tally("Earnings", "Claimed", "claimed the earnings")
+                    task.step(f"{self.name}: claimed the earnings")
+                else:
                     task.log_info(f"{self.name}: AP is at its limit, left unclaimed")
         finally:
             # Closed on every way out, since the Cafe title reads through the panel and the next Cafe part would start under it.
@@ -379,6 +390,7 @@ class CafeInvitePart(CafePart):
     """Invite the lowest-ranked free student in each Cafe whose Invitation is ready."""
 
     name = "Cafe Invite"
+    counts = ("Invited",)
     description = "Invites the lowest-ranked free student to each Cafe."
     info = "Only a plain invite is confirmed, never one that costs Pyroxene."
 
@@ -394,7 +406,10 @@ class CafeInvitePart(CafePart):
         Raises:
             RuntimeError: An invite was left unconfirmed, as `invite_in` says.
         """
-        return Result.DONE if any(visit_both(task, self.invite_in)) else Result.SKIPPED
+        if any(visit_both(task, self.invite_in)):
+            return Result.DONE
+        task.log_info(f"{self.name}: both Invitations are on cooldown")
+        return Result.SKIPPED
 
     def invite_in(self, task, cafe: str) -> bool:
         """Spend this Cafe's Invitation on the first free student of the list, sorted lowest rank first.
@@ -419,6 +434,7 @@ class CafeInvitePart(CafePart):
             if not rows:
                 raise RuntimeError(f"{self.name}: every listed student is in a Cafe already")
             row, student = rows[0]
+            task.step(f"{self.name}: inviting {student}")
             task.click_through((INVITE_X, FIRST_ROW + row * ROW_GAP), MOMOTALK, {INVITE})
             body = " ".join(task.read_texts(DIALOG_BOX))
             if not invite_allowed(body, student):
@@ -432,7 +448,9 @@ class CafeInvitePart(CafePart):
             close_list(task, cafe)
         if invitation_ready(task):
             raise RuntimeError(f"{self.name}: the invite of {student} did not take")
-        task.log_info(f"{self.name}: invited {student}")
+        invited = task.tally_joined("Invited", student)
+        task.tally("Invited", invited, f"invited {invited}")
+        task.step(f"{self.name}: invited {student}")
         return True
 
     def sort_list(self, task):
@@ -467,6 +485,7 @@ class CafeHeadpatPart(CafePart):
     """Pat every student in both Cafes who shows a headpat mark, one tap each."""
 
     name = "Cafe Headpat"
+    counts = ("Pats",)
     description = "Pats every student in both Cafes once."
     info = "Pans the camera to each corner too, so students out of view are found."
 
@@ -479,7 +498,10 @@ class CafeHeadpatPart(CafePart):
         Returns:
             DONE when any student was patted. SKIPPED when no mark cleared in either Cafe.
         """
-        return Result.DONE if sum(visit_both(task, self.pat_in)) else Result.SKIPPED
+        if sum(visit_both(task, self.pat_in)):
+            return Result.DONE
+        task.log_info(f"{self.name}: no student to pat")
+        return Result.SKIPPED
 
     def pat_in(self, task, cafe: str) -> int:
         """Pat in the view the Cafe opens on and in each view `PANS` reaches, then bring back any hidden buttons.
@@ -499,7 +521,7 @@ class CafeHeadpatPart(CafePart):
         if task.current_page({cafe}) is None:
             task.click_relative(*FLOOR)
             task.wait_any({cafe})
-        task.log_info(f"{self.name}: patted {patted} in {cafe}")
+        task.step(f"{self.name}: patted {patted} in {titled(cafe)}")
         return patted
 
     def pat_view(self, task) -> int:
@@ -526,6 +548,9 @@ class CafeHeadpatPart(CafePart):
             if task.wait_until(lambda: not any(near(mark, point) for mark in find_marks(task.frame)), time_out=PAT_WAIT,
                                settle_time=0):
                 patted += 1
+                pats = int(task.tally_value("Pats") or 0) + 1
+                task.tally("Pats", pats, f"{pats} pat(s)")
+                task.step(f"{self.name}: patted {pats} so far")
             else:
                 failed.append(point)
         return patted

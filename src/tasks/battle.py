@@ -153,6 +153,7 @@ def skip_story(task: Any, targets: set[str]) -> str:
     Raises:
         RuntimeError: The menu did not open.
     """
+    task.step("Skipping the story")
     if not menu_open(task) and not press_until(task, MENU, lambda: menu_open(task), STORY):
         raise RuntimeError("story menu did not open")
     task.click_through(MENU_SKIP, STORY, {STORY_SKIP})
@@ -171,16 +172,19 @@ def fight(task: Any, back_to: str):
     """
     if task.click_through(START_MISSION, MISSION_INFO, {FORMATION, STORY}) == STORY:
         skip_story(task, {FORMATION})
+    task.step("Battle: forming a team")
     task.click_through(QUICK, FORMATION, {QUICK_FORMATION})
     if not press_until(task, QUICK_AUTO, lambda: any("automatically formed" in text for text in task.read_texts(TOAST_BOX)), QUICK_FORMATION):
         raise RuntimeError("Quick Formation's Auto formed no team")
     task.click_through(QUICK_CONFIRM, QUICK_FORMATION, {FORMATION})
     task.click_through(MOBILIZE, FORMATION, {BATTLE}, MOBILIZE_TIMEOUT)
     set_battle(task)
+    task.step("Battle: fighting")
     try:
         shown = task.wait_any({BATTLE_DONE}, BATTLE_TIMEOUT)
     except TimeoutError as err:
         raise RuntimeError("battle did not finish") from err
+    task.step("Battle: finished")
     steps = list(CHAIN)
     while shown != back_to:
         later = {*steps[steps.index(shown) + 1:], back_to}

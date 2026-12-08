@@ -8,6 +8,11 @@ from typing import Any
 
 from src.fixes.task_icons import game_art
 from src.fixes.task_icons import two_tone
+from src.tasks.BaseBATask import ELAPSED_ROW
+from src.tasks.BaseBATask import LOG_ROW
+from src.tasks.BaseBATask import RESULT_ROW
+from src.tasks.BaseBATask import UNREAD
+from src.tasks.BaseBATask import WAITING
 from src.tasks.BaseBATask import BaseBATask
 from src.tasks.DailyRunTask import PARTS
 from src.tasks.DailyRunTask import DailyRunTask
@@ -23,6 +28,8 @@ class SinglePartTask(BaseBATask):
 
     # The part this task runs, set by each subclass.
     part: Part
+    # One part has the table to itself, so its counts get rows of their own.
+    tally_rows = True
 
     def __init__(self, *args: Any, **kwargs: Any):
         """Name the task after its part, show the part's fine print behind Instructions and put it on the single parts tab.
@@ -48,14 +55,25 @@ class SinglePartTask(BaseBATask):
         """
         return self.get_task_by_class(DailyRunTask).config
 
+    def info_preview(self) -> dict:
+        """List the rows a run fills, all still empty.
+
+        Returns:
+            The elapsed, Log and Result rows, then the part's counts.
+        """
+        return dict.fromkeys((ELAPSED_ROW, LOG_ROW, RESULT_ROW, *self.part.counts), UNREAD)
+
     def run(self):
-        """Check the emulator display, start the game, then run the part and show how it ended on the Info tab."""
+        """Check the emulator display, start the game, then run the part and show how it went on the Info tab."""
         self.check_display()
         self.lobby_seen = False
+        self.info_clear()
+        self.info[LOG_ROW] = UNREAD
+        # Every row is there from the start, so the table does not grow as the part goes.
+        self.info[RESULT_ROW] = WAITING
+        self.info.update(dict.fromkeys(self.part.counts, UNREAD))
         PARTS[0].run(self)
-        if not self.part.can_start_here(self):
-            self.go_lobby()
-        self.info_set(self.part.name, self.part.run(self).value)
+        self.run_part(self.part, self.part.name)
 
 
 class RunCafeEarnings(SinglePartTask):

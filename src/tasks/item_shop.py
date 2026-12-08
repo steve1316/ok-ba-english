@@ -351,6 +351,7 @@ def buy_tab(task: Any, items: list[Item], picks: list[str]) -> bool:
         RuntimeError: The bar's count, or the dialog's total, items or what the player owns did not read right. The ticks or the
             dialog were cancelled, so nothing was bought.
     """
+    task.step("Shop: picking items")
     ticked = tick_picks(task, items, picks)
     if not ticked:
         return False
@@ -363,6 +364,7 @@ def buy_tab(task: Any, items: list[Item], picks: list[str]) -> bool:
     bought = [item for item in items if (item.row, item.column) in ticked]
     price = sum(item.price for item in bought)
     cost, owned = number(task.read_texts(TOTAL_COST_BOX)), number(task.read_texts(OWNED_BOX))
+    task.step(f"Shop: the purchase reads a cost of {cost} with {owned} owned")
     names = dialog_names(task)
     stray = [name for name in names if not any(same(name, item.name) for item in bought)]
     if cost != price or owned is None or not names or stray:
@@ -374,6 +376,10 @@ def buy_tab(task: Any, items: list[Item], picks: list[str]) -> bool:
         return False
     task.click_through(BUY_CONFIRM, SHOP_BUY, {REWARD})
     task.wait_any({SHOP})
+    names = [item.option for item in bought]
+    listed = task.tally_joined("Bought", *names)
+    task.tally("Bought", listed, f"{len(listed.split(', '))} item(s) bought")
+    task.step(f"Shop: bought {', '.join(names)}")
     return True
 
 
@@ -392,10 +398,12 @@ def refresh_tc(task: Any, picks: list[str], wanted: int) -> bool:
         RuntimeError: The refresh dialog's count, its cost or the coins did not read. The dialog was cancelled.
     """
     bought = False
+    refreshed = 0
     while wanted:
         task.click_through(REFRESH, SHOP, {SHOP_REFRESH})
         left = REFRESHES.search(" ".join(task.read_texts(REFRESHES_BOX)))
         cost, coins = number(task.read_texts(REFRESH_COST_BOX)), number(task.read_texts(COINS_BOX))
+        task.step(f"Shop: the refresh reads a cost of {cost} with {coins} coins")
         if not left or cost is None or coins is None:
             task.click_through(REFRESH_CANCEL, SHOP_REFRESH, {SHOP})
             raise RuntimeError(f"Shop refresh reads {left and left.group(0)} left, cost {cost} and coins {coins}, cancelled")
@@ -406,6 +414,9 @@ def refresh_tc(task: Any, picks: list[str], wanted: int) -> bool:
             task.click_through(REFRESH_CANCEL, SHOP_REFRESH, {SHOP})
             break
         task.click_through(REFRESH_CONFIRM, SHOP_REFRESH, {SHOP})
+        refreshed += 1
+        task.tally("Refreshes", refreshed, f"{refreshed} refresh(es)")
+        task.step(f"Shop: refreshed {refreshed} time(s)")
         bought = buy_tab(task, TC_ITEMS, picks) or bought
         # The refresh just used counts too, so the last one wanted ends here instead of opening the dialog only to cancel it.
         if not refreshes_to_use(available - 1, total, wanted):
@@ -417,6 +428,7 @@ class ShopPart(Part):
     """Buy the picked items on the Shop's Normal and Tactical Challenge tabs."""
 
     name = "Shop"
+    counts = ("Bought", "Refreshes")
     description = "Buys the items you pick on the Shop's Normal and Tactical Challenge tabs."
     info = "Only the picks you set are bought. A sold-out pick is skipped, and nothing is bought if the total does not add up."
     settings = (
@@ -457,6 +469,7 @@ class ShopPart(Part):
         config = task.part_config()
         normal, tc = config["Normal Items"], config["Tactical Challenge Items"]
         if not normal and not tc:
+            task.log_info("Shop: nothing picked")
             return Result.SKIPPED
         task.go(SHOP)
         bought, failed = False, None

@@ -249,7 +249,7 @@ class TestEvent(BATestCase):
 
     def test_clear_event_story_stops(self):
         first, second = StoryRow("01", ENTER_02), StoryRow("02", ENTER_02)
-        for case, rows, can_play, count, line in [("all played", [first, second, None], True, 2, "Event: Story all played"),
+        for case, rows, can_play, count, line in [("all played", [first, second, None], True, 2, "Event: Story all cleared"),
                                                   ("locked", [StoryRow("03", None)], True, 0, "Event: next Story entry is locked"),
                                                   ("number unread", [StoryRow("", ENTER_02)], True, 0, "Event: could not read the next Story row"),
                                                   ("short on AP", [first], False, 0, "Event: not enough AP for the Story")]:
