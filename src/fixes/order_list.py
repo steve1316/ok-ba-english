@@ -12,6 +12,7 @@ from typing import Callable
 from PySide6.QtCore import QPointF
 from PySide6.QtCore import QRect
 from PySide6.QtCore import Qt
+from PySide6.QtGui import QFont
 from PySide6.QtGui import QPainter
 from PySide6.QtWidgets import QAbstractItemView
 from PySide6.QtWidgets import QStyledItemDelegate
@@ -140,11 +141,17 @@ class OrderedRows(QStyledItemDelegate):
         badge = QRect(rect.left() + BADGE_LEFT, middle - BADGE_SIZE // 2, BADGE_SIZE, BADGE_SIZE)
         painter.setPen(theme.color("border_strong"))
         painter.drawEllipse(badge)
-        font = painter.font()
-        font.setPointSizeF(font.pointSizeF() * BADGE_TEXT_SCALE)
+        full = painter.font()
+        font = QFont(full)
+        # The theme sizes fonts in pixels, which leaves the point size at -1.
+        if font.pointSizeF() > 0:
+            font.setPointSizeF(font.pointSizeF() * BADGE_TEXT_SCALE)
+        else:
+            font.setPixelSize(max(1, round(font.pixelSize() * BADGE_TEXT_SCALE)))
         painter.setFont(font)
         painter.setPen(theme.color("text_secondary"))
         painter.drawText(badge, Qt.AlignmentFlag.AlignCenter, str(index.row() + 1))
+        painter.setFont(full)
         if index.data(RUNS_ROLE) is not None:
             painter.setPen(theme.color("text_secondary"))
             painter.drawText(rect.adjusted(0, 0, -(ROW_RIGHT + RUNS_GAP), 0), Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignRight,
