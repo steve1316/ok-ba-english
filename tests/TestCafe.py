@@ -16,6 +16,7 @@ from src.tasks.BaseBATask import BaseBATask
 from src.tasks.cafe import ARROW_BOX
 from src.tasks.cafe import CAFE_ENTRY
 from src.tasks.cafe import CLAIM
+from src.tasks.cafe import DRAGS
 from src.tasks.cafe import DOWN
 from src.tasks.cafe import EARNINGS
 from src.tasks.cafe import MOVE
@@ -26,6 +27,7 @@ from src.tasks.cafe import CafeEarningsPart
 from src.tasks.cafe import CafeHeadpatPart
 from src.tasks.cafe import CafeInvitePart
 from src.tasks.cafe import arrow
+from src.tasks.cafe import clear_of_ui
 from src.tasks.cafe import find_marks
 from src.tasks.cafe import free_rows
 from src.tasks.cafe import invite_allowed
@@ -35,6 +37,7 @@ from src.tasks.pages import FULL
 from src.tasks.pages import GUIDE
 from src.tasks.pages import MOMOTALK
 from src.tasks.pages import OVERFLOW
+from src.tasks.pages import RANK_UP
 from src.tasks.pages import REWARD
 from src.tasks.parts import Result
 
@@ -127,6 +130,27 @@ class TestCafe(BATestCase):
         self.show_per_input(sent, *[CAFE + "13_cafe2_zoomed_out"] * 4, CAFE + "17_cafe2_zoomed_mark", CAFE + "c2/pat_04")
         self.assertEqual(CafeHeadpatPart().pat_in(self.task, CAFE_2), 1)
         self.assertEqual(sent, [*(key for holds in PANS for key, _ in holds), *find_marks(load_frame(CAFE + "17_cafe2_zoomed_mark"))])
+
+    def test_a_tap_past_the_edge_of_the_screen_is_never_made(self):
+        # A mark half off the edge puts its tap outside the frame, where it can never clear and each try costs seconds.
+        self.assertFalse(clear_of_ui((1.019, 0.187)))
+        self.assertTrue(clear_of_ui((0.5, 0.5)))
+
+    def test_a_rank_up_card_raised_by_a_pat_is_tapped_away_before_the_next_mark(self):
+        sent = self.record_inputs()
+        self.show_per_input(sent, CAFE + "c2/pat_00", "lesson/06_relationship_rank_up", CAFE + "c2/pat_04")
+        self.assertEqual(CafeHeadpatPart().pat_view(self.task), 1)
+        self.assertEqual(sent, [find_marks(load_frame(CAFE + "c2/pat_00"))[0], POPUP_ACTIONS[RANK_UP]])
+
+    def test_the_emulator_pans_two_drags_each_way_instead_of_holding_keys(self):
+        # Left and down, then right, then left, with no key held.
+        drags = []
+        self.show(CAFE + "c2/pat_04")
+        with mock.patch.object(self.task, "is_adb", return_value=True), mock.patch.object(self.task, "send_key") as keys, \
+                mock.patch.object(self.task, "swipe_relative", side_effect=lambda *args, **_: drags.append(args)):
+            CafeHeadpatPart().pat_in(self.task, CAFE_2)
+        keys.assert_not_called()
+        self.assertEqual(drags, [DRAGS[key] for key in "aassddaa"])
 
     def test_a_mark_that_stays_is_tapped_twice_and_left(self):
         # The first tap may only bring the hidden UI back, so a mark gets a second tap, and never a third.
