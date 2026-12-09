@@ -1,7 +1,8 @@
 """Make a list row's Edit List dialog read as an order: help on top, numbered draggable rows, plainer headings and arrows in the row.
 
 ok-script's Edit List dialog has no room for help, labels its panels "Available Options" and "Selected Options", and moves rows only
-with Move Up and Move Down. A row sets `list_help` in its `config_type` entry, such as Daily Run's Run Order, to opt in.
+with Move Up and Move Down. A row sets `list_help` in its `config_type` entry, such as Daily Run's Run Order, to opt in. `list_off` adds
+a Disable button per row, and `list_runs` an Adjust Runs button and a count per row, each saved in a hidden setting.
 """
 
 from html import escape
@@ -26,15 +27,24 @@ logger = Logger.get_logger(__name__)
 # so Move Up and Move Down follow the moved row.
 TARGETS = [("tasks.config_form", "ConfigForm", "_create_config_widget"), ("tasks.config_editors", "ListEditor", "open_dialog"),
            ("tasks.config_editors", "ListEditor", "update_value"), ("tasks.ModifyListDialog", "ModifyListDialog", "update_list_actions"),
-           ("kit.labels", "Label", "setText"), ("kit.buttons", "Button", "setText")]
+           ("kit.labels", "Label", "setText"), ("kit.buttons", "Button", "setText"), ("kit.dialogs", "Dialog", "exec"), ("kit.inputs", "NumberBox", "value")]
 # The `config_type` key that opts a list row in, holding the help text.
 LIST_HELP = "list_help"
 # The `config_type` key holding the row's own wording for `HEADINGS`, in the same order.
 LIST_HEADINGS = "list_headings"
 # The `config_type` key naming the hidden setting that saves which rows are disabled, as their positions in the list.
 LIST_OFF = "list_off"
+# The `config_type` key naming the hidden setting that saves each row's runs, in the same order as the list.
+LIST_RUNS = "list_runs"
 # Marks a disabled row on its list item, so the mark moves with the row.
 OFF_ROLE = Qt.ItemDataRole.UserRole + 1
+# A row's runs on its list item, so the count moves with the row. A row added in the dialog starts at `NEW_RUNS`, and 0 means all the AP.
+RUNS_ROLE = Qt.ItemDataRole.UserRole + 2
+NEW_RUNS = 1
+# The most runs Adjust Runs offers.
+MAX_RUNS = 99
+# Room kept at the right of a row for its runs, in pixels, when the list has them.
+RUNS_ROOM = 70
 # ok-script's panel title, its caption and the chosen list's title, matched by text.
 HEADINGS = ("Available Options", "Click an option to add it.", "Selected Options")
 # The widths of the options panel and the chosen list. ok-script's 2:1 leaves the list being edited a third of the dialog.
@@ -54,6 +64,8 @@ BADGE_TEXT_SCALE = 0.85
 GRIP_INSET = 18
 GRIP_GAP = 5
 GRIP_DOT = 1.3
+# Gap between a row's runs and its drag grip, in pixels.
+RUNS_GAP = 8
 # Keeps a name, and a name with the arrow after it, on one line when a long Run Order wraps.
 NBSP = "\u00a0"
 ARROW = "\u2192"
@@ -62,16 +74,31 @@ ARROW = "\u2192"
 _patched = False
 
 
-def joined_by_arrows(names: list[str], off: list[int] | None = None) -> str:
+def runs_text(runs: int) -> str:
+    """Name a row's runs the way the list shows them.
+
+    Args:
+        runs: The row's saved runs.
+
+    Returns:
+        "x5" for 5 runs, and "All AP" for 0.
+    """
+    return f"x{runs}" if runs else "All AP"
+
+
+def joined_by_arrows(names: list[str], off: list[int] | None = None, runs: list[int] | None = None) -> str:
     """Join the chosen names into one sequence that wraps only between names, each line ending on an arrow.
 
     Args:
         names: The row's list as shown, from its config.
         off: The positions of the disabled names, from the row's hidden setting.
+        runs: The runs of each name from the row's hidden setting, shown after it. None for a list without runs.
 
     Returns:
         The names joined by arrows, as rich text with the disabled ones in red when there are any.
     """
+    if runs is not None:
+        names = [f"{name} {runs_text(runs[position] if position < len(runs) else NEW_RUNS)}" for position, name in enumerate(names)]
     shown = [name.replace(" ", NBSP) for name in names]
     disabled = {position for position in off or [] if position < len(shown)}
     if disabled:
@@ -118,12 +145,100 @@ class OrderedRows(QStyledItemDelegate):
         painter.setFont(font)
         painter.setPen(theme.color("text_secondary"))
         painter.drawText(badge, Qt.AlignmentFlag.AlignCenter, str(index.row() + 1))
+        if index.data(RUNS_ROLE) is not None:
+            painter.setPen(theme.color("text_secondary"))
+            painter.drawText(rect.adjusted(0, 0, -(ROW_RIGHT + RUNS_GAP), 0), Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignRight,
+                             runs_text(index.data(RUNS_ROLE)))
         painter.setPen(Qt.PenStyle.NoPen)
         painter.setBrush(theme.color("text_disabled"))
         for dot in range(6):
             column, line = divmod(dot, 3)
             painter.drawEllipse(QPointF(rect.right() - GRIP_INSET + column * GRIP_GAP, middle + (line - 1) * GRIP_GAP), GRIP_DOT, GRIP_DOT)
         painter.restore()
+
+
+def button_column(dialog: Any) -> Any:
+    """Find the column of buttons beside the chosen list: Move Up, Move Down and Remove.
+
+    Args:
+        dialog: The open `ModifyListDialog`.
+
+    Returns:
+        The column's layout, to insert buttons into.
+    """
+    # The options panel, then the list's column, its list-and-buttons row and the buttons.
+    panels = dialog.body.itemAt(dialog.body.count() - 1).layout()
+    return panels.itemAt(1).layout().itemAt(1).layout().itemAt(1).layout()
+
+
+def ask_runs(parent: Any, name: str, runs: int) -> int | None:
+    """Ask for a row's runs in a small dialog of the app's own.
+
+    Args:
+        parent: The open `ModifyListDialog`, which the question sits over.
+        name: The row's name, shown in the question.
+        runs: The row's runs now, filled in.
+
+    Returns:
+        The new runs, or None when the dialog was cancelled.
+    """
+    dialog_class, number_class = import_ui("kit.dialogs", "Dialog"), import_ui("kit.inputs", "NumberBox")
+    if None in (dialog_class, number_class):
+        return None
+    question = dialog_class(parent, f"Runs for {name}", "0 sweeps as many times as your AP allows, so every stage after it in the list has none left.")
+    box = number_class(runs, 0, MAX_RUNS, parent=question.panel)
+    question.body.addWidget(box)
+    return box.value() if question.exec() else None
+
+
+def add_runs(dialog: Any, button_class: type, runs: list[int]):
+    """Give each row its runs and put an Adjust Runs button under Remove, which sets the selected row's.
+
+    Args:
+        dialog: The open `ModifyListDialog`.
+        button_class: ok-script's kit `Button`.
+        runs: The runs of each row in order, from the row's hidden setting. A row it does not reach starts at `NEW_RUNS`.
+    """
+    rows = dialog.list_widget
+    rows.setStyleSheet(ROW_STYLE.replace(f"{ROW_RIGHT}px", f"{ROW_RIGHT + RUNS_ROOM}px"))
+    for position in range(rows.count()):
+        rows.item(position).setData(RUNS_ROLE, runs[position] if position < len(runs) else NEW_RUNS)
+
+    def start_new(_parent: Any, first: int, last: int):
+        """Give a row just added from the options its starting runs.
+
+        Args:
+            _parent: The model's parent index, unused.
+            first: The first new row.
+            last: The last new row.
+        """
+        for position in range(first, last + 1):
+            if rows.item(position).data(RUNS_ROLE) is None:
+                rows.item(position).setData(RUNS_ROLE, NEW_RUNS)
+
+    rows.model().rowsInserted.connect(start_new)
+    button = button_class(dialog.tr("Adjust Runs"), "pen", "subtle", parent=dialog.panel)
+    actions = button_column(dialog)
+    actions.insertWidget(actions.indexOf(dialog.remove_button) + 1, button)
+
+    def adjust():
+        """Ask for the selected row's runs and save them on the row."""
+        item = rows.currentItem()
+        if item is None:
+            return
+        asked = ask_runs(dialog, item.text(), item.data(RUNS_ROLE))
+        if asked is not None:
+            item.setData(RUNS_ROLE, int(asked))
+            rows.viewport().update()
+
+    def refresh():
+        """Grey the button out with no row selected."""
+        button.setEnabled(rows.currentItem() is not None)
+
+    button.clicked.connect(adjust)
+    rows.currentRowChanged.connect(lambda _: refresh())
+    rows.itemSelectionChanged.connect(refresh)
+    refresh()
 
 
 def add_toggle(dialog: Any, button_class: type, off: list[int]):
@@ -139,9 +254,7 @@ def add_toggle(dialog: Any, button_class: type, off: list[int]):
         if position < rows.count():
             rows.item(position).setData(OFF_ROLE, True)
     button = button_class(dialog.tr("Disable"), "power", "subtle", parent=dialog.panel)
-    # The options panel, then the list's column, its list-and-buttons row and the buttons.
-    panels = dialog.body.itemAt(dialog.body.count() - 1).layout()
-    actions = panels.itemAt(1).layout().itemAt(1).layout().itemAt(1).layout()
+    actions = button_column(dialog)
     actions.insertWidget(actions.indexOf(dialog.remove_button) + 1, button)
 
     def refresh():
@@ -189,6 +302,7 @@ def marking_list_help(original: Callable) -> Callable:
             widget.list_help = the_type[LIST_HELP]
             widget.list_headings = the_type.get(LIST_HEADINGS, ())
             widget.list_off = the_type.get(LIST_OFF, "")
+            widget.list_runs = the_type.get(LIST_RUNS, "")
             widget.update_value()
         return widget
 
@@ -214,7 +328,8 @@ def showing_arrows(original: Callable) -> Callable:
         # `forms.py` wraps this too, to hide an empty value. Either order works, since an empty list joins to empty text either way.
         if getattr(self, "list_help", ""):
             off = self.config.get(self.list_off) if self.list_off else None
-            self.list_label.setText(joined_by_arrows([og.app.tr(item) for item in self.config.get(self.key) or []], off))
+            runs = (self.config.get(self.list_runs) or []) if self.list_runs else None
+            self.list_label.setText(joined_by_arrows([og.app.tr(item) for item in self.config.get(self.key) or []], off, runs))
 
     return update_value
 
@@ -262,6 +377,8 @@ def explaining(original: Callable, dialog_class: type, label_class: type, button
             rows.model().rowsMoved.connect(rows.viewport().update)
             if self.list_off:
                 add_toggle(dialog, button_class, self.config.get(self.list_off) or [])
+            if self.list_runs:
+                add_runs(dialog, button_class, self.config.get(self.list_runs) or [])
         except AttributeError as error:
             logger.warning(f"the Edit List dialog has changed shape, opening it without all of its order cues: {error}")
         dialog.list_modified.connect(self._list_modified)
@@ -272,8 +389,16 @@ def explaining(original: Callable, dialog_class: type, label_class: type, button
             self.config[self.list_off] = [position for position in range(rows.count()) if rows.item(position).data(OFF_ROLE)]
             self.update_value()
 
+        def save_runs():
+            """Save each row's runs in list order and redraw the row. Runs after Confirm has saved the list, and never on Cancel."""
+            rows = dialog.list_widget
+            self.config[self.list_runs] = [rows.item(position).data(RUNS_ROLE) for position in range(rows.count())]
+            self.update_value()
+
         if self.list_off:
             dialog.accepted.connect(save_off)
+        if self.list_runs:
+            dialog.accepted.connect(save_runs)
         dialog.exec()
 
     return open_dialog
