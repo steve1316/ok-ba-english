@@ -71,6 +71,8 @@ class Remote(http.server.BaseHTTPRequestHandler):
         _last_contact = time.monotonic()
         name = self.path.strip("/")
         try:
+            if not switched_on():
+                raise PermissionError("the Enable MCP Server switch is off")
             if name not in COMMANDS:
                 raise KeyError(f"unknown command {name!r}, expected one of {', '.join(COMMANDS)}")
             reply = {"ok": True, "result": globals()[name](**json.loads(body or b"{}"))}
@@ -505,6 +507,16 @@ def set_running(task: str, running: bool) -> dict:
     return status()
 
 
+def switched_on() -> bool:
+    """Whether the `Enable MCP Server` switch is on, which is to say ok-script's own server is running.
+
+    Returns:
+        True also when there is no app to ask, as in a test.
+    """
+    app = getattr(og, "ok", None)
+    return app is None or getattr(app, "_mcp_server", None) is not None
+
+
 def show_connection():
     """Add "MCP connected" to the main window's title bar while the MCP bridge is pinging."""
     main_window = import_ui("MainWindow", "MainWindow")
@@ -525,7 +537,7 @@ def show_connection():
 
         def update():
             """Show or clear the badge by how recently the bridge pinged."""
-            connected = _last_contact is not None and time.monotonic() - _last_contact < STALE
+            connected = switched_on() and _last_contact is not None and time.monotonic() - _last_contact < STALE
             wanted = f"{title}  MCP connected" if connected else title
             if self.title_bar.title_label.text() != wanted:
                 self.title_bar.set_title(wanted)
