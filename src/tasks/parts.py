@@ -76,6 +76,8 @@ class Part:
     counts: tuple[str, ...] = ()
     # The part's own settings. Parts read them through `task.part_config()`, so a part run alone sees what Daily Run saved.
     settings: tuple[Setting, ...] = ()
+    # Saved values that belong to a setting's row but have none of their own, such as the runs behind a stage list. Config key -> default.
+    hidden_settings: dict[str, Any] = {}
 
     @property
     def run_entry(self) -> str:

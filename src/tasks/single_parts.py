@@ -155,7 +155,7 @@ class SinglePartTask(BaseBATask):
         if not self.default_config:
             super().load_config()
             return
-        self.config = SharedSettings(self.part_config, self.default_config)
+        self.config = SharedSettings(self.part_config, {**self.default_config, **self.part.hidden_settings})
 
     def part_config(self) -> dict:
         """Read the part's settings from Daily Run, where the player sets them.

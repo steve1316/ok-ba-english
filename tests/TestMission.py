@@ -31,6 +31,7 @@ from src.tasks.mission import NORMAL_TAB
 from src.tasks.mission import MissionPart
 from src.tasks.mission import PREVIEW_BOX
 from src.tasks.mission import REMAINING_BOX
+from src.tasks.mission import STAGE_OPTIONS
 from src.tasks.mission import StageEntry
 from src.tasks.mission import content_rounds
 from src.tasks.mission import go_area
@@ -38,6 +39,7 @@ from src.tasks.mission import info_title
 from src.tasks.mission import open_stage
 from src.tasks.mission import open_tab
 from src.tasks.mission import parse_stage
+from src.tasks.mission import picked_stages
 from src.tasks.mission import preview
 from src.tasks.mission import sweep_list
 from src.tasks.mission import sweep_stage
@@ -91,8 +93,23 @@ class TestMission(BATestCase):
             self.assertRaisesRegex(RuntimeError, "Hard 30-3: needs 3 stars to sweep", self.run_part, ["Hard 30-3", "30-3"])
         self.assert_clicks(sent, [MISSION_TILE, HARD_TAB, (ENTER_X, 0.661), TALL.close_x])
 
+    def test_only_real_stages_can_be_picked(self):
+        # Normal has 1-5 and an A on every third area, Hard only 1-3, so a stage the game lacks can never reach it.
+        self.assertEqual(len(STAGE_OPTIONS), 250)
+        self.assertEqual(len(set(STAGE_OPTIONS)), 250)
+        for label, offered in [("24-3", True), ("24-A", True), ("23-A", False), ("Hard 24-3", True), ("Hard 24-4", False), ("Hard 24-A", False), ("31-1", False)]:
+            with self.subTest(label=label):
+                self.assertEqual(label in STAGE_OPTIONS, offered)
+        for label in STAGE_OPTIONS:
+            parse_stage(label)
+
+    def test_each_picked_stage_keeps_its_own_runs(self):
+        # Runs are saved apart from the list. A stage past the saved runs starts at 1, and 0 means all the AP.
+        self.assertEqual(picked_stages(["24-3", "Hard 24-3", "30-A"], [5, 0]),
+                         [StageEntry(False, 24, "3", 5), StageEntry(True, 24, "3", 0), StageEntry(False, 30, "A", 1)])
+
     def test_stage_entries_parse(self):
-        # Players type these by hand, so case and spaces must not matter.
+        # Case and spaces must not matter, since a saved config can be edited by hand.
         for text, want in [("24-3 x5", (False, 24, "3", 5)), ("Hard 24-3 x3", (True, 24, "3", 3)), ("H24-3", (True, 24, "3", 0)),
                            ("h24-3x5", (True, 24, "3", 5)), ("30-a", (False, 30, "A", 0))]:
             with self.subTest(text=text):
