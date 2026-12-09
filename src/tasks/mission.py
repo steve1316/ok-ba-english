@@ -1,7 +1,7 @@
 """The Mission part: sweep the player's Multi-Sweep list, then the Normal and Hard stages they name, with AP.
 
-The bot never edits a Multi-Sweep list, it only picks the tab and the rounds. A named stage is typed like "24-3 x5" or "Hard 24-3 x3", and
-every entry is checked before anything is clicked. Areas and stages are found by reading what is shown, never by trusting the scroll.
+The bot never edits a Multi-Sweep list, it only picks the tab and the rounds. A named stage is picked from a list, such as "24-3" or
+"Hard 24-3", with its own runs. Areas and stages are found by reading what is shown, never by trusting the scroll.
 """
 
 import re
@@ -31,6 +31,14 @@ from src.tasks.sweep import sweep
 
 # A stage entry: an optional "Hard" or "H", the area, a dash, the stage 1-5 or A, and an optional "x" with the runs. "x0" is refused, not Max.
 STAGE_ENTRY = re.compile(r"^(?:(hard|h)\s*)?(\d+)\s*-\s*([1-5a])\s*(?:x\s*([1-9]\d*))?$", re.IGNORECASE)
+# The newest area the game has. A new area needs this raised, since the stage list is built from it.
+LATEST_AREA = 30
+# Normal areas with a stage A: every third one. Normal has stages 1-5, Hard 1-3.
+A_STAGE_EVERY = 3
+# The hidden setting holding each picked stage's runs, in the same order. 0 sweeps as many times as AP or Hard tries allow.
+STAGE_RUNS = "_mission_stage_runs"
+# The runs a stage starts with when it is added to the list.
+DEFAULT_RUNS = 1
 # A stage label as the game shows it, "30-3" on the area page and "30-3 | Lorenzini Plaza Street" as Mission Info's title.
 STAGE_LABEL = re.compile(r"^\d+-[1-5A]\b")
 # Campaign's Mission tile, which opens the latest area.
@@ -96,8 +104,28 @@ CONTENT_CANCEL = (0.40, 0.809)
 CONTENT_CONFIRM = (0.60, 0.807)
 
 
+def stage_options() -> list[str]:
+    """List every stage the player can pick: Normal 1-5 (and A on every third area), then Hard 1-3, area by area.
+
+    Returns:
+        The labels, such as "24-3", "24-A" and "Hard 24-3".
+    """
+    areas = range(1, LATEST_AREA + 1)
+    normal = [f"{area}-{stage}" for area in areas for stage in [*"12345", *("A" if area % A_STAGE_EVERY == 0 else "")]]
+    return normal + [f"Hard {area}-{stage}" for area in areas for stage in "123"]
+
+
+# What the "Mission Stages" list offers.
+STAGE_OPTIONS = stage_options()
+# The Mission Stages row's help on top of its Edit List dialog, and its titles for the options panel, its caption and the chosen list.
+STAGES_HELP = ("Click a stage to add it to the end. A stage starts at 1 run, and the same stage can be added more than once.\n"
+               "Drag a stage, or use Move Up and Move Down, to change when it runs. Adjust Runs sets how many times the selected stage sweeps.\n"
+               "0 runs sweeps as many times as your AP allows, so every stage after it in the list has none left.")
+STAGES_HEADINGS = ("Stages", "Click a stage to add it to the end.", "Sweeps: top runs first")
+
+
 class StageEntry(NamedTuple):
-    """One stage from the "Mission Stages" setting."""
+    """One picked stage and its runs."""
 
     # True for a Hard stage, which has 3 tries a day.
     hard: bool
@@ -110,10 +138,10 @@ class StageEntry(NamedTuple):
 
 
 def parse_stage(text: str) -> StageEntry:
-    """Read one typed stage entry, such as "24-3 x5", "Hard 24-3 x3" or "h24-3".
+    """Read one stage entry, such as "24-3 x5", "Hard 24-3 x3" or "24-3".
 
     Args:
-        text: One entry from the "Mission Stages" setting, as the player typed it.
+        text: A stage label from the "Mission Stages" list, with " x<runs>" after it when it has a count.
 
     Returns:
         The entry.
@@ -402,6 +430,22 @@ def sweep_list(task: Any, n: int, runs: int) -> int:
     return rounds
 
 
+def picked_stages(labels: list[str], runs: list[int]) -> list[StageEntry]:
+    """Pair each picked stage with its runs.
+
+    Args:
+        labels: The "Mission Stages" list, from `STAGE_OPTIONS`.
+        runs: The hidden runs for each position. A position it does not reach reads as `DEFAULT_RUNS`.
+
+    Returns:
+        The entries, in list order.
+
+    Raises:
+        ValueError: A label is not a stage, which only a hand-edited config can cause.
+    """
+    return [parse_stage(label)._replace(runs=count) for label, count in zip(labels, [*runs, *[DEFAULT_RUNS] * len(labels)])]
+
+
 class MissionPart(CampaignPart):
     """Sweep the player's Multi-Sweep list, then each Mission stage they named, with AP."""
 
@@ -414,9 +458,12 @@ class MissionPart(CampaignPart):
                 {"type": "drop_down", "options": [OFF, "1", "2", "3", "4", "5", "6", "7"]}),
         Setting("Mission Multi-Sweep Runs", 0, "How many rounds to sweep the list. 0 will sweep as many as your AP allows.",
                 "Each round sweeps every ticked stage once.", {"min": 0, "max": 99}, needs="Mission Multi-Sweep List"),
-        Setting("Mission Stages", [], "Stages to sweep after the list, such as 24-3 x5 or Hard 24-3 x3.",
-                "An entry without a count, such as 24-3, sweeps as many times as your AP or the Hard tries allow.", None),
+        Setting("Mission Stages", [], "Stages to sweep after the list, each with its own runs.",
+                "A stage starts at 1 run. 0 runs sweeps as many times as your AP or the Hard tries allow, so any stage after it has none left.",
+                {"options_available": STAGE_OPTIONS, "allow_duplication": True, "list_help": STAGES_HELP, "list_headings": STAGES_HEADINGS,
+                 "list_runs": STAGE_RUNS}),
     )
+    hidden_settings = {STAGE_RUNS: []}
 
     def run(self, task) -> Result:
         """Open the latest Mission area, sweep the list, then each named stage in order. The part ends on the area page.
@@ -432,9 +479,13 @@ class MissionPart(CampaignPart):
         """
         config = task.part_config()
         try:
-            entries = [parse_stage(text) for text in config["Mission Stages"]]
+            entries = picked_stages(config["Mission Stages"], config.get(STAGE_RUNS) or [])
         except ValueError as err:
             raise RuntimeError(str(err)) from err
+        first_all = next((position for position, entry in enumerate(entries) if entry.runs == 0), len(entries) - 1)
+        starved = len(entries) - 1 - first_all
+        if starved:
+            task.log_info(f"Mission: a stage with 0 runs sweeps all the AP, so the {starved} stage(s) after it may have none left")
         multi_sweep = config["Mission Multi-Sweep List"]
         if multi_sweep == OFF and not entries:
             task.log_info("Mission: nothing set")
