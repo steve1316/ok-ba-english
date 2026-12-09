@@ -12,6 +12,7 @@ from src.bridge import remote
 from src.fixes import devices
 from src.fixes import forms
 from src.fixes import info_table
+from src.fixes import log_noise
 from src.fixes import order_list
 from src.fixes import sections
 from src.fixes import shutdown
@@ -29,6 +30,7 @@ class Globals(QObject):
             exit_event: ok-script's process-wide exit event, passed in by the framework.
         """
         super().__init__()
+        log_noise.apply()
         remote.apply()
         devices.apply()
         shutdown.apply()
