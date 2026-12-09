@@ -1,0 +1,5 @@
+pyappify v1.2.9
+action a987e9ade9d7517f97b38636c0e07b44fd5ef379
+pyappify.yml 334444f216ab4d9168865663fded4768b8d9e609
+icons/icon.ico 9baf31d23c05900bc05307ac0d9ffb3ac2f8054f
+icons/icon.png 18497c3a96ea4d60ed294c713a030fb6abb44352
