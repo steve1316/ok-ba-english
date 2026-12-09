@@ -20,6 +20,7 @@ from src.tasks.pages import FULL
 from src.tasks.pages import INVITE
 from src.tasks.pages import LOBBY
 from src.tasks.pages import MOMOTALK
+from src.tasks.pages import RANK_UP
 from src.tasks.pages import REWARD
 from src.tasks.pages import SORT
 from src.tasks.parts import Part
@@ -105,14 +106,17 @@ MAX_TAPS = 20
 PANS = ((("a", 2), ("s", 1)), (("d", 2),), (("a", 2),))
 # The emulator's stand-in for each pan key, which it cannot hold: a drag `(x, y, to_x, to_y)` across open floor, against the pan.
 DRAGS = {"a": (0.15, 0.5, 0.85, 0.5), "d": (0.85, 0.5, 0.15, 0.5), "s": (0.45, 0.8, 0.45, 0.25)}
-# Drags per second of a hold. On MuMu a 0.31-of-height drag moved the room 0.063-0.085, so crossing a view takes ~7, and the edge stops the rest.
-DRAGS_PER_SECOND = 4
-# Seconds each drag takes, as in that measurement.
+# The emulator's views, as `PANS` but in drags: left and down, then right, then left. A drag moves the room only a little, so these are counted
+# by drags and not by seconds.
+DRAG_PANS = ((("a", 2), ("s", 2)), (("d", 2),), (("a", 2),))
+# Seconds each drag takes. On MuMu a 0.31-of-height drag at this speed moved the room 0.063-0.085.
 DRAG_TIME = 0.6
 # Seconds the finger rests at a drag's end before it lifts, so the camera does not coast on.
 DRAG_REST = 0.2
 # Open floor, where a tap brings the Cafe's hidden buttons back.
 FLOOR = (0.3, 0.75)
+# Most times the "Relationship rank up!" card is tapped after one pat, since a pat can rank up more than once.
+RANK_UP_TAPS = 3
 
 
 def find_marks(frame: np.ndarray) -> list[tuple[float, float]]:
@@ -139,16 +143,16 @@ def find_marks(frame: np.ndarray) -> list[tuple[float, float]]:
 
 
 def clear_of_ui(point: tuple[float, float]) -> bool:
-    """Say whether a tap at a point lands on the room rather than on a Cafe button.
+    """Say whether a tap at a point lands on the room, on screen and not on a Cafe button.
 
     Args:
         point: A tap point in frame fractions, from `find_marks`.
 
     Returns:
-        True when the point is in none of `UI_BOXES`.
+        True when the point is inside the frame and in none of `UI_BOXES`. A mark half off the edge puts its tap past it, where it never clears.
     """
     x, y = point
-    return not any(left <= x <= right and top <= y <= bottom for left, top, right, bottom in UI_BOXES)
+    return 0 <= x <= 1 and 0 <= y <= 1 and not any(left <= x <= right and top <= y <= bottom for left, top, right, bottom in UI_BOXES)
 
 
 def near(a: tuple[float, float], b: tuple[float, float]) -> bool:
@@ -164,19 +168,33 @@ def near(a: tuple[float, float], b: tuple[float, float]) -> bool:
     return np.hypot(a[0] - b[0], (a[1] - b[1]) * 9 / 16) < SAME_MARK
 
 
-def pan(task, key: str, seconds: int):
+def pan(task, key: str, amount: int):
     """Pan the Cafe's camera one way: hold the key on the Steam client, or drag the floor on the emulator.
 
     Args:
         task: The running `DailyRunTask`, showing a Cafe.
         key: A pan key from `PANS`.
-        seconds: How long that hold lasts, from `PANS`.
+        amount: Seconds to hold the key on Steam, or drags to make on the emulator, from `PANS` or `DRAG_PANS`.
     """
     if not task.is_adb():
-        task.send_key(key, down_time=seconds)
+        task.send_key(key, down_time=amount)
         return
-    for _ in range(seconds * DRAGS_PER_SECOND):
+    for _ in range(amount):
         task.swipe_relative(*DRAGS[key], duration=DRAG_TIME, settle_time=DRAG_REST)
+
+
+def clear_rank_up(task):
+    """Tap away the "Relationship rank up!" card a pat can raise, which covers the Cafe until it is tapped.
+
+    Args:
+        task: The running `DailyRunTask`, just after a pat.
+    """
+    for _ in range(RANK_UP_TAPS):
+        task.next_frame()
+        if task.current_page({RANK_UP}) is None:
+            return
+        task.dismiss_popup(RANK_UP)
+        task.sleep(PAT_GAP)
 
 
 def enter_cafe(task) -> str:
@@ -565,9 +583,9 @@ class CafeHeadpatPart(CafePart):
         """
         task.wait_any({cafe}, hold=RETRY_AFTER)
         patted = 0
-        for holds in PANS:
-            for key, seconds in holds:
-                pan(task, key, seconds)
+        for holds in DRAG_PANS if task.is_adb() else PANS:
+            for key, amount in holds:
+                pan(task, key, amount)
             patted += self.pat_view(task)
         if task.current_page({cafe}) is None:
             task.click_relative(*FLOOR)
@@ -605,4 +623,5 @@ class CafeHeadpatPart(CafePart):
             else:
                 failed.append(point)
             task.sleep(PAT_GAP)
+            clear_rank_up(task)
         return patted
