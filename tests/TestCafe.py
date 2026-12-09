@@ -200,14 +200,16 @@ class TestCafe(BATestCase):
 
     def test_rows_tagged_with_a_cafe_are_passed_over(self):
         # Ako (Dress), third on the pinned list, carries a "No. 2" tag: she is in Cafe No. 2 already.
-        for frame, expected in [
-            (INVITE + "01_list_pinned", [0, 1, 3, 4]),
-            (INVITE + "03_list_rank_lowest_first", [0, 1, 2, 3, 4]),
+        for frame, expected, first in [
+            (INVITE + "01_list_pinned", [0, 1, 3, 4], None),
+            (INVITE + "03_list_rank_lowest_first", [0, 1, 2, 3, 4], "Noa"),
         ]:
             with self.subTest(frame=frame):
                 self.show(frame)
-                self.assertEqual([index for index, _ in free_rows(self.task)], expected)
-        self.assertEqual(free_rows(self.task)[0], (0, "Noa"))
+                rows = free_rows(self.task)
+                self.assertEqual([index for index, _ in rows], expected)
+                if first:
+                    self.assertEqual(rows[0], (0, first))
 
     def test_only_a_plain_invite_of_that_student_is_confirmed(self):
         for body, name, allowed in [
