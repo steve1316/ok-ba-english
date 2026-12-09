@@ -34,7 +34,7 @@ AFTER_INPUT = 1
 # JPEG quality for frames sent out. A 1080p frame comes to ~0.3 MB.
 QUALITY = 90
 # The functions a request may name, so a path can never reach anything else in the module.
-COMMANDS = ("status", "connect", "screenshot", "texts", "click", "swipe", "scroll", "press_key", "settings", "set_setting", "set_running")
+COMMANDS = ("ping", "status", "connect", "screenshot", "texts", "click", "swipe", "scroll", "press_key", "settings", "set_setting", "set_running")
 # Seconds since the last request before the title bar stops saying the MCP bridge is connected.
 STALE = 15
 # How often, in milliseconds, the title bar is brought up to date.
@@ -227,6 +227,10 @@ def _ensure_device():
         raise RuntimeError("the game or its emulator is not running - start it, then connect again")
     if not og.app.start_controller.start_device(initial_refresh_done=True):
         raise RuntimeError("the selected device could not be connected - see the app log")
+
+
+def ping() -> None:
+    """Do nothing. Serving the request is what marks the MCP helper as alive, and `status` would also try to reconnect a closed emulator."""
 
 
 def status() -> dict:
