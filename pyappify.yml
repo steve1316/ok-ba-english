@@ -1,0 +1,14 @@
+# pyappify re-reads this file from the checked-out tree on every launch and replaces the installed profile list with it.
+# The release workflow asserts git_url points at this repo before it builds.
+name: "ok-ba"
+icon: "icons/icon.ico"
+uac: true
+profiles:
+  - name: "en"
+    git_url: "https://github.com/steve1316/ok-ba-english.git"
+    admin: true
+    main_script: "main.py"
+    requires_python: "3.12"
+    requirements: "requirements.txt"
+    use_pythonw: true
+    show_add_defender: true
