@@ -32,6 +32,8 @@ decorator==5.3.2
     # via retry2
 deprecation==2.1.0
     # via adbutils
+dulwich==1.2.22
+    # via pyappify
 flatbuffers==25.12.19
     # via onnxruntime
 h11==0.16.0
@@ -67,12 +69,10 @@ ok-d3dshot==0.1.5
     # via ok-script
 ok-pyside-minimal==6.12.1
     # via ok-script
-ok-script==3.0.4
+ok-script==3.0.23
     # via -r requirements.in
 onnxocr-ppocrv5==0.0.18
-    # via
-    #   -r requirements.in
-    #   ok-script
+    # via -r requirements.in
 onnxruntime==1.28.0
     # via -r requirements.in
 opencc==1.2.0
@@ -97,7 +97,7 @@ psutil==7.2.2
     # via
     #   ok-script
     #   pycaw
-pyappify==1.0.23
+pyappify==1.0.27
     # via ok-script
 pycaw==20240210
     # via ok-script
@@ -171,6 +171,8 @@ typing-inspection==0.4.5
     #   mcp
     #   pydantic
 urllib3==2.8.0
-    # via requests
+    # via
+    #   dulwich
+    #   requests
 uvicorn==0.55.0
     # via mcp
