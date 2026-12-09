@@ -443,7 +443,7 @@ def picked_stages(labels: list[str], runs: list[int]) -> list[StageEntry]:
     Raises:
         ValueError: A label is not a stage, which only a hand-edited config can cause.
     """
-    return [parse_stage(label if count == 0 else f"{label} x{count}") for label, count in zip(labels, [*runs, *[DEFAULT_RUNS] * len(labels)])]
+    return [parse_stage(label)._replace(runs=count) for label, count in zip(labels, [*runs, *[DEFAULT_RUNS] * len(labels)])]
 
 
 class MissionPart(CampaignPart):

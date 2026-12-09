@@ -9,6 +9,8 @@ from typing import Any
 
 from ok import TaskDisabledException
 
+from src.fixes.order_list import LIST_RUNS
+from src.fixes.order_list import NEW_RUNS
 from src.fixes.task_icons import game_art
 from src.tasks.BaseBATask import ELAPSED_ROW
 from src.tasks.BaseBATask import LOG_ROW
@@ -153,13 +155,13 @@ class DailyRunTask(BaseBATask):
         kept = [position for position, name in enumerate(saved) if name in order]
         self.config[RUN_ORDER_OFF] = [new for new, old in enumerate(kept) if old in off]
         self.config[RUN_ORDER] = order
-        for setting in (setting for part in self.parts for setting in part.settings if setting.type and "list_runs" in setting.type):
+        for setting in (setting for part in self.parts for setting in part.settings if setting.type and LIST_RUNS in setting.type):
             # A pick that is no longer offered goes with its runs, and the rest keep theirs.
-            runs_key, picked = setting.type["list_runs"], self.config.get(setting.key) or []
+            runs_key, picked = setting.type[LIST_RUNS], self.config.get(setting.key) or []
             runs = self.config.get(runs_key) or []
             offered = [position for position, name in enumerate(picked) if name in setting.type["options_available"]]
             self.config[setting.key] = [picked[position] for position in offered]
-            self.config[runs_key] = [runs[position] if position < len(runs) else 1 for position in offered]
+            self.config[runs_key] = [runs[position] if position < len(runs) else NEW_RUNS for position in offered]
 
     def queued(self) -> list[tuple[Part, bool, str]]:
         """List the parts of the next run in order, from the Run Order and the switches.
