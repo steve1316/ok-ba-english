@@ -229,7 +229,7 @@ def _ensure_device():
         raise RuntimeError("the selected device could not be connected - see the app log")
 
 
-def ping():
+def ping() -> None:
     """Do nothing. Serving the request is what marks the MCP helper as alive, and `status` would also try to reconnect a closed emulator."""
 
 
