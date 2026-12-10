@@ -189,7 +189,7 @@ class DailyRunTask(BaseBATask):
         return {**dict.fromkeys((ELAPSED_ROW, LOG_ROW, SUMMARY_ROW), UNREAD), **parts}
 
     def run(self):
-        """Check the emulator display, run the first part and then the parts of each enabled, switched-on entry, then log one summary line.
+        """Check the emulator display, run the first part and then the parts of each enabled, switched-on entry, then end on the lobby.
 
         A part after a failed one starts from the lobby, since a failure can leave anything up, such as a Notice over the page it was on.
         """
@@ -215,5 +215,12 @@ class DailyRunTask(BaseBATask):
             self.results.append((part.name, result))
             ended = Counter(result for _, result in self.results)
             self.info[SUMMARY_ROW] = ", ".join(f"{ended[kind]} {kind.value.lower()}" for kind in Result if ended[kind])
+        if self.results:
+            try:
+                self.go_lobby()
+            except (TaskDisabledException, DangerousPopup):
+                raise
+            except Exception as error:
+                self.log_error("Going back to the Lobby failed", error)
         summary = ", ".join(f"{name} {result.value}" for name, result in self.results)
         self.log_info(f"Daily Run: {summary or 'nothing to do'}")
