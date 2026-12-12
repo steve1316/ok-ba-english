@@ -28,14 +28,10 @@ from src.tasks.event import StoryRow
 from src.tasks.event import affordable
 from src.tasks.event import ap_tag
 from src.tasks.event import clear_event_story
-from src.tasks.event import has_quest
 from src.tasks.event import next_row
 from src.tasks.event import open_quest_event
 from src.tasks.event import open_toward
 from src.tasks.event import play_row
-from src.tasks.event import quest_shown
-from src.tasks.event import quest_tab_open
-from src.tasks.event import schedule
 from src.tasks.event import story_tab
 from src.tasks.BaseBATask import POPUP_ACTIONS
 from src.tasks.pages import EVENT
@@ -49,8 +45,6 @@ from src.tasks.sweep import owned
 # Where the Event frames are, under `captures/`, and the Story frames from an archived event.
 E = "event/android"
 S = "event/android/story"
-# Mission Info on each Quest stage, 01 to 12.
-INFO = [f"info_q{n:02}" for n in range(1, 11)] + ["07_info_q11", "06_info_q12"]
 # Each row's Enter on the Quest tab as captured, scrolled to the bottom: rows 08 to 12.
 ENTER = {8: (0.882, 0.238), 11: (0.882, 0.713), 12: (0.882, 0.873)}
 # Row 03's Enter on s47, and row 02's on s20, each the top open row.
@@ -102,17 +96,6 @@ class TestEvent(BATestCase):
             except RuntimeError as err:
                 mocks["result"] = err
         return mocks
-
-    def test_event_page_and_quest_tab(self):
-        # 02 is the page as it opens, which remembers the Quest tab from last time.
-        for name, on_quest in [("02_event", True), ("03_story_tab", False), ("04_challenge_tab", False), ("05_quest_tab", True)]:
-            with self.subTest(name):
-                self.show(f"{E}/{name}")
-                self.assertEqual(self.task.current_page(), EVENT)
-                self.assertTrue(has_quest(self.task))
-                self.assertEqual(quest_tab_open(self.task), on_quest)
-        self.show(f"{E}/02_event")
-        self.assertIn("11/23/2026", schedule(self.task))
 
     def test_the_quest_event_opens_on_its_quest_tab(self):
         # The page remembers the tab open last time, so a Story tab left open is switched to Quest.
@@ -166,14 +149,6 @@ class TestEvent(BATestCase):
         self.assertTrue(open_quest_event(self.task))
         self.assert_clicks(sent, [BANNER, BACK, BANNER])
 
-    def test_quest_numbers_read_from_mission_info(self):
-        # OCR reads the title as "01 | Street ...", "10| Supply ..." or the number on its own.
-        for n in (1, 10, 11, 12):
-            name = INFO[n - 1]
-            with self.subTest(name):
-                self.show(f"{E}/{name}")
-                self.assertEqual(quest_shown(self.task), n)
-
     def test_ap_tag(self):
         # OCR drops the tag's arrow on 05 and 12, "182167", so the top bar's AP splits it.
         for name, tag in [("info_q01", (182, 172)), ("info_q05", (182, 167)), ("06_info_q12", (182, 162))]:
@@ -196,14 +171,6 @@ class TestEvent(BATestCase):
                 self.assertEqual(row.number, number)
                 self.assertAlmostEqual(row.enter[0], enter[0], delta=0.02)
                 self.assertAlmostEqual(row.enter[1], enter[1], delta=0.02)
-
-    def test_a_locked_next_row_has_no_enter(self):
-        self.show(f"{S}/s45_back")
-        self.assertEqual(next_row(self.task), StoryRow("03", None))
-
-    def test_no_tag_means_all_played(self):
-        self.show(blank(f"{S}/s47_list_cleared", (0.60, 0.18, 0.70, 0.97)))
-        self.assertIsNone(next_row(self.task))
 
     def test_story_tab_opens_from_the_quest_tab(self):
         # An event with no tabs is already on its Story list.

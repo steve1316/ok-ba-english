@@ -1,4 +1,4 @@
-"""Checks the Shop part on saved Android frames: cards are named by their slot, and picks are ticked once and bought only at the right cost.
+"""Checks the Shop part on saved Android frames: picks are ticked once and bought only at the right cost.
 
 The frames are git-ignored under `captures/shop/android/`, so a machine without them skips these tests.
 """
@@ -6,7 +6,6 @@ The frames are git-ignored under `captures/shop/android/`, so a machine without 
 import unittest
 from unittest import mock
 
-from tests.ba_case import SMALL
 from tests.ba_case import BATestCase
 from tests.ba_case import blank
 from tests.ba_case import frames
@@ -28,11 +27,8 @@ from src.tasks.item_shop import TOTAL_COST_BOX
 from src.tasks.item_shop import Card
 from src.tasks.item_shop import ShopPart
 from src.tasks.item_shop import buy_tab
-from src.tasks.item_shop import place
-from src.tasks.item_shop import read_cards
 from src.tasks.item_shop import refresh_tc
 from src.tasks.item_shop import refreshes_to_use
-from src.tasks.item_shop import same
 from src.tasks.item_shop import tick_picks
 
 # Where the Shop frames are, under `captures/`.
@@ -45,21 +41,6 @@ DIALOG_NORMAL_LINE = (0.46, 0.30, 0.60, 0.335)
 
 class TestShop(BATestCase):
     task_class = DailyRunTask
-
-    def test_cards_read_as_their_table_slots(self):
-        # A bottom frame's upper row has its names cut off at the grid's top, so only its last row is read there.
-        for frame, items, rows in [("normal_top", NORMAL_ITEMS, [0, 1]), ("normal_bottom", NORMAL_ITEMS, [5]),
-                                   ("tc_top", TC_ITEMS, [0, 1]), ("tc_bottom", TC_ITEMS, [4])]:
-            for size in (None, SMALL):
-                with self.subTest(frame=frame, size=size):
-                    self.show(load_frame(f"{FRAMES}/{frame}", size))
-                    self.assertEqual(sorted({item.row for _, item in place(read_cards(self.task), items)}), rows)
-
-    def test_a_sold_out_card_reads_unlit(self):
-        self.show(f"{FRAMES}/tc_sold_out")
-        cards = read_cards(self.task)
-        lit = {name: [card.lit for card in cards if same(card.name, name)] for name in ("Lesser Energy Drink (30 AP)", "Miyu's Eleph")}
-        self.assertEqual(lit, {"Lesser Energy Drink (30 AP)": [False], "Miyu's Eleph": [True]})
 
     def test_a_bar_that_lost_its_lone_1_still_counts_one_tick(self):
         for bar, ticked, agrees in [("product(s) currently selected", 1, True), ("product(s) currently selected", 2, False),

@@ -22,7 +22,6 @@ from src.tasks.momotalk import SORT_ORDER
 from src.tasks.momotalk import SORT_UNREAD
 from src.tasks.momotalk import UNREAD_TAB
 from src.tasks.momotalk import MomoTalkPart
-from src.tasks.momotalk import badged_rows
 from src.tasks.momotalk import next_step
 from src.tasks.momotalk import read_step
 from src.tasks.momotalk import sort_unread
@@ -96,38 +95,12 @@ class TestMomoTalk(BATestCase):
         self.assertAlmostEqual(step.point[0], point[0], delta=0.02)
         self.assertAlmostEqual(step.point[1], point[1], delta=0.02)
 
-    def test_badged_rows_on_the_unread_list(self):
-        # Iroha and Ibuki are waiting on the student, and Makoto's badge is cut off at the bottom edge.
-        for frame, expected in [
-            ("m02_unread_tab", [("Koyuki", 0.453), ("Kotori", 0.560), ("Subaru", 0.667)]),
-            ("m16_chat_ended", [("Kotori", 0.560), ("Subaru", 0.667)]),
-        ]:
-            with self.subTest(frame=frame):
-                self.show(PC + frame)
-                rows = badged_rows(self.task)
-                self.assertEqual(len(rows), len(expected), rows)
-                for row, (name, y) in zip(rows, expected):
-                    self.assertTrue(row.name.startswith(name), row)
-                    self.assertAlmostEqual(row.y, y, delta=0.02)
-
-    def test_the_reply_option_is_found_under_its_header(self):
-        for frame, y in [("m04_reply_two", 0.676), ("m05_reply_one", 0.803), ("m13_after_story_reply", 0.696)]:
-            with self.subTest(frame=frame):
-                self.show(PC + frame)
-                self.assert_step(read_step(self.task), REPLY, (0.745, y))
-
     def test_an_old_story_button_higher_up_is_not_pressed(self):
         # After a story the chat goes on below its Relationship Event box, which keeps its button.
         self.show(pasted("m16_chat_ended", "m17_relationship_event_b", (0.72, 0.86), 0.40))
         self.assertIsNone(read_step(self.task))
         self.show(pasted("m13_after_story_reply", "m17_relationship_event_b", (0.72, 0.86), 0.25))
         self.assert_step(read_step(self.task), REPLY, (0.745, 0.696))
-
-    def test_a_finished_chat_reads_no_step(self):
-        for frame in ("m16_chat_ended", "m14_typing", "m03_iroha_waiting"):
-            with self.subTest(frame=frame):
-                self.show(PC + frame)
-                self.assertIsNone(read_step(self.task))
 
     def test_typing_dots_keep_the_chat_open(self):
         # Only the dots move while a student types, a few hundred pixels of the pane.

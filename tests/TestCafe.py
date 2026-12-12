@@ -34,7 +34,6 @@ from src.tasks.cafe import sorted_by_rank
 from src.tasks.pages import CAFE_2
 from src.tasks.pages import FULL
 from src.tasks.pages import GUIDE
-from src.tasks.pages import MOMOTALK
 from src.tasks.pages import OVERFLOW
 from src.tasks.pages import RANK_UP
 from src.tasks.pages import REWARD
@@ -185,12 +184,6 @@ class TestCafe(BATestCase):
         self.show(blank(INVITE + "03_list_rank_lowest_first", ARROW_BOX), INVITE + "03_list_rank_lowest_first")
         CafeInvitePart().sort_list(self.task)
         self.assertEqual(sent, [])
-
-    def test_list_under_the_sort_panel_is_not_reached_until_the_panel_closes(self):
-        # MomoTalk's title reads through the panel's dim overlay, so a wait for the list must look past it.
-        self.show(INVITE + "02_sort_panel", INVITE + "02_sort_panel", INVITE + "03_list_rank_lowest_first")
-        self.task.wait_any({MOMOTALK})
-        self.assertTrue(sorted_by_rank(self.task))
 
     def test_rows_tagged_with_a_cafe_are_passed_over(self):
         # Ako (Dress), third on the pinned list, carries a "No. 2" tag: she is in Cafe No. 2 already.

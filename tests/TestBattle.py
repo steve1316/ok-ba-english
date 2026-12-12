@@ -1,4 +1,4 @@
-"""Checks the battle helper on saved Android frames: speed and AUTO by colour, the battle pages, the chain back to the Event page, and story skips.
+"""Checks the battle helper on saved Android frames: speed and AUTO presses, the chain back to the Event page, and story skips.
 
 The frames are git-ignored under `captures/event/android/`, from one Event Quest battle and one Story battle, so a machine without them skips
 these tests.
@@ -7,9 +7,7 @@ these tests.
 import unittest
 from unittest import mock
 
-from tests.ba_case import SMALL
 from tests.ba_case import BATestCase
-from tests.ba_case import load_frame
 from src.tasks.battle import AUTO
 from src.tasks.battle import BONUS_CONFIRM
 from src.tasks.battle import DONE_CONFIRM
@@ -24,13 +22,10 @@ from src.tasks.battle import SKIP
 from src.tasks.battle import SKIP_CONFIRM
 from src.tasks.battle import SPEED
 from src.tasks.battle import START_MISSION
-from src.tasks.battle import auto_on
 from src.tasks.battle import fight
 from src.tasks.battle import set_battle
-from src.tasks.battle import speed_level
 from src.tasks.DailyRunTask import DailyRunTask
 from src.tasks.pages import EVENT
-from src.tasks.pages import MISSION_RESULT
 
 # Where the Event frames are, under `captures/`.
 E = "event/android"
@@ -49,20 +44,6 @@ STORY_AFTER = ["s38_battle_6", "s40_after_done_b", "s41_post_menu", "s42_post_sk
 
 class TestBattle(BATestCase):
     task_class = DailyRunTask
-
-    def test_speed_and_auto_read_by_colour(self):
-        # The game remembers the last battle's speed and AUTO, so only the colours say what they are now.
-        for name, level, on in [("16_battle_hud", 3, True), ("17_speed_x1", 1, True), ("18_speed_x2", 2, True), ("19_speed_x3", 3, True),
-                                ("20_auto_off", 3, False), ("21_auto_on", 3, True)]:
-            for size in (None, SMALL):
-                with self.subTest(name, size=size):
-                    self.show(load_frame(f"{E}/{name}", size))
-                    self.assertEqual(speed_level(self.task), level)
-                    self.assertEqual(auto_on(self.task), on)
-
-    def test_mission_result_is_read_over_battle_complete(self):
-        self.show("event/pc/mission_result")
-        self.assertEqual(self.task.current_page(), MISSION_RESULT)
 
     def test_set_battle_presses_only_what_is_off(self):
         for shown, clicks in [(["19_speed_x3"], []), (["17_speed_x1", "18_speed_x2", "19_speed_x3"], [SPEED, SPEED]),

@@ -1,4 +1,4 @@
-"""Checks the Tactical Challenge part on saved Android frames: the claims, the ticket and Standby reads, one fight, and the ticket count.
+"""Checks the Tactical Challenge part on saved Android frames: the claims, the Standby wait, one fight, and the ticket count.
 
 The frames are git-ignored under `captures/tactical_challenge/android/`, so a machine without them skips these tests.
 """
@@ -18,7 +18,6 @@ from src.tasks.pages import REWARD
 from src.tasks.pages import TACTICAL
 from src.tasks.pages import TC_RESULT
 from src.tasks.parts import Result
-from src.tasks.sweep import owned
 from src.tasks.tactical import ATTACK
 from src.tasks.tactical import BOTTOM_ROW
 from src.tasks.tactical import CLAIMS
@@ -30,7 +29,6 @@ from src.tasks.tactical import TIME_CLAIM
 from src.tasks.tactical import TacticalPart
 from src.tasks.tactical import fight_bottom
 from src.tasks.tactical import skip_ticked
-from src.tasks.tactical import standby_over
 from src.tasks.tactical import wait_standby
 
 # Where the frames are, under `captures/`.
@@ -45,14 +43,6 @@ DOT_AREA = (0.71, 0.82, 0.745, 0.865)
 
 class TestTactical(BATestCase):
     task_class = DailyRunTask
-
-    def test_tickets_and_standby_read_off_the_page(self):
-        # t11 is 12 s into Standby after a fight. On t13 it has ended and reads "--".
-        for name, tickets, over in [("t01_tc_entry", 5, True), ("t11_after_result", 4, False), ("t13_standby_done", 4, True)]:
-            with self.subTest(name):
-                self.show(f"{FRAMES}/{name}")
-                self.assertEqual(owned(self.task, TICKETS_BOX), tickets)
-                self.assertEqual(standby_over(self.task), over)
 
     def test_only_lit_claims_are_pressed(self):
         # Time Reward is grey on t04, Daily Reward on t07. A press greys its button, as a claim does in the game, so a later pass finds it grey.

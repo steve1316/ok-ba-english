@@ -116,6 +116,8 @@ SCREENS = {
     "momotalk/pc/m09_story_screen": "story",
     "momotalk/pc/m11_skip_summary": "story_skip",
     "momotalk/pc/m12_reward": "reward",
+    # Mission Result sits over Battle Complete.
+    "event/pc/mission_result": "mission_result",
 }
 
 
