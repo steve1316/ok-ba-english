@@ -41,7 +41,7 @@ SKIP = (0.498, 0.708)
 OCR_INIT_TIMEOUT = 60
 # Seconds `wait_any` holds a new page in tests. Zero, so a wait costs no time. The settle test puts the real hold back.
 TEST_SETTLE = 0.0
-# OCR engine results by crop, kept for the whole module. Tests show the same saved frames over and over, and OCR gives the same answer for the same pixels.
+# OCR engine results by crop, kept for the whole module. Tests repeat the same saved frames, and OCR answers the same for the same pixels.
 OCR_RESULTS: dict[tuple, list] = {}
 # The engine's own `ocr`, which `cached_ocr` calls on a crop it has not seen.
 ENGINE_OCR = ONNXPaddleOcr.ocr
@@ -100,21 +100,19 @@ def blank(name: str, *boxes: tuple[float, float, float, float], size: tuple[int,
     return frame
 
 
-def cached_ocr(engine: ONNXPaddleOcr, img: np.ndarray, *args, **kwargs) -> list:
+def cached_ocr(engine: ONNXPaddleOcr, img: np.ndarray) -> list:
     """Read a crop through the OCR engine once, then answer the same pixels from `OCR_RESULTS`.
 
     Args:
-        engine: The ok-script OCR engine the call was made on.
+        engine: The OCR engine ok-script made the call on.
         img: The cropped, possibly upscaled, image ok-script hands the engine.
-        *args: The engine's other positional flags, passed through.
-        **kwargs: The engine's other keyword flags, passed through.
 
     Returns:
         A copy of the engine's result, since ok-script turns it into boxes that callers then move.
     """
-    key = (hashlib.blake2b(np.ascontiguousarray(img).tobytes(), digest_size=16).digest(), img.shape, args, tuple(sorted(kwargs.items())))
+    key = (hashlib.blake2b(img.tobytes(), digest_size=16).digest(), img.shape)
     if key not in OCR_RESULTS:
-        OCR_RESULTS[key] = ENGINE_OCR(engine, img, *args, **kwargs)
+        OCR_RESULTS[key] = ENGINE_OCR(engine, img)
     return copy.deepcopy(OCR_RESULTS[key])
 
 
