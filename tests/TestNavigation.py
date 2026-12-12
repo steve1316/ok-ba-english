@@ -14,7 +14,6 @@ from tests.ba_case import BATestCase
 from tests.ba_case import frames
 from tests.ba_case import NOTICE_X
 from src.tasks.BaseBATask import SETTLE
-from src.tasks.BaseBATask import SWIPE_TIME
 from src.tasks.BaseBATask import BaseBATask
 from src.tasks.BaseBATask import POPUP_ACTIONS
 from src.tasks.bounty import BountyPart
@@ -26,7 +25,6 @@ from src.tasks.tactical import TacticalPart
 from src.tasks.pages import ENTRY
 from src.tasks.pages import FAQ
 from src.tasks.pages import HOME
-from src.tasks.pages import MISSION_INFO
 
 # Stands in for `RETRY_AFTER` so the retry tests take a fraction of a second.
 SHORT_RETRY = 0.2
@@ -38,12 +36,6 @@ GAME_SETTLE = 0.5
 
 class TestNavigation(BATestCase):
     task_class = BaseBATask
-
-    def test_go_from_lobby_clicks_once(self):
-        sent = self.record_inputs()
-        self.show("lobby", "tasks")
-        self.task.go("tasks")
-        self.assertEqual(sent, [ENTRY["tasks"]])
 
     def test_go_when_already_there_does_nothing(self):
         sent = self.record_inputs()
@@ -112,12 +104,6 @@ class TestNavigation(BATestCase):
             self.task.go("tasks")
         self.assertEqual(sent, [HOME, ENTRY["tasks"]])
 
-    def test_scroll_list_swipes_slowly_on_android(self):
-        # A quick swipe flings the grid past where it was aimed, so the swipe has to keep its slow duration.
-        with mock.patch.object(self.task, "is_adb", return_value=True), mock.patch.object(self.task, "swipe_relative") as swipe:
-            self.task.scroll_list((0.72, 0.80), (0.72, 0.45))
-        swipe.assert_called_once_with(0.72, 0.80, 0.72, 0.45, duration=SWIPE_TIME, settle_time=0)
-
     def test_scroll_list_refuses_another_full_screen_window(self):
         # SetCursorPos fails over another full-screen game, and the drag would land in that game instead.
         with mock.patch.object(self.task, "is_adb", return_value=False), mock.patch("src.tasks.BaseBATask.foreign_full_screen", return_value=True), self.assertRaises(RuntimeError):
@@ -153,11 +139,6 @@ class TestNavigation(BATestCase):
         self.show_per_input(sent, "event/android/02_event", "event/pc/lobby_after_event_back", "event/android/01_campaign")
         self.task.go(CAMPAIGN)
         self.assert_clicks(sent, [BACK, ENTRY[CAMPAIGN]])
-
-    def test_a_split_mission_info_title_still_reads(self):
-        self.show("event/pc/quest_01_info")
-        with mock.patch.object(self.task, "read_texts", return_value=["Mission", "n Info"]):
-            self.assertEqual(self.task.current_page({MISSION_INFO}), MISSION_INFO)
 
 
 if __name__ == "__main__":

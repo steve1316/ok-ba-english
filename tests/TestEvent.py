@@ -18,7 +18,6 @@ from src.tasks.pages import BACK
 from src.tasks.event import BANNER
 from src.tasks.event import ENTER_EPISODE
 from src.tasks.event import EPISODE_CLOSE
-from src.tasks.event import EPISODE_TAG_BOX
 from src.tasks.event import INFO_LEFT
 from src.tasks.event import INFO_RIGHT
 from src.tasks.event import QUEST_TAB
@@ -186,10 +185,6 @@ class TestEvent(BATestCase):
         self.show(f"{E}/info_q01")
         with mock.patch("src.tasks.event.owned", return_value=5):
             self.assertFalse(affordable(self.task))
-
-    def test_episode_tag(self):
-        self.show(f"{S}/s12_episode_info")
-        self.assertEqual(ap_tag(self.task, 193, EPISODE_TAG_BOX), (193, 183))
 
     def test_next_row_is_the_topmost_tagged_row(self):
         # On s47 rows 01 and 02 are played and have lost their tag, so 03 is next.

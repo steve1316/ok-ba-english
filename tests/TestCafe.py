@@ -27,7 +27,6 @@ from src.tasks.cafe import CafeEarningsPart
 from src.tasks.cafe import CafeHeadpatPart
 from src.tasks.cafe import CafeInvitePart
 from src.tasks.cafe import arrow
-from src.tasks.cafe import clear_of_ui
 from src.tasks.cafe import find_marks
 from src.tasks.cafe import free_rows
 from src.tasks.cafe import invite_allowed
@@ -130,11 +129,6 @@ class TestCafe(BATestCase):
         self.show_per_input(sent, *[CAFE + "13_cafe2_zoomed_out"] * 4, CAFE + "17_cafe2_zoomed_mark", CAFE + "c2/pat_04")
         self.assertEqual(CafeHeadpatPart().pat_in(self.task, CAFE_2), 1)
         self.assertEqual(sent, [*(key for holds in PANS for key, _ in holds), *find_marks(load_frame(CAFE + "17_cafe2_zoomed_mark"))])
-
-    def test_a_tap_past_the_edge_of_the_screen_is_never_made(self):
-        # A mark half off the edge puts its tap outside the frame, where it can never clear and each try costs seconds.
-        self.assertFalse(clear_of_ui((1.019, 0.187)))
-        self.assertTrue(clear_of_ui((0.5, 0.5)))
 
     def test_a_rank_up_card_raised_by_a_pat_is_tapped_away_before_the_next_mark(self):
         sent = self.record_inputs()

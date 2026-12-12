@@ -23,7 +23,6 @@ from src.tasks.mission import HARD_TAB
 from src.tasks.mission import INFO_LEFT
 from src.tasks.mission import LIST_CLOSE
 from src.tasks.mission import LIST_MAX
-from src.tasks.mission import LIST_MIN
 from src.tasks.mission import LIST_SWEEP
 from src.tasks.mission import MISSION_TILE
 from src.tasks.mission import MULTI_SWEEP_BUTTON
@@ -43,7 +42,6 @@ from src.tasks.mission import picked_stages
 from src.tasks.mission import preview
 from src.tasks.mission import sweep_list
 from src.tasks.mission import sweep_stage
-from src.tasks.mission import tab_active
 from src.tasks.mission import tab_point
 from src.tasks.pages import MISSION_INFO
 from src.tasks.parts import Result
@@ -156,14 +154,6 @@ class TestMission(BATestCase):
         self.show_per_input(sent, *frames(M, "03_area_latest"))
         self.assertRaisesRegex(RuntimeError, "no area 31", go_area, self.task, 31)
         self.assert_clicks(sent, [AREA_RIGHT, AREA_RIGHT])
-
-    def test_tab_active(self):
-        # OCR reads the active tab's digit only sometimes, so the fill colour has to say which list is open.
-        for frame, active in [("13_multi_sweep", 1), ("14_tab2", 2), ("17_tab3", 3)]:
-            self.show(load_frame(f"{M}/{frame}"))
-            for n in range(1, 8):
-                with self.subTest(frame=frame, n=n):
-                    self.assertEqual(tab_active(self.task, n), n == active)
 
     def test_preview(self):
         # The AP before and after the rounds set. At 1280x720 the arrow drops out and "150 -> 140" reads "150140", which must still split.

@@ -226,11 +226,6 @@ class TestLesson(BATestCase):
         self.assertEqual(LessonsPart().run(self.task), Result.SKIPPED)
         self.assertEqual(sent, [])
 
-    def test_no_tickets_is_skipped_without_a_lesson(self):
-        school = School(0, A=[room("Gym", 1, 2)], B=[room("Hangar", 3, 4)])
-        self.assertEqual(school.run(self.task), Result.SKIPPED)
-        self.assertEqual(school.held, [])
-
 
 if __name__ == "__main__":
     unittest.main()

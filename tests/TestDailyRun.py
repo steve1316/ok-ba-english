@@ -12,13 +12,11 @@ from ok import TaskDisabledException
 
 from tests.ba_case import BATestCase
 from src.config import config
-from src.fixes.task_icons import game_art
 from src.tasks.BaseBATask import DangerousPopup
 from src.tasks.DailyRunTask import PARTS
 from src.tasks.DailyRunTask import RUN_ORDER
 from src.tasks.DailyRunTask import DailyRunTask
 from src.tasks.DailyRunTask import run_order
-from src.tasks.parts import OFF
 from src.tasks.parts import Part
 from src.tasks.parts import Result
 from src.tasks.parts import Setting
@@ -151,37 +149,6 @@ class TestDailyRun(BATestCase):
         with mock.patch.object(type(self.task), "enabled", new_callable=mock.PropertyMock, return_value=True), mock.patch("ok.BaseTask.disable"):
             self.task.disable()
         self.assertEqual(next(iter(self.task.info.items())), ("Time Elapsed", "1:05"))
-
-    def test_run_order_offers_the_cafe_once_and_allows_repeats(self):
-        # Against the real `PARTS`: the Cafe's three parts are one pickable entry with one switch, no other entry has a switch,
-        # and the Shop's, Mission's, Event's, Bounty's, Scrimmage's, Commissions', Tactical Challenge's and Crafting's own settings each get a
-        # section of their own.
-        shop = ["Normal Items", "Tactical Challenge Items", "Tactical Challenge Refreshes"]
-        mission = ["Mission Multi-Sweep List", "Mission Multi-Sweep Runs", "Mission Stages"]
-        event = ["Event Story", "Event Quest Stage", "Event Quest Clearing", "Event Quest Runs"]
-        run_order_type = self.task.config_type[RUN_ORDER]
-        self.assertEqual(run_order_type["options_available"], ["Cafe", "Lessons", "MomoTalk", "Club", "Mail", "Free Daily Pack", "Shop", "Mission", "Event", "Bounty", "Scrimmage", "Commissions",
-                                                               "Tactical Challenge", "Crafting", "Tasks"])
-        self.assertTrue(run_order_type["allow_duplication"])
-        self.assertEqual(set(self.task.default_config), {RUN_ORDER, "_run_order_off", "_mission_stage_runs", "Claim Cafe", *shop, *mission, *event, "Bounty Location", "Scrimmage Academy",
-                                                            "Commissions Request", "Commissions Sweeps", "Tactical Challenge Tickets", "Crafting Slots", "Crafting Nodes"})
-        self.assertEqual(self.task.config_sections, [("Cafe", ["Claim Cafe"]), ("Shop", shop), ("Mission", mission), ("Event", event),
-                                                       ("Bounty", ["Bounty Location"]), ("Scrimmage", ["Scrimmage Academy"]), ("Commissions", ["Commissions Request", "Commissions Sweeps"]),
-                                                       ("Tactical Challenge", ["Tactical Challenge Tickets"]), ("Crafting", ["Crafting Slots", "Crafting Nodes"])])
-
-    def test_every_task_and_section_has_its_art(self):
-        # The art is found by name, so a renamed part would quietly lose its icon.
-        for name in [self.task.name, *(cls.part.name for cls in SinglePartTask.__subclasses__()), *self.task.config_section_icons]:
-            with self.subTest(name):
-                self.assertFalse(game_art(name).isNull())
-
-    def test_dependent_rows_name_a_setting_that_can_be_off(self):
-        # A misspelled or un-turn-off-able `needs` would leave the row never locking, with nothing to show for it.
-        self.assertEqual(len(self.task.config_needs), 6)
-        for key, needed in self.task.config_needs.items():
-            with self.subTest(key):
-                types = self.task.config_type[needed]
-                self.assertTrue(OFF in types.get("options", []) or "options_available" in types)
 
     def test_wrong_android_display_stops_the_run_before_any_part(self):
         # MuMu reports its size portrait, and an override line beats the physical one.

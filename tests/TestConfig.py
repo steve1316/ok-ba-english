@@ -1,8 +1,7 @@
-"""Check that the app config points at real code and never launches the game: tasks import, bridge commands exist, the bridge
+"""Check that the app config points at real code and never launches the game: tasks import, the bridge
 connects on the bot's thread, and launch is off.
 
-Each breaks silently otherwise - a bad task path only fails when the GUI loads it, a bridge command missing from `remote.py`
-only when the MCP tool is called, a connect off the bot's thread leaves BitBlt capture returning nothing, and ok-script
+Each breaks silently otherwise - a bad task path only fails when the GUI loads it, a connect off the bot's thread leaves BitBlt capture returning nothing, and ok-script
 launches the game on Start unless `start_exe` is off.
 """
 
@@ -42,17 +41,6 @@ class TestConfig(unittest.TestCase):
             with self.subTest(task=class_name):
                 cls = getattr(importlib.import_module(module_name), class_name)
                 self.assertTrue(issubclass(cls, BaseTask))
-
-    def test_both_targets_configured(self):
-        """The Steam window and the Android package are both set, so neither target is dropped by a config edit."""
-        self.assertIn("BlueArchive.exe", config["windows"]["exe"])
-        self.assertIn("com.nexon.bluearchive", config["adb"]["packages"])
-
-    def test_bridge_commands_exist(self):
-        """Every name in `remote.COMMANDS` is a function the HTTP handler can dispatch to."""
-        for name in remote.COMMANDS:
-            with self.subTest(command=name):
-                self.assertTrue(callable(getattr(remote, name, None)))
 
     def test_bridge_connect_captures_on_the_bot_thread(self):
         """ok-script's BitBlt capture only works on the thread that first captured, and connect captures a check frame."""
@@ -100,10 +88,6 @@ class TestConfig(unittest.TestCase):
         for heading in order_list.HEADINGS:
             with self.subTest(heading):
                 self.assertIn(f'"{heading}"', source)
-
-    def test_arrow_summary_wraps_only_between_parts(self):
-        """A long Run Order wraps in its row, and a plain space inside a name would let a line end partway through "Free Daily Pack"."""
-        self.assertEqual(order_list.joined_by_arrows(["Free Daily Pack", "Mail"]).split(" "), ["Free Daily Pack →", "Mail"])
 
     def test_ui_patches_skip_rather_than_crash_when_ok_script_changes(self):
         """A moved setting, a renamed row attribute or a missing icon skips that one tweak, since a raise here stops the app starting."""

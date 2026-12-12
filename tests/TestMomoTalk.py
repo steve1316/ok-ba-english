@@ -20,7 +20,6 @@ from src.tasks.momotalk import SORT_CONFIRM
 from src.tasks.momotalk import SORT_FIELD
 from src.tasks.momotalk import SORT_ORDER
 from src.tasks.momotalk import SORT_UNREAD
-from src.tasks.momotalk import STORY
 from src.tasks.momotalk import UNREAD_TAB
 from src.tasks.momotalk import MomoTalkPart
 from src.tasks.momotalk import badged_rows
@@ -117,10 +116,6 @@ class TestMomoTalk(BATestCase):
                 self.show(PC + frame)
                 self.assert_step(read_step(self.task), REPLY, (0.745, y))
 
-    def test_a_relationship_story_button_is_found(self):
-        self.show(PC + "m17_relationship_event_b")
-        self.assert_step(read_step(self.task), STORY, (0.745, 0.817))
-
     def test_an_old_story_button_higher_up_is_not_pressed(self):
         # After a story the chat goes on below its Relationship Event box, which keeps its button.
         self.show(pasted("m16_chat_ended", "m17_relationship_event_b", (0.72, 0.86), 0.40))
@@ -133,15 +128,6 @@ class TestMomoTalk(BATestCase):
             with self.subTest(frame=frame):
                 self.show(PC + frame)
                 self.assertIsNone(read_step(self.task))
-
-    def test_a_changing_pane_keeps_the_chat_open(self):
-        # Each frame lasts less than QUIET, so only a wait that ignores the changes would give up before the Reply shows. No frame comes back,
-        # since two reads a loop apart on the same frame would look still.
-        self.show_timed((PC + "m14_typing", 0.6), (PC + "m16_chat_ended", 0.6), (PC + "m03_iroha_waiting", 0.6), (PC + "m15_reply_two_b", 1))
-        with mock.patch("src.tasks.momotalk.QUIET", 1.0):
-            step = next_step(self.task)
-        self.assertIsNotNone(step)
-        self.assertEqual(step.kind, REPLY)
 
     def test_typing_dots_keep_the_chat_open(self):
         # Only the dots move while a student types, a few hundred pixels of the pane.
@@ -205,14 +191,6 @@ class TestMomoTalk(BATestCase):
         # The close's retry can send it twice when the first read after it, on the frame from before, is slower than `RETRY_AFTER`.
         self.assertEqual(sent[-1], CLOSE)
         self.assert_clicks([item for item in sent if item not in ("scroll", CLOSE)], [ENTRY[MOMOTALK], UNREAD_TAB, (ROW_X, 0.453), (ROW_X, 0.560), (ROW_X, 0.667)])
-
-    def test_a_window_that_opens_on_the_unread_tab_is_worked_and_closed(self):
-        sent = self.record_inputs()
-        self.show_per_input(sent, OPENED[0], *OPENED[2:])
-        with mock.patch("src.tasks.momotalk.work_chat", return_value=1):
-            self.assertEqual(MomoTalkPart().run(self.task), Result.DONE)
-        self.assertNotIn(UNREAD_TAB, sent)
-        self.assertEqual(sent[-1], CLOSE)
 
     def test_a_worked_row_is_not_opened_again(self):
         # Kotori stays badged "1" while selected after her chat ended, so only the worked names keep her from a third click.

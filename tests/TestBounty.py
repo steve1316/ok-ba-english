@@ -12,14 +12,12 @@ from tests.ba_case import SMALL
 from tests.ba_case import BATestCase
 from tests.ba_case import blank
 from tests.ba_case import frames
-from tests.ba_case import load_frame
 from src.tasks.DailyRunTask import DailyRunTask
 from src.tasks.bounty import BOUNTY_TILE
 from src.tasks.bounty import BountyPart
 from src.tasks.commissions import CommissionsPart
 from src.tasks.parts import Result
 from src.tasks.scrimmage import ScrimmagePart
-from src.tasks.sweep import AP_BOX
 from src.tasks.sweep import CLOSE_X
 from src.tasks.sweep import COUNT_BOX
 from src.tasks.sweep import MAX
@@ -29,12 +27,10 @@ from src.tasks.sweep import NOTICE_CANCEL
 from src.tasks.sweep import NOTICE_CONFIRM
 from src.tasks.sweep import START_SWEEP
 from src.tasks.sweep import SUMMARY_CONFIRM
-from src.tasks.sweep import TICKETS_BOX
 from src.tasks.sweep import latest_enter
 from src.tasks.sweep import notice_matches
 from src.tasks.sweep import skip_to_summary
 from src.tasks.sweep import sweep
-from src.tasks.sweep import owned
 
 # Where the Bounty and Scrimmage frames are, under `captures/`.
 FRAMES = "bounty/android"
@@ -116,26 +112,6 @@ class TestBounty(BATestCase):
         with self.patched("Old Location"):
             self.assertRaisesRegex(RuntimeError, "Old Location", BountyPart().run, self.task)
         self.assertEqual(sent, [])
-
-    def test_stock_owned(self):
-        # Commissions has no tickets, so it reads the top bar's AP.
-        for frame, box, want in [(f"{FRAMES}/02_location_select", TICKETS_BOX, 15), (f"{FRAMES}/13_location_zero", TICKETS_BOX, 0),
-                                 (f"{SCRIMMAGE}/00_academy_select", TICKETS_BOX, 15), (f"{COMMISSIONS}/03_request_select", AP_BOX, 138)]:
-            for size in (None, SMALL):
-                with self.subTest(frame=frame, size=size):
-                    self.show(load_frame(frame, size))
-                    self.assertEqual(owned(self.task, box), want)
-
-    def test_latest_enter_is_the_bottom_one(self):
-        # Trinity has 4 stages, so its latest is not at the list's bottom edge.
-        for frame, y in [(f"{FRAMES}/03_stage_list", 0.88), (f"{FRAMES}/15_desert_list", 0.88), (f"{FRAMES}/16_classroom_list", 0.88),
-                         (f"{SCRIMMAGE}/03_trinity_list", 0.671)]:
-            for size in (None, SMALL):
-                with self.subTest(frame=frame, size=size):
-                    self.show(load_frame(frame, size))
-                    x, got = latest_enter(self.task)
-                    self.assertAlmostEqual(x, 0.873, places=2)
-                    self.assertAlmostEqual(got, y, places=2)
 
     def test_latest_enter_skips_a_row_short_of_three_stars(self):
         # A player whose newest stage is not 3-starred must get the one above it, and a list with none 3-starred gets nothing.

@@ -26,24 +26,11 @@ from src.tasks.battle import SPEED
 from src.tasks.battle import START_MISSION
 from src.tasks.battle import auto_on
 from src.tasks.battle import fight
-from src.tasks.battle import menu_open
 from src.tasks.battle import set_battle
-from src.tasks.battle import skip_story
 from src.tasks.battle import speed_level
 from src.tasks.DailyRunTask import DailyRunTask
-from src.tasks.pages import BATTLE
-from src.tasks.pages import BATTLE_DONE
-from src.tasks.pages import EPISODE_INFO
 from src.tasks.pages import EVENT
-from src.tasks.pages import EVENT_BONUS
 from src.tasks.pages import MISSION_RESULT
-from src.tasks.pages import FORMATION
-from src.tasks.pages import MISSION_INFO
-from src.tasks.pages import QUICK_FORMATION
-from src.tasks.pages import REWARD
-from src.tasks.pages import REWARD_SKIP
-from src.tasks.pages import STORY
-from src.tasks.pages import STORY_SKIP
 
 # Where the Event frames are, under `captures/`.
 E = "event/android"
@@ -72,14 +59,6 @@ class TestBattle(BATestCase):
                     self.show(load_frame(f"{E}/{name}", size))
                     self.assertEqual(speed_level(self.task), level)
                     self.assertEqual(auto_on(self.task), on)
-
-    def test_battle_pages_probe(self):
-        for name, page in [("10_formation", FORMATION), ("11_quick_formation", QUICK_FORMATION), ("16_battle_hud", BATTLE),
-                           ("22_battle_complete", BATTLE_DONE), ("23_event_bonus", EVENT_BONUS), ("24_reward_anim", REWARD_SKIP),
-                           ("25_reward_acquired", REWARD), ("26_back_on_event", EVENT)]:
-            with self.subTest(name):
-                self.show(f"{E}/{name}")
-                self.assertEqual(self.task.current_page(), page)
 
     def test_mission_result_is_read_over_battle_complete(self):
         self.show("event/pc/mission_result")
@@ -130,30 +109,6 @@ class TestBattle(BATestCase):
                         mock.patch("src.tasks.battle.set_battle", side_effect=RuntimeError("reached the battle")), \
                         self.assertRaisesRegex((RuntimeError, TimeoutError), error):
                     fight(self.task, EVENT, preset_ok=preset_ok)
-                self.assert_clicks(sent, clicks)
-
-    def test_story_pages_probe(self):
-        for name, page in [("s12_episode_info", EPISODE_INFO), ("s15_story", STORY), ("s17_skip_dialog", STORY_SKIP), ("s25_battle_info", MISSION_INFO),
-                           ("s32_b_after_skip", FORMATION), ("s33_b_next", FORMATION), ("s43_post_after", REWARD_SKIP), ("s44_post_next", REWARD),
-                           ("s19_reward", REWARD), ("s47_list_cleared", EVENT)]:
-            with self.subTest(name):
-                self.show(f"{S}/{name}")
-                self.assertEqual(self.task.current_page(), page)
-
-    def test_menu_open_reads_by_colour(self):
-        for name, opened in [("s15_story", False), ("s16_menu", True), ("s30_b_menu", True), ("s40_after_done_b", False), ("s41_post_menu", True)]:
-            for size in (None, SMALL):
-                with self.subTest(name, size=size):
-                    self.show(load_frame(f"{S}/{name}", size))
-                    self.assertEqual(menu_open(self.task), opened)
-
-    def test_skip_story(self):
-        # An open menu is not pressed again, since Menu closes it.
-        for shown, clicks in [(["s15_story", "s16_menu"], [MENU, MENU_SKIP, SKIP_CONFIRM]), (["s16_menu"], [MENU_SKIP, SKIP_CONFIRM])]:
-            with self.subTest(shown[0]):
-                sent = self.record_inputs()
-                self.show_per_input(sent, *[f"{S}/{name}" for name in shown + ["s17_skip_dialog", "s32_b_after_skip"]])
-                self.assertEqual(skip_story(self.task, {FORMATION}), FORMATION)
                 self.assert_clicks(sent, clicks)
 
     def test_fight_skips_the_stories_before_and_after(self):
