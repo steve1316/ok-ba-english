@@ -1,8 +1,7 @@
-"""Check that the app config points at real code and never launches the game: tasks import, the bridge
-connects on the bot's thread, and launch is off.
+"""Check that the app config points at real code and never launches the game: tasks import, the bridge connects on the bot's thread, and launch is off.
 
-Each breaks silently otherwise - a bad task path only fails when the GUI loads it, a connect off the bot's thread leaves BitBlt capture returning nothing, and ok-script
-launches the game on Start unless `start_exe` is off.
+Each breaks silently otherwise - a bad task path only fails when the GUI loads it, a connect off the bot's thread leaves BitBlt
+capture returning nothing, and ok-script launches the game on Start unless `start_exe` is off.
 """
 
 import importlib

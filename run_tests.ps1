@@ -6,6 +6,7 @@ $env:PYTHONIOENCODING = 'UTF-8'
 $logs = 'logs\tests'
 New-Item -ItemType Directory -Force $logs | Out-Null
 
+# Starts one module's tests in the background, with its output kept in $logs.
 function Start-Module([string]$module) {
     $run = Start-Process python -ArgumentList '-u', '-m', 'unittest', '-v', $module -NoNewWindow -PassThru `
         -RedirectStandardOutput "$logs\$module.out.log" -RedirectStandardError "$logs\$module.log"
@@ -13,6 +14,7 @@ function Start-Module([string]$module) {
     return $run
 }
 
+# Waits for a started module, prints its logs and says whether it passed.
 function Complete-Module([string]$module, $run) {
     $run.WaitForExit()
     Get-Content "$logs\$module.out.log", "$logs\$module.log" -Encoding UTF8 | Write-Host
