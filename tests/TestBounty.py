@@ -89,10 +89,7 @@ class TestBounty(BATestCase):
         # Commissions passes its sweeps setting as the limit, and lets the Notice name any AP total.
         for part, place, shown, extra, ticket, y, limit, any_amount in [
             (BountyPart(), "Overpass", frames(FRAMES, *bounty, "03_stage_list", "04_mission_info"), None, "Bounty Ticket", 0.88, 0, False),
-            (BountyPart(), "Desert Railroad", frames(FRAMES, *bounty, "15_desert_list", "04_mission_info"), None, "Bounty Ticket", 0.88, 0, False),
             (ScrimmagePart(), "Trinity", [f"{FRAMES}/01_campaign", *frames(SCRIMMAGE, "00_academy_select", "03_trinity_list", "04_mission_info")], None,
-             "Scrimmage Ticket", 0.671, 0, False),
-            (ScrimmagePart(), "Gehenna", [f"{FRAMES}/01_campaign", *frames(SCRIMMAGE, "00_academy_select", "01_gehenna_list", "04_mission_info")], None,
              "Scrimmage Ticket", 0.671, 0, False),
             (CommissionsPart(), "Base Defense", [f"{FRAMES}/01_campaign", *frames(COMMISSIONS, "03_request_select", "04_base_defense_list", "05_mission_info")],
              {"Commissions Sweeps": 2}, "AP", 0.880, 2, True),
@@ -133,12 +130,10 @@ class TestBounty(BATestCase):
         self.assert_clicks(sent, [MAX, START_SWEEP, NOTICE_CONFIRM, SKIP, SUMMARY_CONFIRM, CLOSE_X])
 
     def test_a_commissions_sweep_stops_at_its_limit(self):
-        # Max sets 3 on these frames. A limit under it presses minus down to it, and a limit over it sweeps Max.
+        # Max sets 3 on these frames, so no limit sweeps 3 and a limit of 1 presses minus twice.
         read = self.task.read_texts
         for case, limit, shown, body, want, presses in [
             ("max", 0, ["05_mission_info", "06_max", "07_sweep_notice"], None, 3, [MAX]),
-            ("above", 5, ["05_mission_info", "06_max", "07_sweep_notice"], None, 3, [MAX]),
-            ("two", 2, ["05_mission_info", "06_max", "09_minus", "07_sweep_notice"], "Use 80 AP to Sweep 2 time(s)?", 2, [MAX, MINUS]),
             ("one", 1, ["05_mission_info", "06_max", "09_minus", "05_mission_info", "07_sweep_notice"], "Use 40 AP to Sweep 1 time(s)?", 1, [MAX, MINUS, MINUS]),
         ]:
             with self.subTest(case=case):

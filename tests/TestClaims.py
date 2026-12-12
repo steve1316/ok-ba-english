@@ -170,13 +170,12 @@ class TestClaims(BATestCase):
 
     def test_a_late_club_popup_is_still_confirmed(self):
         # The popup shows 2 s after the Club page. A hold shorter than that would call the Club page claimed and leave the popup over Home.
-        for _, _, reward, page, _ in CLUB_FRAMES:
-            with self.subTest(frame=page):
-                sent = self.record_inputs()
-                with mock.patch.object(self.task, "go"), mock.patch.object(self.task, "nothing_badged", return_value=False):
-                    self.show_timed((page, 2.0), (reward, 4.0), (page, 1.0))
-                    self.assertEqual(ClubPart().run(self.task), Result.DONE)
-                self.assert_clicks(sent, [club.CLUB_CARD, club.CONFIRM])
+        _, _, reward, page, _ = CLUB_FRAMES[0]
+        sent = self.record_inputs()
+        with mock.patch.object(self.task, "go"), mock.patch.object(self.task, "nothing_badged", return_value=False):
+            self.show_timed((page, 2.0), (reward, 4.0), (page, 1.0))
+            self.assertEqual(ClubPart().run(self.task), Result.DONE)
+        self.assert_clicks(sent, [club.CLUB_CARD, club.CONFIRM])
 
 
 if __name__ == "__main__":

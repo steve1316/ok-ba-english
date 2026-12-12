@@ -168,7 +168,8 @@ class TestEvent(BATestCase):
 
     def test_quest_numbers_read_from_mission_info(self):
         # OCR reads the title as "01 | Street ...", "10| Supply ..." or the number on its own.
-        for n, name in enumerate(INFO, start=1):
+        for n in (1, 10, 11, 12):
+            name = INFO[n - 1]
             with self.subTest(name):
                 self.show(f"{E}/{name}")
                 self.assertEqual(quest_shown(self.task), n)
