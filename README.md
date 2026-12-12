@@ -123,7 +123,7 @@ python main_debug.py    # debug mode, with a local control port
 ```
 
 ```powershell
-.\run_tests.ps1         # every tests\Test*.py, each in its own process
+.\run_tests.ps1         # every tests\Test*.py, each in its own process, 3 at a time
 ```
 
 Tests that need a saved game frame are skipped when you do not have it. Frames are not committed.

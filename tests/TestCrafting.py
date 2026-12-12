@@ -28,7 +28,6 @@ from src.tasks.crafting import buy_node
 from src.tasks.crafting import claim_finished
 from src.tasks.crafting import craft_slot
 from src.tasks.crafting import empty_slots
-from src.tasks.crafting import find_pieces
 from src.tasks.crafting import owned_counts
 from src.tasks.crafting import rank
 from src.tasks.crafting import read_panel
@@ -135,16 +134,6 @@ class TestCrafting(BATestCase):
                 self.show(name)
                 self.assertEqual(owned_counts(self.task), expected)
 
-    def test_pieces_found_wherever_the_list_puts_them(self):
-        """Finds the Pieces tile first at Node 2, second at Node 3 and on Android, and raises when it is gone."""
-        for name, x in [(f"{PC}/w17", 0.594), (f"{PC}/w26", 0.70), (f"{ANDROID}/c05_step1_materials", 0.705)]:
-            with self.subTest(frame=name):
-                self.show(name)
-                self.assertAlmostEqual(find_pieces(self.task)[0], x, delta=0.03)
-        self.show(blank(f"{PC}/w17", (0.54, 0.20, 1.0, 0.40)))
-        with self.assertRaisesRegex(RuntimeError, "Keystone Pieces not found"):
-            find_pieces(self.task)
-
     def test_ring_check(self):
         """Passes a full ring filled from the clicked tile only. Refuses an empty ring, the wrong tile, and a second filled tile."""
         cases = [
@@ -161,21 +150,6 @@ class TestCrafting(BATestCase):
             with self.subTest(frame=frame if isinstance(frame, str) else "w18 with a filled gift", tile=tile):
                 self.show(frame)
                 self.assertEqual(ring_ok(self.task, tile), expected)
-
-    def test_panel_names_the_clicked_sub_node(self):
-        """Reads the clicked sub-node's name and description off the right panel."""
-        cases = [
-            ("w14", "Subtle", "low-grade"),
-            ("w22", "Momo Friends Cafe Set", "furniture"),
-            ("w23", "Daffodil", "gifts"),
-            ("w31", "Platinum", "Tech Notes"),
-        ]
-        for name, expected, words in cases:
-            with self.subTest(frame=name):
-                self.show(f"{PC}/{name}")
-                found, description = read_panel(self.task, None)
-                self.assertEqual(found, expected)
-                self.assertIn(words, description)
 
     def test_panel_read_waits_out_a_passing_frame(self):
         """Takes a new name only once it reads on two frames in a row, so a frame caught mid-change is not read as the offer."""

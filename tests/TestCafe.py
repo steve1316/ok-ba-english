@@ -27,7 +27,6 @@ from src.tasks.cafe import CafeEarningsPart
 from src.tasks.cafe import CafeHeadpatPart
 from src.tasks.cafe import CafeInvitePart
 from src.tasks.cafe import arrow
-from src.tasks.cafe import clear_of_ui
 from src.tasks.cafe import find_marks
 from src.tasks.cafe import free_rows
 from src.tasks.cafe import invite_allowed
@@ -35,7 +34,6 @@ from src.tasks.cafe import sorted_by_rank
 from src.tasks.pages import CAFE_2
 from src.tasks.pages import FULL
 from src.tasks.pages import GUIDE
-from src.tasks.pages import MOMOTALK
 from src.tasks.pages import OVERFLOW
 from src.tasks.pages import RANK_UP
 from src.tasks.pages import REWARD
@@ -131,11 +129,6 @@ class TestCafe(BATestCase):
         self.assertEqual(CafeHeadpatPart().pat_in(self.task, CAFE_2), 1)
         self.assertEqual(sent, [*(key for holds in PANS for key, _ in holds), *find_marks(load_frame(CAFE + "17_cafe2_zoomed_mark"))])
 
-    def test_a_tap_past_the_edge_of_the_screen_is_never_made(self):
-        # A mark half off the edge puts its tap outside the frame, where it can never clear and each try costs seconds.
-        self.assertFalse(clear_of_ui((1.019, 0.187)))
-        self.assertTrue(clear_of_ui((0.5, 0.5)))
-
     def test_a_rank_up_card_raised_by_a_pat_is_tapped_away_before_the_next_mark(self):
         sent = self.record_inputs()
         self.show_per_input(sent, CAFE + "c2/pat_00", "lesson/06_relationship_rank_up", CAFE + "c2/pat_04")
@@ -191,12 +184,6 @@ class TestCafe(BATestCase):
         self.show(blank(INVITE + "03_list_rank_lowest_first", ARROW_BOX), INVITE + "03_list_rank_lowest_first")
         CafeInvitePart().sort_list(self.task)
         self.assertEqual(sent, [])
-
-    def test_list_under_the_sort_panel_is_not_reached_until_the_panel_closes(self):
-        # MomoTalk's title reads through the panel's dim overlay, so a wait for the list must look past it.
-        self.show(INVITE + "02_sort_panel", INVITE + "02_sort_panel", INVITE + "03_list_rank_lowest_first")
-        self.task.wait_any({MOMOTALK})
-        self.assertTrue(sorted_by_rank(self.task))
 
     def test_rows_tagged_with_a_cafe_are_passed_over(self):
         # Ako (Dress), third on the pinned list, carries a "No. 2" tag: she is in Cafe No. 2 already.

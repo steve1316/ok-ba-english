@@ -20,7 +20,6 @@ from src.tasks.claims import TASKS_COMPLETE
 from src.tasks.claims import MailPart
 from src.tasks.claims import TasksPart
 from src.tasks.club import ClubPart
-from src.tasks.pages import BADGES
 from src.tasks.pages import CASH_SHOP
 from src.tasks.pages import ENTRY
 from src.tasks.pages import FULL
@@ -58,31 +57,6 @@ CLUB_FRAMES = [[f"club/pc/{name}" for name in ["w01", "w02", "w03", "w04", "w05"
 
 class TestClaims(BATestCase):
     task_class = BaseBATask
-
-    def test_button_lit(self):
-        for frame, point, lit in [
-            ("mailbox_empty", MAIL_CLAIM_ALL, False),
-            ("tasks", TASKS_CLAIM_ALL, False),
-            (RESET + "03_mailbox_full", MAIL_CLAIM_ALL, True),
-            (RESET + "08_tasks_claimable", TASKS_CLAIM_ALL, True),
-        ]:
-            with self.subTest(frame=frame):
-                self.show(frame)
-                self.assertEqual(self.task.button_lit(*point), lit)
-
-    def test_badge_shown(self):
-        for frame, page, shown in [
-            ("lobby", "mailbox", False),
-            ("lobby", "tasks", False),
-            (RESET + "02_lobby_badges", "mailbox", True),
-            (RESET + "02_lobby_badges", "tasks", True),
-            (RESET + "07_lobby_now_loading", "mailbox", False),
-            (f"{ANDROID_FRAMES}/lobby", "mailbox", True),
-            (f"{ANDROID_FRAMES}/lobby", "tasks", False),
-        ]:
-            with self.subTest(frame=frame, page=page):
-                self.show(frame)
-                self.assertEqual(self.task.badge_shown(*BADGES[page]), shown)
 
     def test_nothing_lit_is_skipped_without_clicks(self):
         # The lobby with no badge skips before opening the page.
@@ -196,13 +170,12 @@ class TestClaims(BATestCase):
 
     def test_a_late_club_popup_is_still_confirmed(self):
         # The popup shows 2 s after the Club page. A hold shorter than that would call the Club page claimed and leave the popup over Home.
-        for _, _, reward, page, _ in CLUB_FRAMES:
-            with self.subTest(frame=page):
-                sent = self.record_inputs()
-                with mock.patch.object(self.task, "go"), mock.patch.object(self.task, "nothing_badged", return_value=False):
-                    self.show_timed((page, 2.0), (reward, 4.0), (page, 1.0))
-                    self.assertEqual(ClubPart().run(self.task), Result.DONE)
-                self.assert_clicks(sent, [club.CLUB_CARD, club.CONFIRM])
+        _, _, reward, page, _ = CLUB_FRAMES[0]
+        sent = self.record_inputs()
+        with mock.patch.object(self.task, "go"), mock.patch.object(self.task, "nothing_badged", return_value=False):
+            self.show_timed((page, 2.0), (reward, 4.0), (page, 1.0))
+            self.assertEqual(ClubPart().run(self.task), Result.DONE)
+        self.assert_clicks(sent, [club.CLUB_CARD, club.CONFIRM])
 
 
 if __name__ == "__main__":

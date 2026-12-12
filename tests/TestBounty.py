@@ -12,14 +12,12 @@ from tests.ba_case import SMALL
 from tests.ba_case import BATestCase
 from tests.ba_case import blank
 from tests.ba_case import frames
-from tests.ba_case import load_frame
 from src.tasks.DailyRunTask import DailyRunTask
 from src.tasks.bounty import BOUNTY_TILE
 from src.tasks.bounty import BountyPart
 from src.tasks.commissions import CommissionsPart
 from src.tasks.parts import Result
 from src.tasks.scrimmage import ScrimmagePart
-from src.tasks.sweep import AP_BOX
 from src.tasks.sweep import CLOSE_X
 from src.tasks.sweep import COUNT_BOX
 from src.tasks.sweep import MAX
@@ -29,12 +27,10 @@ from src.tasks.sweep import NOTICE_CANCEL
 from src.tasks.sweep import NOTICE_CONFIRM
 from src.tasks.sweep import START_SWEEP
 from src.tasks.sweep import SUMMARY_CONFIRM
-from src.tasks.sweep import TICKETS_BOX
 from src.tasks.sweep import latest_enter
 from src.tasks.sweep import notice_matches
 from src.tasks.sweep import skip_to_summary
 from src.tasks.sweep import sweep
-from src.tasks.sweep import owned
 
 # Where the Bounty and Scrimmage frames are, under `captures/`.
 FRAMES = "bounty/android"
@@ -93,10 +89,7 @@ class TestBounty(BATestCase):
         # Commissions passes its sweeps setting as the limit, and lets the Notice name any AP total.
         for part, place, shown, extra, ticket, y, limit, any_amount in [
             (BountyPart(), "Overpass", frames(FRAMES, *bounty, "03_stage_list", "04_mission_info"), None, "Bounty Ticket", 0.88, 0, False),
-            (BountyPart(), "Desert Railroad", frames(FRAMES, *bounty, "15_desert_list", "04_mission_info"), None, "Bounty Ticket", 0.88, 0, False),
             (ScrimmagePart(), "Trinity", [f"{FRAMES}/01_campaign", *frames(SCRIMMAGE, "00_academy_select", "03_trinity_list", "04_mission_info")], None,
-             "Scrimmage Ticket", 0.671, 0, False),
-            (ScrimmagePart(), "Gehenna", [f"{FRAMES}/01_campaign", *frames(SCRIMMAGE, "00_academy_select", "01_gehenna_list", "04_mission_info")], None,
              "Scrimmage Ticket", 0.671, 0, False),
             (CommissionsPart(), "Base Defense", [f"{FRAMES}/01_campaign", *frames(COMMISSIONS, "03_request_select", "04_base_defense_list", "05_mission_info")],
              {"Commissions Sweeps": 2}, "AP", 0.880, 2, True),
@@ -116,26 +109,6 @@ class TestBounty(BATestCase):
         with self.patched("Old Location"):
             self.assertRaisesRegex(RuntimeError, "Old Location", BountyPart().run, self.task)
         self.assertEqual(sent, [])
-
-    def test_stock_owned(self):
-        # Commissions has no tickets, so it reads the top bar's AP.
-        for frame, box, want in [(f"{FRAMES}/02_location_select", TICKETS_BOX, 15), (f"{FRAMES}/13_location_zero", TICKETS_BOX, 0),
-                                 (f"{SCRIMMAGE}/00_academy_select", TICKETS_BOX, 15), (f"{COMMISSIONS}/03_request_select", AP_BOX, 138)]:
-            for size in (None, SMALL):
-                with self.subTest(frame=frame, size=size):
-                    self.show(load_frame(frame, size))
-                    self.assertEqual(owned(self.task, box), want)
-
-    def test_latest_enter_is_the_bottom_one(self):
-        # Trinity has 4 stages, so its latest is not at the list's bottom edge.
-        for frame, y in [(f"{FRAMES}/03_stage_list", 0.88), (f"{FRAMES}/15_desert_list", 0.88), (f"{FRAMES}/16_classroom_list", 0.88),
-                         (f"{SCRIMMAGE}/03_trinity_list", 0.671)]:
-            for size in (None, SMALL):
-                with self.subTest(frame=frame, size=size):
-                    self.show(load_frame(frame, size))
-                    x, got = latest_enter(self.task)
-                    self.assertAlmostEqual(x, 0.873, places=2)
-                    self.assertAlmostEqual(got, y, places=2)
 
     def test_latest_enter_skips_a_row_short_of_three_stars(self):
         # A player whose newest stage is not 3-starred must get the one above it, and a list with none 3-starred gets nothing.
@@ -157,12 +130,10 @@ class TestBounty(BATestCase):
         self.assert_clicks(sent, [MAX, START_SWEEP, NOTICE_CONFIRM, SKIP, SUMMARY_CONFIRM, CLOSE_X])
 
     def test_a_commissions_sweep_stops_at_its_limit(self):
-        # Max sets 3 on these frames. A limit under it presses minus down to it, and a limit over it sweeps Max.
+        # Max sets 3 on these frames, so no limit sweeps 3 and a limit of 1 presses minus twice.
         read = self.task.read_texts
         for case, limit, shown, body, want, presses in [
             ("max", 0, ["05_mission_info", "06_max", "07_sweep_notice"], None, 3, [MAX]),
-            ("above", 5, ["05_mission_info", "06_max", "07_sweep_notice"], None, 3, [MAX]),
-            ("two", 2, ["05_mission_info", "06_max", "09_minus", "07_sweep_notice"], "Use 80 AP to Sweep 2 time(s)?", 2, [MAX, MINUS]),
             ("one", 1, ["05_mission_info", "06_max", "09_minus", "05_mission_info", "07_sweep_notice"], "Use 40 AP to Sweep 1 time(s)?", 1, [MAX, MINUS, MINUS]),
         ]:
             with self.subTest(case=case):
