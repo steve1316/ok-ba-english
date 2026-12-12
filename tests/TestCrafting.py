@@ -31,6 +31,7 @@ from src.tasks.crafting import empty_slots
 from src.tasks.crafting import owned_counts
 from src.tasks.crafting import rank
 from src.tasks.crafting import read_panel
+from src.tasks.crafting import ring_ok
 from src.tasks.pages import CRAFT_LIST
 from src.tasks.pages import CRAFT_READY
 from src.tasks.pages import ENTRY
@@ -42,6 +43,8 @@ ANDROID = "crafting/android"
 # The top right of the materials grid's first and third tiles, where a filled tile shows its minus badge.
 BADGE_TILE_1 = (0.613, 0.20, 0.653, 0.25)
 BADGE_TILE_3 = (0.826, 0.20, 0.866, 0.25)
+# Where `find_pieces` puts the Pieces tile on w18, Node 2's list.
+W18_PIECES = (0.594, 0.27)
 
 
 def gift_frame():
@@ -130,6 +133,23 @@ class TestCrafting(BATestCase):
             with self.subTest(frame=name):
                 self.show(name)
                 self.assertEqual(owned_counts(self.task), expected)
+
+    def test_ring_check(self):
+        """Passes a full ring filled from the clicked tile only. Refuses an empty ring, the wrong tile, and a second filled tile."""
+        cases = [
+            (f"{PC}/w06", PIECES_TILE_1, True),
+            (f"{PC}/w09", KEYSTONE_TILE, True),
+            (f"{PC}/w18", W18_PIECES, True),
+            (f"{PC}/w27", (0.70, 0.27), True),
+            (f"{ANDROID}/c07_ten_pieces_unlock_lit", PIECES_TILE_1, True),
+            (f"{PC}/w05", PIECES_TILE_1, False),
+            (f"{PC}/w06", KEYSTONE_TILE, False),
+            (gift_frame(), W18_PIECES, False),
+        ]
+        for frame, tile, expected in cases:
+            with self.subTest(frame=frame if isinstance(frame, str) else "w18 with a filled gift", tile=tile):
+                self.show(frame)
+                self.assertEqual(ring_ok(self.task, tile), expected)
 
     def test_panel_read_waits_out_a_passing_frame(self):
         """Takes a new name only once it reads on two frames in a row, so a frame caught mid-change is not read as the offer."""
