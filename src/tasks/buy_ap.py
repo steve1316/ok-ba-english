@@ -5,8 +5,8 @@ Confirm is pressed only once the prices read as `PRICE_BANDS` says, and never tw
 """
 
 import re
-import time
 
+from src.tasks.BaseBATask import number
 from src.tasks.pages import AP_PURCHASE
 from src.tasks.pages import LOBBY
 from src.tasks.parts import Part
@@ -77,21 +77,7 @@ def refill_warning(refills: int) -> str:
     return f"{refills} refills cost {cost_of(refills):,} Pyroxenes a day. Past {WARN_ABOVE}, each one costs at least double."
 
 
-def read_amount(task, box: tuple[float, float, float, float]) -> int | None:
-    """Read a price or balance, such as "28,491".
-
-    Args:
-        task: The running `BaseBATask`.
-        box: Where it is, one of the OCR boxes above.
-
-    Returns:
-        The number, or None when it did not read.
-    """
-    digits = "".join(task.read_texts(box)).replace(",", "").strip()
-    return int(digits) if digits.isdigit() else None
-
-
-def set_count(task, count: int, price: int):
+def press_more(task, count: int, price: int):
     """Press + until the dialog's total shows `count` refills, waiting for each press to show.
 
     A dropped press leaves the total short, which the caller reads and buys as fewer.
@@ -103,11 +89,7 @@ def set_count(task, count: int, price: int):
     """
     for shown in range(2, count + 1):
         task.click_relative(*MORE)
-        deadline = time.time() + PRESS_TIME
-        while time.time() < deadline:
-            task.next_frame()
-            if read_amount(task, TOTAL_BOX) == price * shown:
-                break
+        task.wait_until(lambda: number(task.read_texts(TOTAL_BOX)) == price * shown, time_out=PRESS_TIME, settle_time=0)
 
 
 def buy_band(task, wanted: int, last_left: int | None) -> tuple[int, int]:
@@ -124,7 +106,7 @@ def buy_band(task, wanted: int, last_left: int | None) -> tuple[int, int]:
     Raises:
         RuntimeError: The dialog or its prices did not read as expected, or the last purchase did not go through. Nothing more was bought.
     """
-    pyroxene = read_amount(task, PYROXENE_BOX)
+    pyroxene = number(task.read_texts(PYROXENE_BOX))
     ap = owned(task, AP_BOX)
     if pyroxene is None or ap is None:
         raise RuntimeError("the AP or Pyroxenes on the Lobby did not read, nothing bought")
@@ -146,8 +128,8 @@ def buy_band(task, wanted: int, last_left: int | None) -> tuple[int, int]:
     if count <= 0:
         task.log_info(f"Buy AP: no room for more, with {ap} AP and {pyroxene} Pyroxenes")
         return 0, left
-    set_count(task, count, price)
-    unit, cost = read_amount(task, UNIT_BOX), read_amount(task, TOTAL_BOX)
+    press_more(task, count, price)
+    unit, cost = number(task.read_texts(UNIT_BOX)), number(task.read_texts(TOTAL_BOX))
     if unit != price or not cost or cost % price or cost > price * count:
         raise RuntimeError(f"the price reads {unit} each and {cost} in all, expected {price} each, nothing bought")
     task.step(f"Buy AP: buying {cost // price} refill(s) for {cost} Pyroxenes")

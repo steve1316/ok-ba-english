@@ -36,16 +36,6 @@ class CommissionsPart(TicketSweepPart):
     places = REQUESTS
     ticket = "AP"
     stock_box = AP_BOX
+    ap_settings = ("Commissions Request",)
     any_amount = True
     limit_setting = "Commissions Sweeps"
-
-    def spends_ap(self, config: dict) -> bool:
-        """Say whether anything is set to run.
-
-        Args:
-            config: The settings, from `task.part_config()`.
-
-        Returns:
-            True when a Commission is picked, since its sweeps cost AP.
-        """
-        return config["Commissions Request"] != OFF

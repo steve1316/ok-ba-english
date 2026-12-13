@@ -464,17 +464,7 @@ class MissionPart(CampaignPart):
                  "list_runs": STAGE_RUNS}),
     )
     hidden_settings = {STAGE_RUNS: []}
-
-    def spends_ap(self, config: dict) -> bool:
-        """Say whether anything is set to run.
-
-        Args:
-            config: The settings, from `task.part_config()`.
-
-        Returns:
-            True when the part has AP to spend.
-        """
-        return config["Mission Multi-Sweep List"] != OFF or bool(config["Mission Stages"])
+    ap_settings = ("Mission Multi-Sweep List", "Mission Stages")
 
     def run(self, task) -> Result:
         """Open the latest Mission area, sweep the list, then each named stage in order. The part ends on the area page.

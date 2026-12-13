@@ -36,14 +36,4 @@ class ScrimmagePart(TicketSweepPart):
     places = ACADEMIES
     ticket = "Scrimmage Ticket"
     badge = SCRIMMAGE_BADGE
-
-    def spends_ap(self, config: dict) -> bool:
-        """Say whether anything is set to run.
-
-        Args:
-            config: The settings, from `task.part_config()`.
-
-        Returns:
-            True when an Academy is picked, since its sweeps cost AP.
-        """
-        return config["Scrimmage Academy"] != OFF
+    ap_settings = ("Scrimmage Academy",)

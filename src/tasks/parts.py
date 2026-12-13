@@ -81,6 +81,8 @@ class Part:
     settings: tuple[Setting, ...] = ()
     # Saved values that belong to a setting's row but have none of their own, such as the runs behind a stage list. Config key -> default.
     hidden_settings: dict[str, Any] = {}
+    # The settings that have the part spend AP when any is on, which is what Buy AP buys for.
+    ap_settings: tuple[str, ...] = ()
 
     @property
     def run_entry(self) -> str:
@@ -92,15 +94,15 @@ class Part:
         return self.entry or self.name
 
     def spends_ap(self, config: dict) -> bool:
-        """Say whether the part's settings have it spend AP, which is what Buy AP buys for.
+        """Say whether the part's settings have it spend AP.
 
         Args:
             config: The settings, from `task.part_config()`.
 
         Returns:
-            False here. A part that spends AP overrides it.
+            True when any of `ap_settings` is on.
         """
-        return False
+        return any(config[key] not in (OFF, False, []) for key in self.ap_settings)
 
     def can_start_here(self, task: BaseBATask) -> bool:
         """Say whether the part can start from the current screen, which spares the trip to the lobby.
