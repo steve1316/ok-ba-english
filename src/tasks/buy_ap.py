@@ -121,8 +121,7 @@ def buy_band(task, wanted: int, last_left: int | None) -> tuple[int, int]:
     if count <= 0:
         task.log_info(f"Buy AP: {bought} refill(s) already bought today")
         return 0, left
-    price = price_of(bought + 1)
-    band_last = next(last for last, _ in PRICE_BANDS if bought < last)
+    band_last, price = next((last, price) for last, price in PRICE_BANDS if bought < last)
     count = min(count, band_last - bought, (AP_LIMIT - ap) // REFILL_AP, pyroxene // price)
     if count <= 0:
         task.log_info(f"Buy AP: no room for more, with {ap} AP and {pyroxene} Pyroxenes")
