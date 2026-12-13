@@ -11,6 +11,7 @@ from tests.ba_case import blank
 from tests.ba_case import frames
 from tests.ba_case import load_frame
 from src.tasks.DailyRunTask import DailyRunTask
+from src.tasks import buy_ap
 from src.tasks.item_shop import BAR_BOX
 from src.tasks.item_shop import bar_counts
 from src.tasks.item_shop import BUY_CANCEL
@@ -57,6 +58,36 @@ class TestShop(BATestCase):
         self.show_per_input(sent, f"{FRAMES}/tc_sold_out", "shop/pc/no_refresh", f"{FRAMES}/tc_sold_out")
         self.assertFalse(refresh_tc(self.task, DEFAULT_TC, 3))
         self.assertEqual(sent, [REFRESH, NO_REFRESH_CONFIRM])
+
+    def test_buy_ap_confirms_only_what_is_wanted_at_the_right_price(self):
+        # This spends Pyroxene. Refills bought by hand count toward the number, one dialog stays in its price band, and a price that reads
+        # wrong must never be confirmed.
+        for name, wanted, left, misread, confirms, presses in [
+            ("two wanted", 2, 20, None, 1, 1),
+            ("one already bought", 2, 19, None, 1, 0),
+            ("already met", 2, 18, None, 0, 0),
+            ("a dialog per band", 4, 18, None, 2, 0),
+            ("price reads wrong", 1, 20, 300, 0, 0),
+        ]:
+            with self.subTest(name):
+                clicks = []
+                # Each Confirm takes one refill in these cases unless + was pressed first, and the dialog's total follows the presses of +.
+                sold = lambda: clicks.count(buy_ap.CONFIRM) * (1 + clicks.count(buy_ap.MORE))
+                unit = lambda: misread or buy_ap.price_of(20 - left + sold() + 1)
+                reads = {buy_ap.PYROXENE_BOX: lambda: "28,491", buy_ap.AP_BOX: lambda: "30/240", buy_ap.UNIT_BOX: lambda: str(unit()),
+                         buy_ap.LEFT_BOX: lambda: f"Can purchase {left - sold()}/20 time(s)",
+                         buy_ap.TOTAL_BOX: lambda: str(unit() * (1 + clicks.count(buy_ap.MORE)))}
+                self.task.config[buy_ap.REFILLS] = wanted
+                with mock.patch.multiple(self.task, read_texts=lambda box: [reads[box]()], click_relative=lambda x, y: clicks.append((x, y)),
+                                         wait_until=lambda check, **_: check(), later_parts=lambda: None, click_through=mock.DEFAULT, wait_any=mock.DEFAULT,
+                                         current_page=mock.DEFAULT, step=mock.DEFAULT, tally=mock.DEFAULT) as fakes:
+                    fakes["current_page"].return_value = None
+                    if misread:
+                        with self.assertRaises(RuntimeError):
+                            buy_ap.BuyAPPart().run(self.task)
+                    else:
+                        buy_ap.BuyAPPart().run(self.task)
+                self.assertEqual((clicks.count(buy_ap.CONFIRM), clicks.count(buy_ap.MORE)), (confirms, presses))
 
     def test_default_picks_tick_both_drinks_and_buy_once(self):
         sent = self.record_inputs()

@@ -14,6 +14,7 @@ from src.tasks.DailyRunTask import PARTS
 from src.tasks.DailyRunTask import RUN_ORDER
 from src.tasks.DailyRunTask import DailyRunTask
 from src.tasks.DailyRunTask import run_order
+from src.tasks.parts import OFF
 from src.tasks.parts import Part
 from src.tasks.parts import Result
 from src.tasks.single_parts import RunMail
@@ -89,6 +90,30 @@ class TestDailyRun(BATestCase):
                 self.task.config.update({RUN_ORDER: ["C", "A"], "C": switched})
                 self.task.run()
                 self.assertEqual(self.ran, expected)
+
+    def test_a_part_sees_only_the_enabled_parts_after_it(self):
+        # Buy AP buys for what is still to come, so a part already run or switched off must not count.
+        seen = []
+        self.task.parts[1].run = lambda task: seen.append([part.name for part in task.later_parts()]) or Result.DONE
+        self.task.config.update({RUN_ORDER: ["B", "A", "C"], "C": False})
+        self.task.run()
+        self.assertEqual(seen, [[]])
+        self.task.config.update({RUN_ORDER: ["A", "B", "C"], "C": False})
+        self.task.run()
+        self.assertEqual(seen[-1], ["B"])
+
+    def test_parts_spend_ap_only_when_something_is_set(self):
+        # `ap_settings` names settings by key, so a renamed key would break Buy AP's look-ahead in a real run.
+        spenders = [part for part in PARTS if part.ap_settings]
+        self.assertEqual([part.name for part in spenders], ["Mission", "Event", "Scrimmage", "Commissions"])
+        for part in spenders:
+            with self.subTest(part.name):
+                defaults = {setting.key: setting.default for setting in part.settings}
+                self.assertLessEqual(set(part.ap_settings), set(defaults))
+                blanks = {bool: False, list: [], str: OFF}
+                off = {**defaults, **{key: blanks[type(defaults[key])] for key in part.ap_settings}}
+                self.assertFalse(part.spends_ap(off))
+                self.assertTrue(part.spends_ap({**off, part.ap_settings[-1]: "1"}))
 
     def test_dangerous_popup_ends_the_run(self):
         # Carrying on would hand the next part a screen with a purchase prompt on it.
