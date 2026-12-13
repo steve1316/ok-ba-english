@@ -87,7 +87,7 @@ disable one to skip it while keeping its place. A part that fails is logged and 
 | Commissions | The request and how many sweeps |
 | Crafting | How many slots and nodes |
 | Shop | Which items to buy, and Tactical Challenge shop refreshes |
-| Buy AP | How many refills a day. It warns above 3, where the price goes up |
+| Buy AP | How many refills a day. It shows what they cost in Pyroxenes |
 | Mission | A Multi-Sweep list, or stages picked from a list, such as `24-3` and `Hard 24-3`, each with its own runs |
 | Event | Story on or off, and the Quest stage and runs |
 | Tactical Challenge | How many tickets to use |

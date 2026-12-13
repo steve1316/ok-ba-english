@@ -22,8 +22,6 @@ MAX_REFILLS = 20
 REFILL_AP, AP_LIMIT = 120, 999
 # (last refill of the band, Pyroxene per refill).
 PRICE_BANDS = ((3, 30), (6, 60), (9, 100), (12, 150), (15, 200), (MAX_REFILLS, 300))
-# The row warns above this many, where the price first goes up.
-WARN_ABOVE = PRICE_BANDS[0][0]
 # The + beside AP on the Lobby, and the dialog's +, Cancel and Confirm.
 AP_PLUS = (0.492, 0.049)
 MORE = (0.629, 0.480)
@@ -70,11 +68,12 @@ def refill_warning(refills: int) -> str:
         refills: The row's value.
 
     Returns:
-        The day's cost once it passes `WARN_ABOVE`, else "".
+        The day's cost, or "" at 0.
     """
-    if refills <= WARN_ABOVE:
+    if not refills:
         return ""
-    return f"{refills} refills cost {cost_of(refills):,} Pyroxenes a day. Past {WARN_ABOVE}, each one costs at least double."
+    spent = "refill costs" if refills == 1 else "refills cost"
+    return f"{refills} {spent} {cost_of(refills):,} Pyroxenes a day."
 
 
 def press_more(task, count: int, price: int):
