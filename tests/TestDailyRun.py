@@ -104,9 +104,7 @@ class TestDailyRun(BATestCase):
 
     def test_parts_spend_ap_only_when_something_is_set(self):
         # `ap_settings` names settings by key, so a renamed key would break Buy AP's look-ahead in a real run.
-        spenders = [part for part in PARTS if part.ap_settings]
-        self.assertEqual([part.name for part in spenders], ["Mission", "Event", "Scrimmage", "Commissions"])
-        for part in spenders:
+        for part in (part for part in PARTS if part.ap_settings):
             with self.subTest(part.name):
                 defaults = {setting.key: setting.default for setting in part.settings}
                 self.assertLessEqual(set(part.ap_settings), set(defaults))

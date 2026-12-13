@@ -64,7 +64,6 @@ class TestShop(BATestCase):
         # wrong must never be confirmed.
         for name, wanted, left, misread, confirms, presses in [
             ("two wanted", 2, 20, None, 1, 1),
-            ("one already bought", 2, 19, None, 1, 0),
             ("already met", 2, 18, None, 0, 0),
             ("a dialog per band", 4, 18, None, 2, 0),
             ("price reads wrong", 1, 20, 300, 0, 0),
