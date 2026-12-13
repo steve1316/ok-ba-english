@@ -464,6 +464,7 @@ class MissionPart(CampaignPart):
                  "list_runs": STAGE_RUNS}),
     )
     hidden_settings = {STAGE_RUNS: []}
+    ap_settings = ("Mission Multi-Sweep List", "Mission Stages")
 
     def run(self, task) -> Result:
         """Open the latest Mission area, sweep the list, then each named stage in order. The part ends on the area page.

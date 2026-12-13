@@ -531,6 +531,7 @@ class EventPart(CampaignPart):
 
     name = "Event"
     counts = ("Story", "Quests cleared", "Sweeps")
+    ap_settings = ("Event Story", "Event Quest Stage")
     description = "Plays the running event's Story and runs the Quest stage you pick with AP."
     info = "A stage with 3 stars is swept. With Event Quest Clearing on, one not cleared yet is fought with Quick Formation's Auto team, and so is each one before it."
     settings = (

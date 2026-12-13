@@ -36,5 +36,6 @@ class CommissionsPart(TicketSweepPart):
     places = REQUESTS
     ticket = "AP"
     stock_box = AP_BOX
+    ap_settings = ("Commissions Request",)
     any_amount = True
     limit_setting = "Commissions Sweeps"

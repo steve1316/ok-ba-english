@@ -452,6 +452,14 @@ class BaseBATask(BaseTask):
         """
         return self.config
 
+    def later_parts(self) -> list[Any] | None:
+        """List the parts still to run after the running one.
+
+        Returns:
+            None, as a task running one part has no list. Daily Run overrides it.
+        """
+        return None
+
     def popups(self) -> set[str]:
         """Name the popups a wait should clear: `POPUPS`, plus `LOGIN` until the lobby has been seen.
 

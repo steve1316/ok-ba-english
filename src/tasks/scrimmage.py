@@ -36,3 +36,4 @@ class ScrimmagePart(TicketSweepPart):
     places = ACADEMIES
     ticket = "Scrimmage Ticket"
     badge = SCRIMMAGE_BADGE
+    ap_settings = ("Scrimmage Academy",)

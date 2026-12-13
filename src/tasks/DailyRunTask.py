@@ -20,6 +20,7 @@ from src.tasks.BaseBATask import WAITING
 from src.tasks.BaseBATask import BaseBATask
 from src.tasks.BaseBATask import DangerousPopup
 from src.tasks.bounty import BountyPart
+from src.tasks.buy_ap import BuyAPPart
 from src.tasks.cafe import CafeEarningsPart
 from src.tasks.cafe import CafeHeadpatPart
 from src.tasks.cafe import CafeInvitePart
@@ -46,7 +47,7 @@ from src.tasks.tactical import TacticalPart
 # The day's workflows, in the order they are offered. Start Game always goes first and is not in the Run Order. Mission goes before
 # Commissions, which at 0 sweeps spends all the AP and would leave it none. Cafe 1 is finished before the one move to Cafe 2.
 PARTS: list[Part] = [StartGamePart(), CafeEarningsPart(), CafeInvitePart(CAFE_1), CafeHeadpatPart(CAFE_1), CafeInvitePart(CAFE_2), CafeHeadpatPart(CAFE_2), LessonsPart(),
-                     MomoTalkPart(), ClubPart(), MailPart(), FreePackPart(), ShopPart(), MissionPart(), EventPart(), BountyPart(), ScrimmagePart(), CommissionsPart(), TacticalPart(),
+                     MomoTalkPart(), ClubPart(), MailPart(), FreePackPart(), ShopPart(), BuyAPPart(), MissionPart(), EventPart(), BountyPart(), ScrimmagePart(), CommissionsPart(), TacticalPart(),
                      CraftingPart(), TasksPart()]
 # The config key holding the entries that run after the first part, in order, repeats allowed.
 RUN_ORDER = "Run Order"
@@ -135,6 +136,7 @@ class DailyRunTask(BaseBATask):
         # Config key -> the fine print on its info icon, and the key it is locked without, for `src.fixes.row_hints`.
         self.config_info = {RUN_ORDER: RUN_ORDER_INFO}
         self.config_needs = {setting.key: setting.needs for part in self.parts for setting in part.settings if setting.needs}
+        self.config_warnings = {setting.key: setting.warn for part in self.parts for setting in part.settings if setting.warn}
         for part in self.parts:
             self.default_config.update(part.hidden_settings)
         for setting in (setting for part in self.parts for setting in part.settings):
@@ -178,6 +180,14 @@ class DailyRunTask(BaseBATask):
                 listed[part.name] += 1
                 queued.append((part, on, part.name if listed[part.name] == 1 else f"{part.name} ({listed[part.name]})"))
         return queued
+
+    def later_parts(self) -> list[Part]:
+        """List the enabled parts still to run after the running one.
+
+        Returns:
+            The parts, in Run Order.
+        """
+        return [part for part, on, _ in self.queued() if on][len(self.results) + 1:]
 
     def info_preview(self) -> dict:
         """List the rows a run would fill, so the Info tab shows them before the first one.
