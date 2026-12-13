@@ -41,7 +41,7 @@ from src.tasks.sweep import owned
 E = "event/android"
 S = "event/android/story"
 # Row 08's Enter on the Quest tab as captured, scrolled to the bottom.
-ENTER = {8: (0.882, 0.238)}
+ENTER_08 = (0.882, 0.238)
 # Row 03's Enter on s47, and row 02's on s20, each the top open row.
 ENTER_03 = (0.882, 0.538)
 ENTER_02 = (0.882, 0.266)
@@ -222,12 +222,12 @@ class TestEvent(BATestCase):
                     self.assertEqual(self.run_part(stage, story=story), result)
                 self.assertEqual([name for name, _, _ in calls.mock_calls if name in ("story", "tab", "open", "quest")], order)
 
-    def test_a_quest_opens_from_its_row_or_the_lowest_row_shown(self):
+    def test_a_scrolled_off_quest_is_reached_from_the_lowest_row_shown(self):
         # Rows 01-07 are scrolled off, so 3 starts on row 08 and steps left.
         sent = self.record_inputs()
         self.show_per_input(sent, f"{E}/05_quest_tab", *[f"{E}/info_q{n:02}" for n in range(8, 2, -1)])
         self.assertEqual(open_toward(self.task, 3), 3)
-        self.assert_clicks(sent, [ENTER[8]] + [INFO_LEFT] * 5)
+        self.assert_clicks(sent, [ENTER_08] + [INFO_LEFT] * 5)
 
     def test_a_quest_a_fight_just_unlocked_is_waited_for(self):
         # Back from Quest 02 the list has scrolled to 03, which is the only row to open and still shows its padlock.

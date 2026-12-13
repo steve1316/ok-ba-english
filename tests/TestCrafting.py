@@ -143,12 +143,12 @@ class TestCrafting(BATestCase):
     def test_run_fills_slots_until_materials_run_out(self):
         """Crafts in each empty slot, stops at the first that cannot be paid, and is DONE only when something was claimed or crafted."""
         cases = [
-            (False, [["Shiny"], None, ["Gold"]], 2, Result.DONE),
-            (False, [None], 1, Result.SKIPPED),
+            ([["Shiny"], None, ["Gold"]], 2, Result.DONE),
+            ([None], 1, Result.SKIPPED),
         ]
-        for claimed, outcomes, calls, result in cases:
-            with self.subTest(claimed=claimed, outcomes=outcomes), mock.patch("src.tasks.crafting.open_list", return_value=False), \
-                    mock.patch("src.tasks.crafting.claim_finished", return_value=claimed), mock.patch("src.tasks.crafting.empty_slots", return_value=list(SLOTS)), \
+        for outcomes, calls, result in cases:
+            with self.subTest(outcomes=outcomes), mock.patch("src.tasks.crafting.open_list", return_value=False), \
+                    mock.patch("src.tasks.crafting.claim_finished", return_value=False), mock.patch("src.tasks.crafting.empty_slots", return_value=list(SLOTS)), \
                     mock.patch("src.tasks.crafting.craft_slot", side_effect=outcomes) as craft, mock.patch.object(self.task, "log_info") as log,                     mock.patch.object(self.task, "step") as step:
                 self.assertEqual(CraftingPart().run(self.task), result)
                 self.assertEqual(craft.call_count, calls)

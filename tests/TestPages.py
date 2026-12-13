@@ -126,13 +126,13 @@ class TestPages(BATestCase):
 
     def test_current_page_names_each_frame(self):
         # One frame of each page, at the smallest size, where a probe fails first. The workflow tests read the same pages at full size.
-        cases = [(frame, page) for page, frame in {page: frame for frame, page in SCREENS.items()}.items()]
+        picked = list({page: frame for frame, page in SCREENS.items()}.values())
         # "CLICK TO START" blinks, loading can be all black, and the lobby is drawn before it has loaded.
-        cases += [(frame, SCREENS[frame]) for frame in ("core_loop/start/05_title_blink", "core_loop/start/08_black_loading", "core_loop/reset/07_lobby_now_loading")]
-        for frame, expected in cases:
+        picked += ["core_loop/start/05_title_blink", "core_loop/start/08_black_loading", "core_loop/reset/07_lobby_now_loading"]
+        for frame in picked:
             with self.subTest(frame=frame):
                 self.show(load_frame(frame, SMALL))
-                self.assertEqual(self.task.current_page(), expected)
+                self.assertEqual(self.task.current_page(), SCREENS[frame])
 
     def test_a_word_of_a_longer_title_does_not_name_its_page(self):
         # A dim overlay splits "Cash Shop" into "Cash" and "Shop", and a live run took the Cash Shop for the Shop.

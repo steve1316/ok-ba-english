@@ -137,7 +137,7 @@ class TestBounty(BATestCase):
                 self.assert_clicks(sent, clicks)
 
     def test_notice_matches_an_ap_amount(self):
-        # An AP Notice names the total cost, not the count, but the count after "Sweep" must still match. A ticket Notice stays exact.
+        # An AP Notice names the total cost, not the count, but the count after "Sweep" must still match.
         for text, ticket, any_amount, want in [("Use 120 AP to Sweep 3 time(s)?", "AP", True, True), ("Use 120 Pyroxene to Sweep 3", "AP", True, False)]:
             with self.subTest(text=text):
                 self.assertEqual(notice_matches(text, 3, ticket, any_amount), want)
@@ -158,7 +158,7 @@ class TestBounty(BATestCase):
         self.assert_clicks(sent, [MAX, START_SWEEP, NOTICE_CONFIRM, NOTICE_CONFIRM, SKIP, SUMMARY_CONFIRM, CLOSE_X])
 
     def test_a_notice_that_does_not_match_is_cancelled(self):
-        # A Notice that spends something else, or another count, must not be confirmed. The "digits" cases hide the count inside a bigger number.
+        # A Notice that spends something else, or another count, must not be confirmed. The "digits" case hides the count inside a bigger number.
         read = self.task.read_texts
         for case, body in [("ticket", "Use 15 Pyroxene to Sweep 15"), ("ticket-first digits", "Use Bounty Ticket 150 to Sweep 15")]:
             with self.subTest(case=case):

@@ -7,7 +7,6 @@ import re
 import unittest
 from unittest import mock
 
-
 from tests.ba_case import BATestCase
 from src.config import config
 from src.tasks.BaseBATask import DangerousPopup

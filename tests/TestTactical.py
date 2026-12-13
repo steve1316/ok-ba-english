@@ -99,31 +99,30 @@ class TestTactical(BATestCase):
 
     def test_run_spends_the_set_tickets_it_owns(self):
         # t11 owns 4 tickets and t01 owns 5.
-        for setting, name, claimed, fights, result in [(5, "t11_after_result", False, 4, Result.DONE), (2, "t01_tc_entry", False, 2, Result.DONE)]:
-            with self.subTest(setting=setting, name=name, claimed=claimed):
+        for setting, name, fights in [(5, "t11_after_result", 4), (2, "t01_tc_entry", 2)]:
+            with self.subTest(setting=setting, name=name):
                 self.show(f"{FRAMES}/{name}")
-                with self.patched_run(setting, claimed) as fight:
-                    self.assertEqual(TacticalPart().run(self.task), result)
+                with self.patched_run(setting) as fight:
+                    self.assertEqual(TacticalPart().run(self.task), Result.DONE)
                 self.assertEqual(fight.call_count, fights)
         with self.subTest("tickets unread"):
             self.show(blank(f"{FRAMES}/t01_tc_entry", TICKETS_BOX))
-            with self.patched_run(5, False):
+            with self.patched_run(5):
                 self.assertRaises(RuntimeError, TacticalPart().run, self.task)
 
     @contextlib.contextmanager
-    def patched_run(self, setting: int, claimed: bool):
+    def patched_run(self, setting: int):
         """Stub the part's navigation, claims and fights, so only its ticket count runs for real.
 
         Args:
             setting: The "Tactical Challenge Tickets" value the part reads.
-            claimed: What the stubbed `press_lit` returns.
 
         Yields:
             The `fight_bottom` mock, to count the fights.
         """
         with mock.patch.object(self.task, "go"), mock.patch.object(self.task, "click_through"), mock.patch.object(self.task, "badge_shown", return_value=True), \
                 mock.patch.object(self.task, "part_config", return_value={"Tactical Challenge Tickets": setting}), \
-                mock.patch("src.tasks.tactical.press_lit", return_value=claimed), mock.patch("src.tasks.tactical.fight_bottom") as fight:
+                mock.patch("src.tasks.tactical.press_lit", return_value=False), mock.patch("src.tasks.tactical.fight_bottom") as fight:
             yield fight
 
 

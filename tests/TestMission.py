@@ -96,7 +96,7 @@ class TestMission(BATestCase):
                 self.assertEqual(parse_stage(text), StageEntry(*want))
 
     def test_bad_stage_entries_raise(self):
-        # Hard has no A stage, and a stage past 5 does not exist, so neither may reach the game. "x0" would read as Max and spend all the AP.
+        # A stage past 5 does not exist, so it may not reach the game. "x0" would read as Max and spend all the AP.
         for text in ["24-6", "24-3 x0"]:
             with self.subTest(text=text):
                 self.assertRaisesRegex(ValueError, text, parse_stage, text)
@@ -156,10 +156,10 @@ class TestMission(BATestCase):
         # Confirming any refused one would spend AP the setting or the preview did not allow. The frame reads "Use 10 AP" and "Sweep Count 1".
         self.show(load_frame(f"{M}/15_sweep_content"))
         read = self.task.read_texts
-        for case, cost, runs, rows, want in [("another cost", 20, 0, None, None), ("over the runs", 10, 1, ["Sweep Count 2"], None)]:
+        for case, cost, runs, rows in [("another cost", 20, 0, None), ("over the runs", 10, 1, ["Sweep Count 2"])]:
             with self.subTest(case=case):
                 with mock.patch.object(self.task, "read_texts", side_effect=lambda box: rows if rows and box == CONTENT_ROWS_BOX else read(box)):
-                    self.assertEqual(content_rounds(self.task, cost, runs), want)
+                    self.assertIsNone(content_rounds(self.task, cost, runs))
 
     def test_sweep_content_that_does_not_match_is_cancelled(self):
         sent = self.record_inputs()
