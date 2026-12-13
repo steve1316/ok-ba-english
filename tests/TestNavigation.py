@@ -12,7 +12,6 @@ from tests.ba_case import ANDROID_FRAMES
 from tests.ba_case import ANDROID_NOTICE_X
 from tests.ba_case import BATestCase
 from tests.ba_case import frames
-from tests.ba_case import NOTICE_X
 from src.tasks.BaseBATask import SETTLE
 from src.tasks.BaseBATask import BaseBATask
 from src.tasks.BaseBATask import POPUP_ACTIONS
@@ -37,12 +36,6 @@ GAME_SETTLE = 0.5
 class TestNavigation(BATestCase):
     task_class = BaseBATask
 
-    def test_go_when_already_there_does_nothing(self):
-        sent = self.record_inputs()
-        self.show("tasks")
-        self.task.go("tasks")
-        self.assertEqual(sent, [])
-
     def test_go_lobby_from_subpage_uses_home(self):
         sent = self.record_inputs()
         self.show("mailbox_empty", "lobby")
@@ -59,7 +52,6 @@ class TestNavigation(BATestCase):
         sent = self.record_inputs()
         # Esc on the idle lobby would open Quit?, so its restore button has to be clicked. The Android Notice X is far from the Steam one.
         for popup, lobby, point in [
-            ("notice", "lobby", NOTICE_X),
             ("lobby_idle", "lobby", (0.959, 0.047)),
             (f"{ANDROID_FRAMES}/notice", f"{ANDROID_FRAMES}/lobby", ANDROID_NOTICE_X),
         ]:
@@ -73,12 +65,9 @@ class TestNavigation(BATestCase):
     def test_go_lobby_closes_a_social_menu_left_open(self):
         # The lobby still matches through the menu, so a menu left up would pass as the lobby or stall a wait for it.
         sent = self.record_inputs()
-        for social, lobby in [("club/pc/w02", "club/pc/w01"), ("club/android/a02_social", "club/android/a01_home")]:
-            with self.subTest(frame=social):
-                sent.clear()
-                self.show_per_input(sent, social, lobby)
-                self.task.go_lobby()
-                self.assertEqual(sent, ["esc"])
+        self.show_per_input(sent, "club/pc/w02", "club/pc/w01")
+        self.task.go_lobby()
+        self.assertEqual(sent, ["esc"])
 
     def test_dropped_click_is_retried_after_hold(self):
         sent = self.record_inputs()

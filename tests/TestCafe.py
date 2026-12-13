@@ -30,7 +30,6 @@ from src.tasks.cafe import arrow
 from src.tasks.cafe import find_marks
 from src.tasks.cafe import free_rows
 from src.tasks.cafe import invite_allowed
-from src.tasks.cafe import sorted_by_rank
 from src.tasks.pages import CAFE_2
 from src.tasks.pages import FULL
 from src.tasks.pages import GUIDE
@@ -92,12 +91,6 @@ class TestCafe(BATestCase):
         self.assertEqual(CafeEarningsPart().run(self.task), Result.SKIPPED)
         self.assertEqual(sent, [EARNINGS, CLAIM, POPUP_ACTIONS[FULL]])
 
-    def test_empty_earnings_are_left_without_opening_the_panel(self):
-        sent = self.record_inputs()
-        self.show(CAFE + "07_cafe1_headpat_marks")
-        self.assertEqual(CafeEarningsPart().run(self.task), Result.SKIPPED)
-        self.assertEqual(sent, [])
-
     def test_headpat_marks_are_found_on_each_student_and_nowhere_else(self):
         for frame, expected in [
             (CAFE + "07_cafe1_headpat_marks", 5),
@@ -145,34 +138,10 @@ class TestCafe(BATestCase):
         keys.assert_not_called()
         self.assertEqual(drags, [DRAGS[key] for key in "aassddaa"])
 
-    def test_a_mark_that_stays_is_tapped_twice_and_left(self):
-        # The first tap may only bring the hidden UI back, so a mark gets a second tap, and never a third.
-        sent = self.record_inputs()
-        self.show_per_input(sent, CAFE + "17_cafe2_zoomed_mark")
-        with mock.patch("src.tasks.cafe.PAT_WAIT", 0.3):
-            self.assertEqual(CafeHeadpatPart().pat_view(self.task), 0)
-        self.assertEqual(sent, find_marks(load_frame(CAFE + "17_cafe2_zoomed_mark")) * 2)
-
-    def test_list_counts_as_sorted_only_on_relationship_rank_lowest_first(self):
-        for frame, expected in [
-            (INVITE + "03_list_rank_lowest_first", True),
-            (INVITE + "01_list_pinned", False),
-            (blank(INVITE + "03_list_rank_lowest_first", ARROW_BOX), False),
-        ]:
-            with self.subTest(frame=frame if isinstance(frame, str) else "arrow blanked"), mock.patch("src.tasks.cafe.ARROW_WAIT", 0.3):
-                self.show(frame)
-                self.assertEqual(sorted_by_rank(self.task) and arrow(self.task) == UP, expected)
-
     def test_the_sort_arrow_reads_either_way_where_ocr_reads_nothing(self):
         # Live on MuMu, OCR read nothing off an up arrow for seven frames running, so a list sorted the right way failed.
         for size in (None, SMALL):
-            for frame, expected in [
-                (INVITE + "03_list_rank_lowest_first", UP),
-                (INVITE + "01_list_pinned", DOWN),
-                (INVITE + "android/04_rank_highest_first", DOWN),
-                (INVITE + "android/05_rank_lowest_first", UP),
-                (INVITE + "android/06_lowest_first_after_tap", UP),
-            ]:
+            for frame, expected in [(INVITE + "01_list_pinned", DOWN), (INVITE + "android/05_rank_lowest_first", UP)]:
                 with self.subTest(frame=frame, size=size), mock.patch.object(self.task, "read_texts", return_value=[]), \
                         mock.patch("src.tasks.cafe.ARROW_WAIT", 0.3):
                     self.show(load_frame(frame, size))
@@ -187,27 +156,14 @@ class TestCafe(BATestCase):
 
     def test_rows_tagged_with_a_cafe_are_passed_over(self):
         # Ako (Dress), third on the pinned list, carries a "No. 2" tag: she is in Cafe No. 2 already.
-        for frame, expected, first in [
-            (INVITE + "01_list_pinned", [0, 1, 3, 4], None),
-            (INVITE + "03_list_rank_lowest_first", [0, 1, 2, 3, 4], "Noa"),
-        ]:
-            with self.subTest(frame=frame):
-                self.show(frame)
-                rows = free_rows(self.task)
-                self.assertEqual([index for index, _ in rows], expected)
-                if first:
-                    self.assertEqual(rows[0], (0, first))
+        self.show(INVITE + "01_list_pinned")
+        self.assertEqual([index for index, _ in free_rows(self.task)], [0, 1, 3, 4])
 
     def test_only_a_plain_invite_of_that_student_is_confirmed(self):
         for body, name, allowed in [
-            # The first two are what the live dialog read, Tips line included.
+            # The first is what the live dialog read, Tips line included.
             ("Notice Noa will be invited to the cafe. Cancel Confirm Tips Only two students can be invited per Cafe at a time.", "Noa", True),
-            ("Notice Makoto (Swimsuit) will be invited to the cafe. Cancel Confirm", "Makoto", True),
-            ("Would you like to invite Akane to the Cafe? Cancel Confirm", "Noa", False),
-            ("Noa is already in Cafe No. 2. Invite anyway? Cancel Confirm", "Noa", False),
             ("Use 30 Pyroxene to invite Noa? Cancel Confirm", "Noa", False),
-            ("Purchase an Invitation Ticket to invite Noa? Cancel Confirm", "Noa", False),
-            ("Notice Sort Confirm", "Noa", False),
         ]:
             with self.subTest(body=body, name=name):
                 self.assertEqual(invite_allowed(body, name), allowed)

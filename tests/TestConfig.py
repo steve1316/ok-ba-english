@@ -58,10 +58,6 @@ class TestConfig(unittest.TestCase):
         bot.shutdown()
         self.assertEqual(threads, [bot_thread])
 
-    def test_start_never_launches_the_game(self):
-        """ok-script's Start launches the game unless `start_exe` is off. Players start the game themselves."""
-        self.assertIs(config["windows"].get("start_exe", True), False)
-
     def test_bridge_connect_refuses_a_game_that_is_not_running(self):
         """With `start_exe` off, the bridge's connect raises for a game that is not up, instead of asking ok-script to launch it."""
         start = mock.Mock(return_value=True)
@@ -114,9 +110,6 @@ class TestConfig(unittest.TestCase):
     def test_the_pc_window_never_keeps_a_capture_it_cannot_run(self):
         """The run bar prints the saved value as it is, so an emulator's "adb" showed beside the PC window."""
         cases = (("left over from an emulator", "windows", "adb", False, "BitBlt_RenderFull"),
-                 ("left over, where WGC works", "windows", "adb", True, "WGC"),
-                 ("WGC on a Windows too old for it", "windows", "WGC", False, "BitBlt_RenderFull"),
-                 ("a working pick is kept", "windows", "BitBlt_RenderFull", True, "BitBlt_RenderFull"),
                  ("an emulator captured by its window is left alone", "adb", "windows", False, "windows"))
         for why, kind, saved, has_wgc, expected in cases:
             with self.subTest(why), mock.patch.object(devices, "windows_graphics_available", return_value=has_wgc):

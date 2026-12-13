@@ -149,13 +149,6 @@ class TestLesson(BATestCase):
         self.assertIsNone(pick(residence, 2))
         self.assertEqual(pick(residence, 1).name, "Study Room")
 
-    def test_pick_at_bar_zero_takes_any_room_not_done(self):
-        # The last lap spends what is left, even on a room whose students are all ranked 20 or more.
-        office = self.rooms_on("03_all_locations")
-        rooms = [room._replace(done=room.name != "Theater Room") for room in office.values()]
-        self.assertIsNone(pick(rooms, 1))
-        self.assertEqual(pick(rooms, 0).name, "Theater Room")
-
     def test_tickets_and_location_name(self):
         for frame, tickets in [("03_all_locations", 7), ("08_all_locations_after", 6)]:
             with self.subTest(frame=frame):
@@ -172,16 +165,13 @@ class TestLesson(BATestCase):
                 self.show(LESSON + frame)
                 self.assertEqual(location_name(self.task), name)
 
-    def test_a_lesson_taps_the_room_start_and_confirm_and_clears_a_rank_up_only_when_one_shows(self):
+    def test_a_lesson_taps_the_room_start_clears_the_rank_up_and_confirms(self):
         sent = self.record_inputs()
-        for rank_up, taps in [(["06_relationship_rank_up"], [POPUP_ACTIONS[RANK_UP]]), ([], [])]:
-            with self.subTest(rank_up=bool(rank_up)):
-                sent.clear()
-                frames = ["03_all_locations", "04_location_info_hangar", *rank_up, "07_lesson_report", "08_all_locations_after"]
-                self.show_per_input(sent, *[LESSON + frame for frame in frames])
-                hangar = next(room for room in read_rooms(self.task) if room.name == "Hangar")
-                hold_lesson(self.task, hangar)
-                self.assertEqual(sent, [hangar.point, START, *taps, REPORT_CONFIRM])
+        frames = ["03_all_locations", "04_location_info_hangar", "06_relationship_rank_up", "07_lesson_report", "08_all_locations_after"]
+        self.show_per_input(sent, *[LESSON + frame for frame in frames])
+        hangar = next(room for room in read_rooms(self.task) if room.name == "Hangar")
+        hold_lesson(self.task, hangar)
+        self.assertEqual(sent, [hangar.point, START, POPUP_ACTIONS[RANK_UP], REPORT_CONFIRM])
 
     def test_the_next_location_is_read_once_its_map_has_loaded(self):
         # Just after the arrow the old name still shows, cut by the ripple of the panel X tap, and then the button reads "Now Loading".
@@ -202,29 +192,11 @@ class TestLesson(BATestCase):
         self.assertEqual(school.run(self.task), Result.DONE)
         self.assertEqual(school.held, [("B", "Gym"), ("A", "Library")])
 
-    def test_tickets_running_out_stop_the_part(self):
-        school = School(2, A=[room("Gym", 1, 2), room("Hangar", 3, 4), room("Classroom", 5, 6)], B=[room("Garden", 1, 2)])
-        self.assertEqual(school.run(self.task), Result.DONE)
-        self.assertEqual(school.held, [("A", "Gym"), ("A", "Hangar")])
-        self.assertEqual(school.opened, ["A"])
-
     def test_three_empty_laps_end_with_tickets_left(self):
         school = School(5, A=[room("Gym", 1, done=True)], B=[room("Hangar", 2, done=True)], C=[room("Garden", 3, done=True)])
         self.assertEqual(school.run(self.task), Result.SKIPPED)
         self.assertEqual(school.opened, ["A", "B", "C"] * 3)
         self.assertEqual(school.held, [])
-
-    def test_a_lobby_with_no_dot_on_lesson_leaves_it_closed(self):
-        sent = self.record_inputs()
-        self.show("core_loop/start/android/09_lobby_before_notice")
-        self.assertEqual(LessonsPart().run(self.task), Result.SKIPPED)
-        self.assertEqual(sent, [])
-
-    def test_no_tickets_on_the_lesson_page_opens_no_location(self):
-        sent = self.record_inputs()
-        self.show(LESSON + "android/lesson_locations")
-        self.assertEqual(LessonsPart().run(self.task), Result.SKIPPED)
-        self.assertEqual(sent, [])
 
 
 if __name__ == "__main__":

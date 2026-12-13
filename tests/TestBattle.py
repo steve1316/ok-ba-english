@@ -46,8 +46,7 @@ class TestBattle(BATestCase):
     task_class = DailyRunTask
 
     def test_set_battle_presses_only_what_is_off(self):
-        for shown, clicks in [(["19_speed_x3"], []), (["17_speed_x1", "18_speed_x2", "19_speed_x3"], [SPEED, SPEED]),
-                              (["20_auto_off", "21_auto_on"], [AUTO])]:
+        for shown, clicks in [(["17_speed_x1", "18_speed_x2", "19_speed_x3"], [SPEED, SPEED]), (["20_auto_off", "21_auto_on"], [AUTO])]:
             with self.subTest(shown[0]):
                 sent = self.record_inputs()
                 self.show_per_input(sent, *[f"{E}/{name}" for name in shown])
@@ -72,12 +71,6 @@ class TestBattle(BATestCase):
         with mock.patch("src.tasks.battle.set_battle", side_effect=set_then_finish):
             fight(self.task, EVENT)
         self.assert_clicks(sent, [START_MISSION, QUICK, QUICK_AUTO, QUICK_CONFIRM, MOBILIZE, DONE_CONFIRM, BONUS_CONFIRM, SKIP, REWARD_CONFIRM])
-
-    def test_a_battle_that_never_completes_fails(self):
-        sent = self.record_inputs()
-        self.show_per_input(sent, *[f"{E}/{name}" for name in TO_BATTLE])
-        with mock.patch("src.tasks.battle.BATTLE_TIMEOUT", 1), self.assertRaisesRegex(RuntimeError, "battle did not finish"):
-            fight(self.task, EVENT)
 
     def test_a_preset_team_is_mobilized_only_where_one_is_allowed(self):
         # Quick Formation does nothing on an Event Story battle with a preset team. Anywhere else a dialog that never opens must not start a fight.

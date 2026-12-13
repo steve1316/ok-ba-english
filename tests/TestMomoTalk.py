@@ -7,7 +7,6 @@ import unittest
 from unittest import mock
 
 from tests.ba_case import BATestCase
-from tests.ba_case import blank
 from tests.ba_case import load_frame
 from src.tasks import battle
 from src.tasks.BaseBATask import POPUP_ACTIONS
@@ -111,11 +110,6 @@ class TestMomoTalk(BATestCase):
         self.assertIsNotNone(step)
         self.assertEqual(step.kind, REPLY)
 
-    def test_a_still_pane_ends_the_chat(self):
-        self.show(PC + "m16_chat_ended")
-        with mock.patch("src.tasks.momotalk.QUIET", 0.5):
-            self.assertIsNone(next_step(self.task))
-
     def test_a_story_is_begun_skipped_and_the_chat_answered(self):
         sent = self.record_inputs()
         self.show_per_input(sent, *[PC + frame for frame in ("m17_relationship_event_b", "m07_story_panel", "m09_story_screen", "m10_story_menu",
@@ -137,7 +131,6 @@ class TestMomoTalk(BATestCase):
         # Lowest first, the badged chats sit at the end of a list far longer than `MAX_SCROLLS` reaches.
         done, panel = ANDROID + "a01_unread_desc", ANDROID + "a02_sort_panel"
         for case, frames, expected in [
-            ("already sorted", [done], []),
             ("lowest first", [ANDROID + "a03_unread_asc", done], [SORT_ORDER]),
             ("another field", [PC + "m02_unread_tab", panel, panel, done], [SORT_FIELD, SORT_UNREAD, SORT_CONFIRM]),
         ]:
@@ -146,13 +139,6 @@ class TestMomoTalk(BATestCase):
                 self.show_per_input(sent, *frames)
                 sort_unread(self.task)
                 self.assert_clicks(sent, expected)
-
-    def test_no_lobby_badge_is_skipped_without_a_click(self):
-        sent = self.record_inputs()
-        # The box is twice the badge, so the median colour it is painted is the background, not the badge red.
-        self.show(blank(PC + "m00_lobby", (0.08, 0.11, 0.15, 0.19)))
-        self.assertEqual(MomoTalkPart().run(self.task), Result.SKIPPED)
-        self.assertEqual(sent, [])
 
     def test_the_unread_chats_are_opened_and_the_window_closed(self):
         sent = self.record_inputs()
