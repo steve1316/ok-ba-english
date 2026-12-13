@@ -3,6 +3,7 @@
 The runner in `DailyRunTask` calls each part in a fixed order and records its `Result`, so one failure never ends the day.
 """
 
+from collections.abc import Callable
 from enum import Enum
 from typing import Any
 from typing import NamedTuple
@@ -35,6 +36,8 @@ class Setting(NamedTuple):
     type: dict | None = None
     # The key of the setting this one depends on. The row is locked while that one is `OFF` or an empty list.
     needs: str = ""
+    # Words a warning for a value under the row, or "" for none. None never warns.
+    warn: Callable[[Any], str] | None = None
 
 
 def off_as_zero(choice: str) -> int:
@@ -87,6 +90,17 @@ class Part:
             `entry`, or the part's own name when it has none.
         """
         return self.entry or self.name
+
+    def spends_ap(self, config: dict) -> bool:
+        """Say whether the part's settings have it spend AP, which is what Buy AP buys for.
+
+        Args:
+            config: The settings, from `task.part_config()`.
+
+        Returns:
+            False here. A part that spends AP overrides it.
+        """
+        return False
 
     def can_start_here(self, task: BaseBATask) -> bool:
         """Say whether the part can start from the current screen, which spares the trip to the lobby.

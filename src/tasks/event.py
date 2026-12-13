@@ -544,6 +544,17 @@ class EventPart(CampaignPart):
                 "Stages fought to reach it do not count. If it is not cleared yet and gets fought, its first clear is one of the runs.", {"min": 0, "max": 99}, needs="Event Quest Stage"),
     )
 
+    def spends_ap(self, config: dict) -> bool:
+        """Say whether anything is set to run.
+
+        Args:
+            config: The settings, from `task.part_config()`.
+
+        Returns:
+            True when the part has AP to spend.
+        """
+        return config["Event Story"] or config["Event Quest Stage"] != OFF
+
     def run(self, task) -> Result:
         """Play the running event's Story when set, then the Quest pick when set. The part ends on Campaign or the Event page.
 

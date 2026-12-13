@@ -144,6 +144,7 @@ class SinglePartTask(BaseBATask):
         # For `src.fixes.sections` and `src.fixes.row_hints`, as on Daily Run.
         self.config_info = {setting.key: setting.info for setting in settings}
         self.config_needs = {setting.key: setting.needs for setting in settings if setting.needs}
+        self.config_warnings = {setting.key: setting.warn for setting in settings if setting.warn}
         self.config_sections = [(self.part.run_entry, list(self.default_config))] if settings else []
         self.config_section_icons = {title: game_art(title) for title, _ in self.config_sections}
         self.group_name = SINGLE_GROUP
@@ -238,6 +239,12 @@ class RunShop(SinglePartTask):
     """Run Shop alone."""
 
     part = PARTS_BY_NAME["Shop"]
+
+
+class RunBuyAP(SinglePartTask):
+    """Run Buy AP alone."""
+
+    part = PARTS_BY_NAME["Buy AP"]
 
 
 class RunMission(SinglePartTask):

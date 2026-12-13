@@ -88,6 +88,7 @@ config = {
         ['src.tasks.single_parts', 'RunMail'],
         ['src.tasks.single_parts', 'RunFreeDailyPack'],
         ['src.tasks.single_parts', 'RunShop'],
+        ['src.tasks.single_parts', 'RunBuyAP'],
         ['src.tasks.single_parts', 'RunMission'],
         ['src.tasks.single_parts', 'RunEvent'],
         ['src.tasks.single_parts', 'RunBounty'],

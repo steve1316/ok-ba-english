@@ -33,6 +33,7 @@ TITLE = "title"
 CASH_SHOP = "cash_shop"
 SHOP_DAILY = "shop_daily"
 PURCHASE = "purchase"
+AP_PURCHASE = "ap_purchase"
 CAFE_1 = "cafe_1"
 CAFE_2 = "cafe_2"
 GUIDE = "guide"
@@ -193,6 +194,8 @@ LOADING = {probe.name: probe for probe in [
 DIALOGS = {probe.name: probe for probe in [
     # Over Formation, whose header still reads through its dim overlay.
     Probe(QUICK_FORMATION, title=re.compile(r"^Quick Formation$"), box=(0.38, 0.09, 0.62, 0.17)),
+    # The Lobby's AP refill dialog. Above the invite dialogs, whose Confirm probe its button matches.
+    Probe(AP_PURCHASE, title=re.compile(r"^Purchase AP$"), box=(0.40, 0.21, 0.60, 0.28)),
     # The Shop's purchase ("Notice") and refresh ("Guide") dialogs share their titles with other popups, so each is known by its body.
     Probe(SHOP_BUY, title=re.compile(r"purchase the selected"), box=(0.25, 0.19, 0.75, 0.27)),
     Probe(SHOP_REFRESH, title=re.compile(r"Refresh purchase"), box=(0.3, 0.31, 0.7, 0.37)),
