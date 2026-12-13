@@ -1,7 +1,7 @@
-"""Mark a task's changed settings rows with a green pill, show each row's fine print on an info icon, and lock rows that cannot apply.
+"""Mark a task's changed settings rows with a green pill, show fine print on an info icon, lock rows that cannot apply and warn on risky ones.
 
 ok-script shows no sign of which rows were moved off their defaults, and cannot lock a row. A task opts in with `config_info`,
-a dict of key -> fine print, and `config_needs`, a dict of key -> the key it depends on. `sections.py` calls `decorate` and `refresh`.
+key -> fine print, `config_needs`, key -> the key it depends on, and `config_warnings`, key -> a function of the value giving the warning.
 """
 
 from PySide6.QtCore import QEvent
@@ -39,8 +39,10 @@ CARD_GRACE_MS = 250
 CARD_GAP = 6
 # The card's look, copied from the stylesheet's `QToolTip` rule so it matches the app's other tooltips. Filled from the theme's tokens.
 CARD_STYLE = "QLabel {{ color: {text}; background: {surface_alt}; border: 1px solid {border_strong}; border-radius: 6px; padding: 4px 8px; }}"
-# Where a row keeps the widgets added to it: its title line and its Changed pill.
-TITLE_LINE_ATTR, PILL_ATTR = "_ba_title_line", "_ba_changed_pill"
+# A row's warning line, filled from the theme's tokens.
+WARNING_STYLE = "QLabel {{ color: {warning}; }}"
+# Where a row keeps the widgets added to it: its title line, its Changed pill and its warning line.
+TITLE_LINE_ATTR, PILL_ATTR, WARNING_ATTR = "_ba_title_line", "_ba_changed_pill", "_ba_warning"
 
 
 def wrapped(text: str, metrics: QFontMetrics, width: int) -> str:
@@ -264,7 +266,7 @@ def _title_line(row: QWidget) -> QHBoxLayout:
 
 
 def decorate(card: QWidget, keys: list[str]):
-    """Give the named rows a hidden Changed pill and, where the task has fine print for them, an info icon.
+    """Give the named rows a hidden Changed pill and, where the task asks for them, an info icon and a hidden warning line.
 
     Args:
         card: A settings card whose rows were just built.
@@ -282,6 +284,12 @@ def decorate(card: QWidget, keys: list[str]):
             line.insertWidget(line.count() - 1, InfoMark(info[key], row), 0, Qt.AlignmentFlag.AlignVCenter)
         line.insertWidget(line.count() - 1, pill, 0, Qt.AlignmentFlag.AlignVCenter)
         setattr(row, PILL_ATTR, pill)
+        if key in getattr(card.task, "config_warnings", {}):
+            warning = QLabel(row)
+            warning.setWordWrap(True)
+            warning.hide()
+            row.layout().itemAt(0).layout().addWidget(warning)
+            setattr(row, WARNING_ATTR, warning)
 
 
 def _set_locked(row: QWidget, locked: bool):
@@ -300,7 +308,7 @@ def _set_locked(row: QWidget, locked: bool):
 
 
 def refresh(card: QWidget):
-    """Show the Changed pill on each row off its default, and lock each row whose `config_needs` row is `OFF` or empty.
+    """Show each row's Changed pill and warning as its value asks, and lock each row whose `config_needs` row is `OFF` or empty.
 
     Args:
         card: A settings card, re-checked after any of its values changes.
@@ -309,6 +317,12 @@ def refresh(card: QWidget):
         pill = getattr(row, PILL_ATTR, None)
         if pill is not None:
             pill.setVisible(changed(card, row.key))
+        warning = getattr(row, WARNING_ATTR, None)
+        if warning is not None:
+            words = card.task.config_warnings[row.key](card.config.get(row.key))
+            warning.setStyleSheet(WARNING_STYLE.format(**theme.tokens()))
+            warning.setText(words)
+            warning.setVisible(bool(words))
     for key, needed in getattr(card.task, "config_needs", {}).items():
         row = card.config_widget_by_key.get(key)
         if row is not None:
