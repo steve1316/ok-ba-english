@@ -210,7 +210,7 @@ class DailyRunTask(BaseBATask):
             except (TaskDisabledException, DangerousPopup):
                 raise
             except Exception as error:
-                self.log_error(f"{part.name} failed", error)
+                self.log_error(f"{part.name} failed: ", error)
                 result = Result.FAILED
             self.results.append((part.name, result))
             ended = Counter(result for _, result in self.results)
@@ -221,6 +221,6 @@ class DailyRunTask(BaseBATask):
             except (TaskDisabledException, DangerousPopup):
                 raise
             except Exception as error:
-                self.log_error("Going back to the Lobby failed", error)
+                self.log_error("Going back to the Lobby failed: ", error)
         summary = ", ".join(f"{name} {result.value}" for name, result in self.results)
         self.log_info(f"Daily Run: {summary or 'nothing to do'}")
