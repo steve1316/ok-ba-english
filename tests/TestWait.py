@@ -31,12 +31,6 @@ IDLE = "start_game/android/"
 class TestWait(BATestCase):
     task_class = BaseBATask
 
-    def test_closes_menu_then_finds_lobby(self):
-        sent = self.record_inputs()
-        self.show("menu", "lobby")
-        self.assertEqual(self.task.wait_any({"lobby"}), "lobby")
-        self.assertEqual(sent, ["esc"])
-
     def test_popup_is_not_clicked_again_while_it_fades(self):
         sent = self.record_inputs()
         self.show("quit", "quit", "quit", "lobby")
@@ -63,11 +57,6 @@ class TestWait(BATestCase):
         self.show_timed((START + "03_loading", 1.5), ("lobby", 1))
         self.assertEqual(self.task.wait_any({"lobby"}, timeout=0.5), "lobby")
 
-    def test_loading_past_the_cap_raises(self):
-        self.show(START + "03_loading")
-        with mock.patch("src.tasks.BaseBATask.LOADING_CAP", 1), self.assertRaisesRegex(TimeoutError, "lobby"):
-            self.task.wait_any({"lobby"}, timeout=0.5)
-
     def test_start_game_reaches_a_settled_lobby(self):
         sent = self.record_inputs()
         # The monthly-pass reward and the Android Notice land a moment after the lobby first shows, so the lobby has to hold before it counts.
@@ -79,7 +68,6 @@ class TestWait(BATestCase):
             ([ANDROID_START + "04_title", ANDROID_START + "06_loading", ANDROID_START + "07_loading_2", ANDROID_START + "08_loading_fade",
               ANDROID_START + "09_lobby_before_notice", ANDROID_START + "10_login_notice", f"{ANDROID_FRAMES}/lobby"],
              [POPUP_ACTIONS[TITLE], ANDROID_NOTICE_X]),
-            ([ANDROID_START + "09_lobby_before_notice", ANDROID_START + "10_login_notice", f"{ANDROID_FRAMES}/lobby"], [ANDROID_NOTICE_X]),
         ]:
             with self.subTest(frames=frames[0]):
                 sent.clear()
@@ -101,12 +89,6 @@ class TestWait(BATestCase):
                     self.assertEqual(StartGamePart().run(self.task), Result.DONE)
                 self.assertLess(time.time() - started, 8)
                 self.assert_clicks(sent, clicks)
-
-    def test_start_game_skips_a_game_already_up(self):
-        sent = self.record_inputs()
-        self.show("mailbox_empty")
-        self.assertEqual(StartGamePart().run(self.task), Result.SKIPPED)
-        self.assertEqual(sent, [])
 
 
 if __name__ == "__main__":

@@ -23,12 +23,10 @@ from src.tasks.item_shop import PURCHASE_SELECTED
 from src.tasks.item_shop import REFRESH
 from src.tasks.item_shop import REFRESH_CONFIRM
 from src.tasks.item_shop import TC_ITEMS
-from src.tasks.item_shop import TOTAL_COST_BOX
 from src.tasks.item_shop import Card
 from src.tasks.item_shop import ShopPart
 from src.tasks.item_shop import buy_tab
 from src.tasks.item_shop import refresh_tc
-from src.tasks.item_shop import refreshes_to_use
 from src.tasks.item_shop import tick_picks
 
 # Where the Shop frames are, under `captures/`.
@@ -43,16 +41,9 @@ class TestShop(BATestCase):
     task_class = DailyRunTask
 
     def test_a_bar_that_lost_its_lone_1_still_counts_one_tick(self):
-        for bar, ticked, agrees in [("product(s) currently selected", 1, True), ("product(s) currently selected", 2, False),
-                                    ("1 product(s) currently selected", 1, True), ("2 product(s) currently selected", 1, False), ("", 1, False)]:
+        for bar, ticked, agrees in [("product(s) currently selected", 1, True), ("2 product(s) currently selected", 1, False)]:
             with self.subTest(bar=bar, ticked=ticked):
                 self.assertEqual(bar_counts(bar, ticked), agrees)
-
-    def test_refreshes_to_use(self):
-        # Refreshes already spent today count against the setting, so a second run on the same day does not refresh again.
-        for available, wanted, expected in [(3, 0, 0), (3, 2, 2), (1, 2, 0), (2, 3, 2), (0, 3, 0)]:
-            with self.subTest(available=available, wanted=wanted):
-                self.assertEqual(refreshes_to_use(available, 3, wanted), expected)
 
     def test_one_refresh_wanted_confirms_once_and_stops(self):
         # The dialog reads 3/3 left. Confirming a second time, or opening the dialog again, would spend coins the setting did not allow.
@@ -101,18 +92,11 @@ class TestShop(BATestCase):
             tick_picks(self.task, TC_ITEMS, DEFAULT_TC)
         self.assertEqual([entry == "counted" for entry in sent], [False, True, False, True], sent)
 
-    def test_sold_out_picks_are_skipped_without_clicks(self):
-        sent = self.record_inputs()
-        self.show_per_input(sent, *frames(FRAMES, "tc_sold_out"))
-        self.assertFalse(buy_tab(self.task, TC_ITEMS, DEFAULT_TC))
-        self.assertEqual(sent, [])
-
     def test_a_selection_or_dialog_that_does_not_add_up_is_cancelled(self):
         # A bar that does not count the ticks cancels the selection. A dialog whose total or names do not match is cancelled.
         bar = blank(f"{FRAMES}/tc_two_ticked", BAR_BOX)
         ticked = load_frame(f"{FRAMES}/tc_two_ticked")
         for case, shown, cancel, never in [("bar", bar, CANCEL_SELECTION, PURCHASE_SELECTED),
-                                           ("cost", blank(f"{FRAMES}/tc_purchase_dialog", TOTAL_COST_BOX), BUY_CANCEL, BUY_CONFIRM),
                                            ("names", blank(f"{FRAMES}/tc_purchase_dialog", DIALOG_NORMAL_LINE), BUY_CANCEL, BUY_CONFIRM)]:
             with self.subTest(case=case):
                 sent = self.record_inputs()

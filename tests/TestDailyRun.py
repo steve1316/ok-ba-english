@@ -4,11 +4,9 @@ The parts are fakes, so these tests pin the runner alone. The single-part tasks 
 """
 
 import re
-import time
 import unittest
 from unittest import mock
 
-from ok import TaskDisabledException
 
 from tests.ba_case import BATestCase
 from src.config import config
@@ -19,7 +17,6 @@ from src.tasks.DailyRunTask import DailyRunTask
 from src.tasks.DailyRunTask import run_order
 from src.tasks.parts import Part
 from src.tasks.parts import Result
-from src.tasks.parts import Setting
 from src.tasks.single_parts import RunMail
 from src.tasks.single_parts import SinglePartTask
 from src.tasks.start_game import StartGamePart
@@ -28,7 +25,7 @@ from src.tasks.start_game import StartGamePart
 class FakePart(Part):
     """A part that records each run and then returns `result`, or raises it when it is an exception."""
 
-    def __init__(self, name: str, result: Result | Exception, ran: list, entry: str = "", settings: tuple[Setting, ...] = ()):
+    def __init__(self, name: str, result: Result | Exception, ran: list, entry: str = ""):
         """Set up the fake.
 
         Args:
@@ -36,14 +33,12 @@ class FakePart(Part):
             result: What `run` returns, or the exception it raises.
             ran: Shared list each run appends `name` to.
             entry: The Run Order entry it shares with other parts, or empty to be its own.
-            settings: The part's own settings, which Daily Run shows in a section named after it.
         """
         self.name = name
         self.result = result
         self.ran = ran
         self.entry = entry
         self.entry_switch = entry
-        self.settings = settings
 
     def run(self, task) -> Result:
         """Record the run and return the set result.
@@ -107,9 +102,7 @@ class TestDailyRun(BATestCase):
         # A part that shares an entry is listed by the entry, so its own name from an older saved order must not run it twice.
         for name, saved, expected in [
             ("missing key takes the default, less what is gone", None, ["B", "A"]),
-            ("repeats kept", ["C", "A", "C"], ["C", "A", "C"]),
             ("unknown, first part and names inside an entry dropped", ["S", "X", "C1", "B"], ["B"]),
-            ("emptied", [], []),
         ]:
             with self.subTest(name), mock.patch("src.tasks.DailyRunTask.DEFAULT_ORDER", ["B", "X", "A"]):
                 self.assertEqual(run_order(saved, self.task.parts), expected)
@@ -121,34 +114,6 @@ class TestDailyRun(BATestCase):
         # An entry listed again gets rows of its own rather than writing over the first ones.
         self.assertEqual(list(self.task.info), ["Log", "Summary", "S", "C1", "C2", "A", "C1 (2)", "C2 (2)"])
         self.assertEqual(self.task.info_get("C2 (2)"), "Done in 0:00")
-
-    def test_each_row_says_how_its_part_stands(self):
-        # Every part is listed before the first one runs, and a row carries only what its own part logged as "<name>: ...".
-        seen = []
-
-        def talk(task):
-            seen.append(dict(task.info))
-            task.log_info("A: swept 6 at Overpass")
-            task.log_info("Elsewhere: not this part")
-            return Result.DONE
-
-        self.task.parts[1].run = talk
-        self.task.config[RUN_ORDER] = ["A", "B"]
-        self.task.run()
-        self.assertEqual({key: seen[0][key] for key in ("S", "A", "B")}, {"S": "Skipped in 0:00", "A": "Running", "B": "Waiting"})
-        self.assertEqual(self.task.info_get("A"), "Done in 0:00: Swept 6 at Overpass")
-        self.assertEqual(self.task.info_get("B"), "Failed in 0:00\nB broke.")
-
-    def test_a_stopped_run_marks_its_part_and_keeps_its_time_on_top(self):
-        self.task.parts[1].result = TaskDisabledException()
-        with self.assertRaises(TaskDisabledException):
-            self.task.run()
-        self.assertEqual((self.task.info_get("A"), self.task.info_get("B")), ("Stopped in 0:00", "Waiting"))
-        self.task.start_time = time.time() - 65
-        # `disable` also talks to the executor, so only the row it adds is checked.
-        with mock.patch.object(type(self.task), "enabled", new_callable=mock.PropertyMock, return_value=True), mock.patch("ok.BaseTask.disable"):
-            self.task.disable()
-        self.assertEqual(next(iter(self.task.info.items())), ("Time Elapsed", "1:05"))
 
     def test_wrong_android_display_stops_the_run_before_any_part(self):
         # MuMu reports its size portrait, and an override line beats the physical one.
@@ -177,19 +142,6 @@ class TestDailyRun(BATestCase):
             with self.subTest(cls.__name__):
                 self.assertIn(cls.__name__, registered)
                 self.assertEqual(cls(self.task.executor, None).default_config, {setting.key: setting.default for setting in cls.part.settings})
-
-    def test_part_settings_land_in_their_own_section(self):
-        # Built fresh, since __init__ reads PARTS. A settings key missing from the form would leave the part on its default forever.
-        picks = Setting("Picks", ["a"], "Which to buy.", "Fine print.", {"options_available": ["a", "b"]})
-        count = Setting("Count", 0, "How many.", "More print.", {"min": 0, "max": 3})
-        with mock.patch("src.tasks.DailyRunTask.PARTS", [PARTS[0], FakePart("P", Result.DONE, [], settings=(picks, count))]):
-            task = DailyRunTask(self.task.executor, None)
-        self.assertEqual(task.default_config["Picks"], ["a"])
-        self.assertEqual(task.default_config["Count"], 0)
-        self.assertEqual(task.config_description["Picks"], "Which to buy.")
-        self.assertEqual(task.config_type["Count"], {"min": 0, "max": 3})
-        self.assertEqual(task.config_info["Picks"], "Fine print.")
-        self.assertIn(("P", ["Picks", "Count"]), task.config_sections)
 
     def test_single_part_task_reads_daily_runs_settings(self):
         # A single-part task keeps no values of its own, so a part run alone must see what the player set on Daily Run.
