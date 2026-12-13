@@ -66,11 +66,12 @@ part ended.
 | Tasks | Claims finished tasks and the daily reward |
 | Mail | Claims all mail |
 | Shop | Buys the items you picked |
+| Buy AP | Buys AP refills with Pyroxenes |
 | Mission | Sweeps a Multi-Sweep list or named stages |
 | Event | Plays the event story and runs a Quest stage |
 | Commissions | Sweeps the latest stage |
 
-Shop, Mission, Event and Commissions are off until you add them to the Run Order.
+Shop, Buy AP, Mission, Event and Commissions are off until you add them to the Run Order.
 
 Total Assault, Joint Firing Drill, Grand Assault and Final Restriction Release are not covered.
 
@@ -86,6 +87,7 @@ disable one to skip it while keeping its place. A part that fails is logged and 
 | Commissions | The request and how many sweeps |
 | Crafting | How many slots and nodes |
 | Shop | Which items to buy, and Tactical Challenge shop refreshes |
+| Buy AP | How many refills a day. It warns above 3, where the price goes up |
 | Mission | A Multi-Sweep list, or stages picked from a list, such as `24-3` and `Hard 24-3`, each with its own runs |
 | Event | Story on or off, and the Quest stage and runs |
 | Tactical Challenge | How many tickets to use |
