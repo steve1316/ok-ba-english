@@ -377,13 +377,17 @@ def invite_allowed(body: str, name: str) -> bool:
 
     Args:
         body: Every text OCR read in the dialog, joined, from `DIALOG_BOX`.
-        name: The student the tapped row named, from `free_rows`.
+        name: The student the tapped row named, from `free_rows`. The list cuts a long one short, inside its parentheses.
 
     Returns:
         True when the dialog speaks of inviting that student and names no cost and no Cafe they are already in.
     """
     text = body.lower().replace(" ", "")
-    return "invit" in text and name.lower().replace(" ", "") in text and not any(word in text for word in REFUSE)
+    student = name.lower().replace(" ", "")
+    # An unclosed bracket means the name was cut off, and OCR can read the cut as one more letter.
+    if student.count("(") > student.count(")"):
+        student = student.rstrip(".")[:-1]
+    return "invit" in text and student in text and not any(word in text for word in REFUSE)
 
 
 def close_list(task, cafe: str):
