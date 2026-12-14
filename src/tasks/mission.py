@@ -14,13 +14,14 @@ from src.tasks.pages import MISSION_AREA
 from src.tasks.pages import MISSION_INFO
 from src.tasks.pages import MULTI_SWEEP
 from src.tasks.pages import SWEEP_CONTENT
-from src.tasks.pages import SWEEP_DONE
+from src.tasks.pages import SWEEP_CONFIRM
 from src.tasks.parts import OFF
 from src.tasks.parts import CampaignPart
 from src.tasks.parts import Result
 from src.tasks.parts import Setting
 from src.tasks.sweep import AP_BOX
 from src.tasks.sweep import SUMMARY_CONFIRM
+from src.tasks.sweep import SWEEP_SUMMARY
 from src.tasks.sweep import close_info
 from src.tasks.sweep import info_layout
 from src.tasks.sweep import owned
@@ -420,9 +421,9 @@ def sweep_list(task: Any, n: int, runs: int) -> int:
             texts = task.read_texts(CONTENT_BODY_BOX) + task.read_texts(CONTENT_ROWS_BOX)
             task.click_through(CONTENT_CANCEL, SWEEP_CONTENT, {MULTI_SWEEP})
             raise RuntimeError(f"Sweep Content read {texts}, not {shown[0] - shown[1]} AP for up to {runs or 'Max'} rounds")
-        task.click_through(CONTENT_CONFIRM, SWEEP_CONTENT, {SWEEP_DONE})
+        task.click_through(CONTENT_CONFIRM, SWEEP_CONTENT, SWEEP_SUMMARY)
         skip_to_summary(task)
-        task.click_through(SUMMARY_CONFIRM, SWEEP_DONE, {MULTI_SWEEP})
+        task.click_through(SUMMARY_CONFIRM, SWEEP_CONFIRM, {MULTI_SWEEP})
     finally:
         task.click_through(LIST_CLOSE, MULTI_SWEEP, {MISSION_AREA})
     tally_sweeps(task, rounds, f"list {n}")

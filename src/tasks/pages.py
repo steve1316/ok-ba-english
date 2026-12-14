@@ -66,6 +66,8 @@ MULTI_SWEEP = "multi_sweep"
 SWEEP_CONTENT = "sweep_content"
 SWEEP_NOTICE = "sweep_notice"
 SWEEP_DONE = "sweep_done"
+SWEEP_SKIP = "sweep_skip"
+SWEEP_CONFIRM = "sweep_confirm"
 FORMATION = "formation"
 QUICK_FORMATION = "quick_formation"
 BATTLE = "battle"
@@ -94,6 +96,11 @@ CLUB_REWARD = "club_reward"
 MOVE_BOX = (0.04, 0.11, 0.18, 0.17)
 # Mission Info's title. The tall dialog of a stage with Concentrated Command tabs puts it at y 0.149, the short one at 0.191.
 MISSION_INFO_BOX = (0.42, 0.11, 0.58, 0.23)
+# Where "Skip" shows while Sweep Complete animates the rewards. The window then grows into its final layout, and a tap at the old Skip
+# spot opens an item tooltip, so Skip is clicked only where OCR reads it on that frame.
+SKIP_BOX = (0.40, 0.67, 0.60, 0.75)
+# Where "Confirm" shows once Sweep Complete reaches its final layout. Only that screen shows Confirm this low in a sweep.
+SUMMARY_CONFIRM_BOX = (0.42, 0.78, 0.58, 0.84)
 # Crafting's bottom-right action button: "Unlock No. N", "Select Node" or "Start Crafting" name the step.
 CRAFT_BUTTON_BOX = (0.75, 0.88, 0.98, 0.95)
 
@@ -143,6 +150,9 @@ PAGES = {probe.name: probe for probe in [
     Probe(CRAFT_READY, title=re.compile(r"^Start Crafting"), box=CRAFT_BUTTON_BOX),
     # OCR may join the help icon on, "Club ?".
     Probe(CLUB, title=re.compile(r"^Club\b")),
+    # Sweep Complete by its buttons, since a task progress banner can drop over its title. Last, so any titled screen wins.
+    Probe(SWEEP_SKIP, title=re.compile(r"^Skip$"), box=SKIP_BOX),
+    Probe(SWEEP_CONFIRM, title=re.compile(r"^Confirm$"), box=SUMMARY_CONFIRM_BOX),
 ]}
 # Where to click on the lobby to open each page, in frame fractions.
 ENTRY = {
