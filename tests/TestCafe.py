@@ -30,6 +30,7 @@ from src.tasks.cafe import arrow
 from src.tasks.cafe import find_marks
 from src.tasks.cafe import free_rows
 from src.tasks.cafe import invite_allowed
+from src.tasks.pages import CAFE_1
 from src.tasks.pages import CAFE_2
 from src.tasks.pages import FULL
 from src.tasks.pages import GUIDE
@@ -128,6 +129,17 @@ class TestCafe(BATestCase):
         self.assertEqual(CafeHeadpatPart().pat_view(self.task), 1)
         self.assertEqual(sent, [find_marks(load_frame(CAFE + "c2/pat_00"))[0], POPUP_ACTIONS[RANK_UP]])
 
+    def test_a_cafe_that_still_shows_a_dot_is_patted_again(self):
+        # In Cafe 2 the dot is lit for Cafe 1. After going back, both sides are checked once more with no dot.
+        sent = self.record_inputs()
+        cafe1 = blank(CAFE + "02_cafe1_main", (0.167, 0.095, 0.195, 0.14))
+        self.show_per_input(sent, CAFE + "android/dot_on_move_cafe2", cafe1, CAFE + "13_cafe2_zoomed_out")
+        part = CafeHeadpatPart()
+        with mock.patch.object(part, "pat_in", return_value=3) as pat_in:
+            self.assertEqual(part.pat_leftovers(self.task), 3)
+        pat_in.assert_called_once_with(self.task, CAFE_1)
+        self.assertEqual(sent, [MOVE, MOVE])
+
     def test_the_emulator_pans_two_drags_each_way_instead_of_holding_keys(self):
         # Left and down, then right, then left, with no key held.
         drags = []
@@ -164,6 +176,9 @@ class TestCafe(BATestCase):
             # The first is what the live dialog read, Tips line included.
             ("Notice Noa will be invited to the cafe. Cancel Confirm Tips Only two students can be invited per Cafe at a time.", "Noa", True),
             ("Use 30 Pyroxene to invite Noa? Cancel Confirm", "Noa", False),
+            # The list cut the name off, and OCR read the cut as one more letter.
+            ("Notice Kotori (Cheer Squad) will be invited to the cafe. Cancel Confirm", "Kotori (Cheer Squal", True),
+            ("Notice Kotori (New Year) will be invited to the cafe. Cancel Confirm", "Kotori (Cheer Squal", False),
         ]:
             with self.subTest(body=body, name=name):
                 self.assertEqual(invite_allowed(body, name), allowed)
