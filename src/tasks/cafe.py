@@ -10,7 +10,6 @@ import cv2
 import numpy as np
 
 from src.tasks.BaseBATask import BADGE_ANY
-from src.tasks.BaseBATask import BADGE_RADIUS
 from src.tasks.BaseBATask import BADGE_YELLOW
 from src.tasks.BaseBATask import RETRY_AFTER
 from src.tasks.BaseBATask import titled
@@ -615,7 +614,7 @@ class CafeHeadpatPart(CafePart):
         for _ in range(MAX_MOVES):
             task.wait_any({here}, hold=RETRY_AFTER)
             there = other_cafe(here)
-            left = task.colour_share(*MOVE_DOT, int(BADGE_RADIUS * task.frame.shape[1]), BADGE_YELLOW) >= MOVE_DOT_SHARE
+            left = task.badge_shown(*MOVE_DOT, (BADGE_YELLOW,), MOVE_DOT_SHARE)
             if left:
                 clear.discard(there)
             else:
