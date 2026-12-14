@@ -64,6 +64,14 @@ class TestClaims(BATestCase):
                 self.assertEqual(part.run(self.task), Result.DONE)
                 self.assertEqual(sent, taps)
 
+    def test_a_slow_reward_is_waited_on_without_a_second_press(self):
+        # A second press while the claim was in flight closed the reward popup before it was read.
+        sent = self.record_inputs()
+        self.show_timed((RESET + "03_mailbox_full", 3.0), (RESET + "05_reward_mail", 2.0), (RESET + "06_mailbox_claimed", 1.0))
+        with mock.patch.object(self.task, "go"), mock.patch.object(self.task, "nothing_badged", return_value=False):
+            self.assertEqual(MailPart().run(self.task), Result.DONE)
+        self.assertEqual(sent.count(MAIL_CLAIM_ALL), 1)
+
     def test_claim_all_is_pressed_again_while_a_claim_unlocks_another(self):
         # The 8-daily popup's late frame is left out, since its 1-2 s gap would play as a dropped click here.
         sent = self.record_inputs()
