@@ -10,6 +10,8 @@ import cv2
 import numpy as np
 
 from src.tasks.BaseBATask import BADGE_ANY
+from src.tasks.BaseBATask import BADGE_RADIUS
+from src.tasks.BaseBATask import BADGE_YELLOW
 from src.tasks.BaseBATask import RETRY_AFTER
 from src.tasks.BaseBATask import titled
 from src.tasks.pages import CAFE_1
@@ -32,6 +34,12 @@ CAFE_LOAD = 30
 CAFE_ENTRY = (0.078, 0.945)
 # "Move to Cafe No. N", top left.
 MOVE = (0.108, 0.141)
+# The yellow dot on that button, lit while the other Cafe has students left to pat.
+MOVE_DOT = (0.172, 0.119)
+# Least yellow share that counts as the dot. It reads 0.12-0.17 lit, and a panned view can put 0.012 of the wall stripe there.
+MOVE_DOT_SHARE = 0.06
+# Most moves Headpat makes while checking both Cafes, so a mark it cannot reach does not hold the run.
+MAX_MOVES = 6
 # The free Invitation ticket, and the label above it: "Available for Use", or a cooldown timer. "Bonus Invitation" beside it is paid.
 INVITATION = (0.692, 0.905)
 INVITATION_LABEL = (0.64, 0.80, 0.75, 0.86)
@@ -197,6 +205,18 @@ def clear_rank_up(task):
         task.sleep(PAT_GAP)
 
 
+def other_cafe(cafe: str) -> str:
+    """Name the Cafe that is not this one.
+
+    Args:
+        cafe: `CAFE_1` or `CAFE_2`.
+
+    Returns:
+        The other of the two.
+    """
+    return CAFE_2 if cafe == CAFE_1 else CAFE_1
+
+
 def enter_cafe(task) -> str:
     """Open a Cafe from the lobby, or stay in the one on screen.
 
@@ -285,7 +305,7 @@ def visit_both(task, visit) -> list:
         What `visit` returned in each Cafe, in the order visited.
     """
     here = enter_cafe(task)
-    there = CAFE_2 if here == CAFE_1 else CAFE_1
+    there = other_cafe(here)
     first = visit(task, here)
     task.step("Moving to the other Cafe")
     task.click_through(MOVE, here, {there}, CAFE_LOAD)
@@ -552,15 +572,15 @@ class CafeInvitePart(CafePart):
 
 
 class CafeHeadpatPart(CafePart):
-    """Pat every student in both Cafes who shows a headpat mark, one tap each."""
+    """Pat every student in both Cafes who shows a headpat mark, going back to a Cafe that still has some."""
 
     name = "Cafe Headpat"
     counts = ("Pats",)
     description = "Pats every student in both Cafes once."
-    info = "Pans the camera left and right, so students out of view are found."
+    info = "Pans the camera to find students out of view, then goes back to a Cafe that still shows a dot."
 
     def run(self, task) -> Result:
-        """Pat in each Cafe this part covers.
+        """Pat in each Cafe this part covers, then check both Cafes unless this covers Cafe 1 alone, which leaves that to Cafe 2's turn.
 
         Args:
             task: The running `DailyRunTask`.
@@ -570,10 +590,45 @@ class CafeHeadpatPart(CafePart):
         """
         if self.nothing_waiting(task):
             return Result.SKIPPED
-        if sum(self.tour(task, self.pat_in)):
+        patted = sum(self.tour(task, self.pat_in))
+        if self.cafe != CAFE_1:
+            patted += self.pat_leftovers(task)
+        if patted:
             return Result.DONE
         task.log_info(f"{self.name}: no student to pat")
         return Result.SKIPPED
+
+    def pat_leftovers(self, task) -> int:
+        """Move between the Cafes, patting again where the dot shows, until neither one has a dot for the other.
+
+        A Cafe's own students only show as a dot from the other Cafe, so each is checked from across.
+
+        Args:
+            task: The running `DailyRunTask`, showing a Cafe this part has just patted in.
+
+        Returns:
+            How many more students were patted.
+        """
+        here = task.current_page({CAFE_1, CAFE_2})
+        clear = set()
+        patted = 0
+        for _ in range(MAX_MOVES):
+            task.wait_any({here}, hold=RETRY_AFTER)
+            there = other_cafe(here)
+            left = task.colour_share(*MOVE_DOT, int(BADGE_RADIUS * task.frame.shape[1]), BADGE_YELLOW) >= MOVE_DOT_SHARE
+            if left:
+                clear.discard(there)
+            else:
+                clear.add(there)
+            if len(clear) == 2:
+                return patted
+            task.step(f"Checking {titled(there)}")
+            task.click_through(MOVE, here, {there}, CAFE_LOAD)
+            here = there
+            if left:
+                patted += self.pat_in(task, here)
+        task.log_info(f"{self.name}: a Cafe still shows its dot, left as it is")
+        return patted
 
     def pat_in(self, task, cafe: str) -> int:
         """Pan as `PANS` says, patting after each pan, then bring back any hidden buttons.
