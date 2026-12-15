@@ -16,9 +16,13 @@ from src.tasks.BaseBATask import number
 from src.tasks.pages import CAMPAIGN
 from src.tasks.pages import MISSION_INFO
 from src.tasks.pages import MISSION_INFO_BOX
+from src.tasks.pages import SKIP_BOX
 from src.tasks.pages import STAGE_LIST
+from src.tasks.pages import SUMMARY_CONFIRM_BOX
+from src.tasks.pages import SWEEP_CONFIRM
 from src.tasks.pages import SWEEP_DONE
 from src.tasks.pages import SWEEP_NOTICE
+from src.tasks.pages import SWEEP_SKIP
 from src.tasks.parts import OFF
 from src.tasks.parts import CampaignPart
 from src.tasks.parts import Result
@@ -63,11 +67,8 @@ CLOSE_X = (0.88, 0.195)
 NOTICE_BODY_BOX = (0.30, 0.41, 0.70, 0.51)
 NOTICE_CONFIRM = (0.598, 0.70)
 NOTICE_CANCEL = (0.40, 0.70)
-# Where "Skip" shows while Sweep Complete animates the rewards. The window then grows into its final layout, and a tap at the old Skip
-# spot opens an item tooltip, so Skip is clicked only where OCR reads it on that frame.
-SKIP_BOX = (0.40, 0.67, 0.60, 0.75)
-# Where "Confirm" shows once Sweep Complete reaches its final layout.
-SUMMARY_CONFIRM_BOX = (0.42, 0.78, 0.58, 0.84)
+# Sweep Complete by its title or either of its buttons, so any one of them says the sweep started.
+SWEEP_SUMMARY = {SWEEP_DONE, SWEEP_SKIP, SWEEP_CONFIRM}
 SUMMARY_CONFIRM = (0.50, 0.81)
 # Seconds from the Notice's Confirm to the summary, loading screens and reward animation included.
 SWEEP_TIMEOUT = 60
@@ -384,9 +385,9 @@ def sweep(task: Any, ticket: str, limit: int = 0, any_amount: bool = False, clos
         close_info(task, layout, closes_to)
         raise RuntimeError(f"sweep notice read {text!r}")
     task.step(f"Sweeping {count} time(s)")
-    task.click_through(NOTICE_CONFIRM, SWEEP_NOTICE, {SWEEP_DONE})
+    task.click_through(NOTICE_CONFIRM, SWEEP_NOTICE, SWEEP_SUMMARY)
     skip_to_summary(task)
-    task.click_through(SUMMARY_CONFIRM, SWEEP_DONE, {MISSION_INFO})
+    task.click_through(SUMMARY_CONFIRM, SWEEP_CONFIRM, {MISSION_INFO})
     close_info(task, layout, closes_to)
     return count
 

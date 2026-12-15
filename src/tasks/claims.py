@@ -21,7 +21,8 @@ MAX_PASSES = 5
 def press_lit(task, page: str, buttons: tuple[tuple[float, float], ...], name: str) -> bool:
     """Press each lit button in order, and pass over them again while one is still lit, clearing the popup after each press.
 
-    A button refused for a full inventory stays lit, so it is not pressed again.
+    A button is pressed once and waited on, since a second press while the claim is in flight can close the reward popup before it is read.
+    One refused for a full inventory stays lit, so it is not pressed again.
 
     Args:
         task: The running `BaseBATask`, on `page`.
@@ -31,9 +32,13 @@ def press_lit(task, page: str, buttons: tuple[tuple[float, float], ...], name: s
 
     Returns:
         True when a press gave a reward. A claim refused for a full inventory does not count.
+
+    Raises:
+        TimeoutError: A button stayed lit through two presses, or the page was gone with no popup.
     """
     claimed = False
     refused = set()
+    ignored = set()
     for _ in range(MAX_PASSES):
         pressed = False
         for button in buttons:
@@ -41,7 +46,20 @@ def press_lit(task, page: str, buttons: tuple[tuple[float, float], ...], name: s
                 continue
             pressed = True
             task.step(f"{name}: claiming")
-            shown = task.click_through(button, page, {REWARD, FULL})
+            task.click_relative(*button)
+            try:
+                shown = task.wait_any({REWARD, FULL})
+            except TimeoutError:
+                if task.current_page({page}) != page:
+                    raise
+                if task.button_lit(*button):
+                    # The game dropped the press, so the next pass tries once more.
+                    if button in ignored:
+                        raise
+                    ignored.add(button)
+                    continue
+                # Grey means the claim was taken, with its popup missed.
+                shown = REWARD
             task.wait_any({page})
             if shown == REWARD:
                 claimed = True

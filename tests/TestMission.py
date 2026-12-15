@@ -10,6 +10,7 @@ from unittest import mock
 from tests.ba_case import SKIP
 from tests.ba_case import SMALL
 from tests.ba_case import BATestCase
+from tests.ba_case import blank
 from tests.ba_case import frames
 from tests.ba_case import load_frame
 from src.tasks.DailyRunTask import DailyRunTask
@@ -51,6 +52,8 @@ from src.tasks.sweep import TALL
 M = "mission/android"
 # Bounty's Sweep Complete frames, from the Notice's Confirm to the summary.
 SWEEP_DONE = frames("bounty/android", "07_after_confirm_6", "08_skip_shown")
+# The "Sweep Complete" title, which a task progress banner can cover.
+SWEEP_TITLE = (0.30, 0.08, 0.70, 0.20)
 
 
 class TestMission(BATestCase):
@@ -104,7 +107,8 @@ class TestMission(BATestCase):
     def test_a_hard_stage_sweeps_its_tries_left(self):
         # "x5" on a Hard stage with 3 tries left: Max caps at 3, so minus is never pressed and nothing fails.
         sent = self.record_inputs()
-        self.show_per_input(sent, *frames(M, "03_area_latest", "07_hard", "08_info_hard_30-3", "09_hard_max", "10_hard_notice"), *SWEEP_DONE,
+        self.show_per_input(sent, *frames(M, "03_area_latest", "07_hard", "08_info_hard_30-3", "09_hard_max", "10_hard_notice"),
+                            *[blank(frame, SWEEP_TITLE) for frame in SWEEP_DONE],
                             *frames(M, "11_after_cancel", "12_closed"))
         self.assertEqual(sweep_stage(self.task, parse_stage("Hard 30-3 x5")), 3)
         self.assert_clicks(sent, [HARD_TAB, (ENTER_X, 0.661), TALL.count.max, TALL.start_sweep, NOTICE_CONFIRM, SKIP, SUMMARY_CONFIRM, TALL.close_x])

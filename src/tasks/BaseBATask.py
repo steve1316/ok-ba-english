@@ -590,19 +590,20 @@ class BaseBATask(BaseTask):
         """
         return not self.badge_shown(*BADGES[page], colours) and self.current_page({LOBBY}) == LOBBY
 
-    def badge_shown(self, x: float, y: float, colours: tuple = BADGE_RED) -> bool:
-        """Say whether the lobby shows its badge dot at a point.
+    def badge_shown(self, x: float, y: float, colours: tuple = BADGE_RED, share: float = BADGE_SHARE) -> bool:
+        """Say whether a badge dot shows at a point.
 
         Args:
             x: Dot centre as a fraction of frame width, from `BADGES`.
             y: Dot centre as a fraction of frame height, from `BADGES`.
             colours: HSV ranges that count as the dot, `BADGE_RED` unless the icon also shows another.
+            share: Least share of the square that counts, raised by a caller whose dot has a like colour behind it.
 
         Returns:
-            True when at least `BADGE_SHARE` of the square around the point is in `colours`.
+            True when at least `share` of the square around the point is in `colours`.
         """
         half = int(BADGE_RADIUS * self.frame.shape[1])
-        return self.colour_share(x, y, half, *colours) >= BADGE_SHARE
+        return self.colour_share(x, y, half, *colours) >= share
 
     def current_page(self, names: Iterable[str] | None = None) -> str | None:
         """Name the page or popup on the current frame.

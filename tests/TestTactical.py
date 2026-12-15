@@ -47,7 +47,9 @@ class TestTactical(BATestCase):
             with self.subTest(name):
                 self.show(f"{FRAMES}/{name}")
                 done = []
-                with mock.patch.object(self.task, "click_through", side_effect=lambda point, *_: done.append(point) or REWARD), mock.patch.object(self.task, "wait_any"),                         mock.patch.object(self.task, "button_lit", side_effect=lambda x, y: (x, y) not in done and real_lit(x, y)):
+                with mock.patch.object(self.task, "click_relative", side_effect=lambda *point: done.append(point)), \
+                        mock.patch.object(self.task, "wait_any", return_value=REWARD), \
+                        mock.patch.object(self.task, "button_lit", side_effect=lambda x, y: (x, y) not in done and real_lit(x, y)):
                     self.assertTrue(press_lit(self.task, TACTICAL, CLAIMS, "Tactical Challenge"))
                 self.assertEqual(done, pressed)
 
