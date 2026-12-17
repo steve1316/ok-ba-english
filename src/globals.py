@@ -18,6 +18,7 @@ from src.fixes import sections
 from src.fixes import shutdown
 from src.fixes import start_lock
 from src.fixes import task_tabs
+from src.fixes import update_notes
 from src.tasks.parts import DAILY_GROUP
 
 
@@ -40,3 +41,4 @@ class Globals(QObject):
         start_lock.apply()
         task_tabs.apply(DAILY_GROUP)
         info_table.apply()
+        update_notes.apply()
