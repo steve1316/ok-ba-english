@@ -759,8 +759,8 @@ class BaseBATask(BaseTask):
             checked = now
             self.next_frame()
 
-    def click_through(self, point: tuple[float, float], source: str, targets: Iterable[str], timeout: float = 10, hold: float | None = None) -> str:
-        """Click, then wait for one of `targets`, clicking again only if `source` held the whole `RETRY_AFTER` without moving.
+    def click_through(self, point: tuple[float, float], source: str, targets: Iterable[str], timeout: float = 10, hold: float | None = None, retry_after: float = RETRY_AFTER) -> str:
+        """Click, then wait for one of `targets`, clicking again only if `source` held the whole `retry_after` without moving.
 
         Args:
             point: Where to click, in frame fractions.
@@ -768,6 +768,7 @@ class BaseBATask(BaseTask):
             targets: The pages or popups the click can open, from `PAGES` and `POPUPS`.
             timeout: Seconds before giving up.
             hold: Seconds a target must hold, as `wait_any` takes it.
+            retry_after: Seconds `source` must hold before the click is sent again, longer for a dialog that leaves `source` showing under it.
 
         Returns:
             The name that showed.
@@ -779,13 +780,13 @@ class BaseBATask(BaseTask):
         held_since = time.time()
 
         def retry_if_dropped():
-            """Click again once `source` has held for `RETRY_AFTER` since the last click."""
+            """Click again once `source` has held for `retry_after` since the last click."""
             nonlocal held_since
             if self.current_page({source}) != source:
                 held_since = None
                 return
             held_since = held_since or time.time()
-            if time.time() - held_since > RETRY_AFTER:
+            if time.time() - held_since > retry_after:
                 self.click_relative(*point)
                 held_since = time.time()
 

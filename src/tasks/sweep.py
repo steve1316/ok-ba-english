@@ -333,7 +333,10 @@ def notice_matches(text: str, count: int, ticket: str, any_amount: bool = False)
     """
     ticket = re.escape(ticket)
     spend = rf"(?<!\d)\d+ {ticket}(?!\w)" if any_amount else rf"(?<!\d)(?:{count} {ticket}|{ticket} {count}(?!\d))"
-    return bool(re.search(spend, text) and re.search(rf"Sweep {count}(?!\d)", text))
+    # OCR can read the count's leading digits twice, as "Sweep 1 13" for 13, so one such stray token is let through.
+    digits = str(count)
+    stray = "|".join(digits[:end] for end in range(1, len(digits) + 1))
+    return bool(re.search(spend, text) and re.search(rf"Sweep (?:(?:{stray}) )?{count}(?!\d| \d)", text))
 
 
 def close_info(task: Any, layout: InfoLayout = SHORT, closes_to: str = STAGE_LIST):
