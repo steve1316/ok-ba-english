@@ -138,9 +138,11 @@ class TestBounty(BATestCase):
 
     def test_notice_matches_an_ap_amount(self):
         # An AP Notice names the total cost, not the count, but the count after "Sweep" must still match.
-        for text, ticket, any_amount, want in [("Use 120 AP to Sweep 3 time(s)?", "AP", True, True), ("Use 120 Pyroxene to Sweep 3", "AP", True, False)]:
-            with self.subTest(text=text):
-                self.assertEqual(notice_matches(text, 3, ticket, any_amount), want)
+        # OCR can read the count's leading digit twice, as "Sweep 1 13" on 2026-12-19, which is still 13 and never 1.
+        for text, count, want in [("Use 120 AP to Sweep 3 time(s)?", 3, True), ("Use 120 Pyroxene to Sweep 3", 3, False),
+                                  ("Use 260 AP to Sweep 1 13 time(s)?", 13, True), ("Use 260 AP to Sweep 1 13 time(s)?", 1, False)]:
+            with self.subTest(text=text, count=count):
+                self.assertEqual(notice_matches(text, count, "AP", True), want)
 
     def test_a_full_sweep_clicks_in_order(self):
         # The summary's first Confirm only closes an item tooltip, so a second one must follow.
