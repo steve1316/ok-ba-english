@@ -60,6 +60,9 @@ FIRST_LOCATION = (0.7, 0.26)
 ALL_LOCATIONS_BUTTON = (0.91, 0.922)
 PANEL_X = (0.888, 0.141)
 NEXT_LOCATION = (0.972, 0.503)
+# Seconds before All Locations is tapped again. The map's title still reads under the panel, and a second tap closes it, so this outlasts
+# the ~2.6 s the panel's title can take to read.
+PANEL_RETRY = 5
 # Seconds the map may take to show the next location's name after the arrow, before the arrow is tapped once more.
 NEXT_WAIT = 5
 # The All Locations button, which reads "Now Loading" while the next map loads.
@@ -259,7 +262,7 @@ class LessonsPart(Part):
         Args:
             task: The running `DailyRunTask`, on a location's map.
         """
-        task.click_through(ALL_LOCATIONS_BUTTON, LOCATION, {ALL_LOCATIONS})
+        task.click_through(ALL_LOCATIONS_BUTTON, LOCATION, {ALL_LOCATIONS}, timeout=15, retry_after=PANEL_RETRY)
 
     def close_panel(self, task):
         """Close the All Locations panel, back to the map.
