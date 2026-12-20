@@ -759,8 +759,7 @@ class BaseBATask(BaseTask):
             checked = now
             self.next_frame()
 
-    def click_through(self, point: tuple[float, float], source: str, targets: Iterable[str], timeout: float = 10, hold: float | None = None,
-                      retry_after: float = RETRY_AFTER) -> str:
+    def click_through(self, point: tuple[float, float], source: str, targets: Iterable[str], timeout: float = 10, hold: float | None = None, retry_after: float = RETRY_AFTER) -> str:
         """Click, then wait for one of `targets`, clicking again only if `source` held the whole `retry_after` without moving.
 
         Args:
