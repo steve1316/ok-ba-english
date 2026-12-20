@@ -10,6 +10,7 @@ from tests.ba_case import BATestCase
 from tests.ba_case import load_frame
 from src.tasks.BaseBATask import POPUP_ACTIONS
 from src.tasks.BaseBATask import BaseBATask
+from src.tasks.lesson import ALL_LOCATIONS_BUTTON
 from src.tasks.lesson import NEXT_LOCATION
 from src.tasks.lesson import REPORT_CONFIRM
 from src.tasks.lesson import START
@@ -185,6 +186,13 @@ class TestLesson(BATestCase):
         self.show_timed((tapped, 0.2), (loading, 0.6), (loaded, 1))
         self.assertEqual(LessonsPart().next_location(self.task, "Abydos Main Building"), "D.U. Shiratori City")
         self.assertEqual(sent, [NEXT_LOCATION])
+
+    def test_a_slow_panel_is_not_tapped_shut(self):
+        # The map's title still reads under the panel, and a second tap on All Locations closes it, as on 2026-12-19.
+        sent = self.record_inputs()
+        self.show_timed((LESSON + "02_schale_office", 2.5), (LESSON + "03_all_locations", 1))
+        LessonsPart().open_panel(self.task)
+        self.assertEqual(sent, [ALL_LOCATIONS_BUTTON])
 
     def test_strict_rooms_everywhere_come_before_loose_ones(self):
         # The first lap only takes rooms with two students under 20, so B's room is held before A's, though A comes first.
