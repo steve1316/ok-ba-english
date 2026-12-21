@@ -102,6 +102,30 @@ class TestDailyRun(BATestCase):
         self.task.run()
         self.assertEqual(seen[-1], ["B"])
 
+    def test_a_refused_part_is_retried_after_each_part_that_spends_ap(self):
+        # The retry is refused once and done the next time. It is not in the Run Order, so the parts after it must still see the right ones ahead.
+        start, refused, skipped, spender, spender_too = self.task.parts
+        retry, later = FakePart("R", Result.SKIPPED, self.ran), []
+
+        def refuse_once(task) -> Result:
+            self.ran.append("R")
+            if self.ran.count("R") == 2:
+                return Result.DONE
+            task.retry_after_ap(retry, "waiting")
+            return Result.SKIPPED
+
+        retry.run = refuse_once
+        refused.run = lambda task: task.retry_after_ap(retry, "waiting") or Result.DONE
+        skipped.result = Result.SKIPPED
+        spender.result = Result.DONE
+        spender_too.run = lambda task: later.append([part.name for part in task.later_parts()]) or Result.DONE
+        for part in (skipped, spender, spender_too):
+            part.spends_ap = lambda config: True
+        self.task.config[RUN_ORDER] = ["A", "B", "C", "C"]
+        self.task.run()
+        self.assertEqual(self.ran, ["S", "B", "C1", "R", "R", "C1"])
+        self.assertEqual(later, [["C1", "C2"], []])
+
     def test_parts_spend_ap_only_when_something_is_set(self):
         # `ap_settings` names settings by key, so a renamed key would break Buy AP's look-ahead in a real run.
         for part in (part for part in PARTS if part.ap_settings):
