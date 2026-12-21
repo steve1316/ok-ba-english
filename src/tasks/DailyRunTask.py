@@ -147,6 +147,10 @@ class DailyRunTask(BaseBATask):
                 self.config_type[setting.key] = setting.type
         # How each part ended on the last run, in run order, as (part name, result). A part listed twice appears twice.
         self.results: list[tuple[str, Result]] = []
+        # How many Run Order parts have ended this run. `results` also holds the retries, so its length does not say.
+        self.ended = 0
+        # The parts waiting for AP to be spent, by name, so one refused twice waits once.
+        self.after_ap: dict[str, Part] = {}
 
     def load_config(self):
         """Load the saved config, then clean its run order so the settings row shows the order a run will use."""
@@ -187,7 +191,17 @@ class DailyRunTask(BaseBATask):
         Returns:
             The parts, in Run Order.
         """
-        return [part for part, on, _ in self.queued() if on][len(self.results) + 1:]
+        return [part for part, on, _ in self.queued() if on][self.ended + 1:]
+
+    def retry_after_ap(self, part: Part, waiting: str):
+        """Keep a part to run once a later one has spent AP, with an Info row of its own from now on.
+
+        Args:
+            part: The part that finishes what the running one was refused, such as `TacticalRewardsPart`.
+            waiting: What its row says until it runs.
+        """
+        self.after_ap[part.name] = part
+        self.info[part.name] = waiting
 
     def info_preview(self) -> dict:
         """List the rows a run would fill, so the Info tab shows them before the first one.
@@ -198,6 +212,33 @@ class DailyRunTask(BaseBATask):
         parts = {row: UNREAD if on else DISABLED for _, on, row in self.queued()}
         return {**dict.fromkeys((ELAPSED_ROW, LOG_ROW, SUMMARY_ROW), UNREAD), **parts}
 
+    def attempt(self, part: Part, row: str, from_lobby: bool) -> Result:
+        """Run a part and record how it ended, turning an error into FAILED so the run goes on.
+
+        Args:
+            part: The part to run.
+            row: Its Info row.
+            from_lobby: True to start it from the lobby, as after a failed part.
+
+        Returns:
+            The part's `Result`.
+
+        Raises:
+            TaskDisabledException: The player stopped the run.
+            DangerousPopup: A popup came up that the run must not go past.
+        """
+        try:
+            result = self.run_part(part, row, from_lobby=from_lobby)
+        except (TaskDisabledException, DangerousPopup):
+            raise
+        except Exception as error:
+            self.log_error(f"{part.name} failed: ", error)
+            result = Result.FAILED
+        self.results.append((part.name, result))
+        ended = Counter(result for _, result in self.results)
+        self.info[SUMMARY_ROW] = ", ".join(f"{ended[kind]} {kind.value.lower()}" for kind in Result if ended[kind])
+        return result
+
     def run(self):
         """Check the emulator display, run the first part and then the parts of each enabled, switched-on entry, then end on the lobby.
 
@@ -205,6 +246,8 @@ class DailyRunTask(BaseBATask):
         """
         self.check_display()
         self.results = []
+        self.ended = 0
+        self.after_ap = {}
         self.info_clear()
         self.lobby_seen = False
         queue = self.queued()
@@ -215,16 +258,14 @@ class DailyRunTask(BaseBATask):
         for part, on, row in queue:
             if not on:
                 continue
-            try:
-                result = self.run_part(part, row, from_lobby=result == Result.FAILED)
-            except (TaskDisabledException, DangerousPopup):
-                raise
-            except Exception as error:
-                self.log_error(f"{part.name} failed: ", error)
-                result = Result.FAILED
-            self.results.append((part.name, result))
-            ended = Counter(result for _, result in self.results)
-            self.info[SUMMARY_ROW] = ", ".join(f"{ended[kind]} {kind.value.lower()}" for kind in Result if ended[kind])
+            result = self.attempt(part, row, from_lobby=result == Result.FAILED)
+            self.ended += 1
+            if result != Result.DONE or not part.spends_ap(self.part_config()):
+                continue
+            # Emptied first, since a retry that is refused again puts itself back for the next part that spends AP.
+            waiting, self.after_ap = self.after_ap, {}
+            for retry in waiting.values():
+                result = self.attempt(retry, retry.name, from_lobby=result == Result.FAILED)
         if self.results:
             try:
                 self.go_lobby()
