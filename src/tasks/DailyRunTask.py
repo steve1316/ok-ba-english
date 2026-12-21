@@ -147,6 +147,10 @@ class DailyRunTask(BaseBATask):
                 self.config_type[setting.key] = setting.type
         # How each part ended on the last run, in run order, as (part name, result). A part listed twice appears twice.
         self.results: list[tuple[str, Result]] = []
+        # The enabled parts still to run after the running one, in order, each with its Info row.
+        self.upcoming: list[tuple[Part, str]] = []
+        # The parts waiting for AP to be spent, by Info row, so one refused twice waits once.
+        self.after_ap: dict[str, Part] = {}
 
     def load_config(self):
         """Load the saved config, then clean its run order so the settings row shows the order a run will use."""
@@ -185,9 +189,19 @@ class DailyRunTask(BaseBATask):
         """List the enabled parts still to run after the running one.
 
         Returns:
-            The parts, in Run Order.
+            The parts, in the order they run.
         """
-        return [part for part, on, _ in self.queued() if on][len(self.results) + 1:]
+        return [part for part, _ in self.upcoming]
+
+    def retry_after_ap(self, part: Part, waiting: str):
+        """Keep a part to run once a later one has spent AP, with an Info row of its own from now on.
+
+        Args:
+            part: The part that finishes what the running one was refused, such as `TacticalRewardsPart`.
+            waiting: What its row says until it runs.
+        """
+        self.after_ap[part.name] = part
+        self.info[part.name] = waiting
 
     def info_preview(self) -> dict:
         """List the rows a run would fill, so the Info tab shows them before the first one.
@@ -205,16 +219,17 @@ class DailyRunTask(BaseBATask):
         """
         self.check_display()
         self.results = []
+        self.after_ap = {}
         self.info_clear()
         self.lobby_seen = False
         queue = self.queued()
         self.info[LOG_ROW] = UNREAD
         self.info[SUMMARY_ROW] = UNREAD
         self.info.update({row: WAITING if on else DISABLED for _, on, row in queue})
+        self.upcoming = [(part, row) for part, on, row in queue if on]
         result = None
-        for part, on, row in queue:
-            if not on:
-                continue
+        while self.upcoming:
+            part, row = self.upcoming.pop(0)
             try:
                 result = self.run_part(part, row, from_lobby=result == Result.FAILED)
             except (TaskDisabledException, DangerousPopup):
@@ -225,6 +240,9 @@ class DailyRunTask(BaseBATask):
             self.results.append((part.name, result))
             ended = Counter(result for _, result in self.results)
             self.info[SUMMARY_ROW] = ", ".join(f"{ended[kind]} {kind.value.lower()}" for kind in Result if ended[kind])
+            if result == Result.DONE and part.spends_ap(self.part_config()):
+                self.upcoming[:0] = [(retry, name) for name, retry in self.after_ap.items()]
+                self.after_ap = {}
         if self.results:
             try:
                 self.go_lobby()

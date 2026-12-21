@@ -4,6 +4,8 @@ Each part checks the lobby's badge dot first, so a page with nothing to claim is
 `CollectMails` and `CollectDailyRewards` (MIT).
 """
 
+from typing import NamedTuple
+
 from src.tasks.pages import FULL
 from src.tasks.pages import REWARD
 from src.tasks.parts import Part
@@ -18,7 +20,16 @@ TASKS_COMPLETE = (0.760, 0.928)
 MAX_PASSES = 5
 
 
-def press_lit(task, page: str, buttons: tuple[tuple[float, float], ...], name: str) -> bool:
+class Claims(NamedTuple):
+    """How pressing a page's claim buttons went."""
+
+    # True when a press gave a reward.
+    claimed: bool
+    # True when the game refused a press for a full inventory, which leaves that reward to claim later.
+    refused: bool
+
+
+def press_lit(task, page: str, buttons: tuple[tuple[float, float], ...], name: str) -> Claims:
     """Press each lit button in order, and pass over them again while one is still lit, clearing the popup after each press.
 
     A button is pressed once and waited on, since a second press while the claim is in flight can close the reward popup before it is read.
@@ -31,7 +42,7 @@ def press_lit(task, page: str, buttons: tuple[tuple[float, float], ...], name: s
         name: The calling part's name, for the full-inventory log line.
 
     Returns:
-        True when a press gave a reward. A claim refused for a full inventory does not count.
+        Whether a press gave a reward, and whether one was refused.
 
     Raises:
         TimeoutError: A button stayed lit through two presses, or the page was gone with no popup.
@@ -68,7 +79,7 @@ def press_lit(task, page: str, buttons: tuple[tuple[float, float], ...], name: s
                 task.log_info(f"{name}: inventory full, left unclaimed")
         if not pressed:
             break
-    return claimed
+    return Claims(claimed, bool(refused))
 
 
 class ClaimPart(Part):
@@ -103,7 +114,7 @@ class ClaimPart(Part):
             task.log_info(f"{self.name}: nothing to claim")
             return Result.SKIPPED
         task.go(self.page)
-        if not press_lit(task, self.page, self.buttons, self.name):
+        if not press_lit(task, self.page, self.buttons, self.name).claimed:
             return Result.SKIPPED
         task.log_info(f"{self.name}: claimed the rewards")
         return Result.DONE

@@ -460,6 +460,14 @@ class BaseBATask(BaseTask):
         """
         return None
 
+    def retry_after_ap(self, part: Any, waiting: str):
+        """Take a part to run once a later one has spent AP. A task running one part has no later one, so this does nothing. Daily Run overrides it.
+
+        Args:
+            part: The `Part` that finishes what the running one was refused.
+            waiting: What its Info row says until it runs.
+        """
+
     def popups(self) -> set[str]:
         """Name the popups a wait should clear: `POPUPS`, plus `LOGIN` until the lobby has been seen.
 

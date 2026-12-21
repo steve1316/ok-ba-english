@@ -12,7 +12,9 @@ from tests.ba_case import blank
 from tests.ba_case import load_frame
 from src.tasks.DailyRunTask import DailyRunTask
 from src.tasks.battle import MOBILIZE
+from src.tasks.claims import Claims
 from src.tasks.claims import press_lit
+from src.tasks.pages import FULL
 from src.tasks.pages import REWARD
 from src.tasks.pages import TACTICAL
 from src.tasks.pages import TC_RESULT
@@ -50,8 +52,20 @@ class TestTactical(BATestCase):
                 with mock.patch.object(self.task, "click_relative", side_effect=lambda *point: done.append(point)), \
                         mock.patch.object(self.task, "wait_any", return_value=REWARD), \
                         mock.patch.object(self.task, "button_lit", side_effect=lambda x, y: (x, y) not in done and real_lit(x, y)):
-                    self.assertTrue(press_lit(self.task, TACTICAL, CLAIMS, "Tactical Challenge"))
+                    self.assertEqual(press_lit(self.task, TACTICAL, CLAIMS, "Tactical Challenge"), Claims(True, False))
                 self.assertEqual(done, pressed)
+
+    def test_refused_rewards_are_left_for_a_part_that_only_claims(self):
+        # A live run at the AP limit had both claims refused and never went back, though Event spent the AP three minutes later.
+        self.show(f"{FRAMES}/t01_tc_entry")
+        self.task.after_ap = {}
+        with self.patched_run(0), mock.patch("src.tasks.tactical.press_lit", press_lit), mock.patch.object(self.task, "click_relative"), \
+                mock.patch.object(self.task, "wait_any", return_value=FULL):
+            self.assertEqual(TacticalPart().run(self.task), Result.SKIPPED)
+        retry, = self.task.after_ap.values()
+        with self.patched_run(5, Claims(True, False)) as fight:
+            self.assertEqual(retry.run(self.task), Result.DONE)
+        fight.assert_not_called()
 
     def test_standby_wait_ends_when_the_countdown_does(self):
         with self.subTest("ends"):
@@ -113,18 +127,19 @@ class TestTactical(BATestCase):
                 self.assertRaises(RuntimeError, TacticalPart().run, self.task)
 
     @contextlib.contextmanager
-    def patched_run(self, setting: int):
+    def patched_run(self, setting: int, claims: Claims = Claims(False, False)):
         """Stub the part's navigation, claims and fights, so only its ticket count runs for real.
 
         Args:
             setting: The "Tactical Challenge Tickets" value the part reads.
+            claims: What pressing the claim buttons gives.
 
         Yields:
             The `fight_bottom` mock, to count the fights.
         """
         with mock.patch.object(self.task, "go"), mock.patch.object(self.task, "click_through"), mock.patch.object(self.task, "badge_shown", return_value=True), \
                 mock.patch.object(self.task, "part_config", return_value={"Tactical Challenge Tickets": setting}), \
-                mock.patch("src.tasks.tactical.press_lit", return_value=False), mock.patch("src.tasks.tactical.fight_bottom") as fight:
+                mock.patch("src.tasks.tactical.press_lit", return_value=claims), mock.patch("src.tasks.tactical.fight_bottom") as fight:
             yield fight
 
 
