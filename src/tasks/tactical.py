@@ -119,6 +119,23 @@ def fight_bottom(task: Any):
     task.click_through(confirm, TC_RESULT, {TACTICAL})
 
 
+def open_tactical(task: Any, part: CampaignPart) -> bool:
+    """Open the Tactical Challenge page from Campaign, unless its tile has no dot.
+
+    Args:
+        task: The running `BaseBATask`.
+        part: The calling part, whose `badge` is `TC_BADGE`.
+
+    Returns:
+        True on the page. False on Campaign, with nothing to claim or spend.
+    """
+    task.go(CAMPAIGN)
+    if part.nothing_on_tile(task):
+        return False
+    task.click_through(TC_TILE, CAMPAIGN, {TACTICAL})
+    return True
+
+
 def claim_rewards(task: Any, name: str) -> bool:
     """Claim the lit rewards. A reward refused for full AP is left to `TacticalRewardsPart`, once a later part has spent some.
 
@@ -132,9 +149,9 @@ def claim_rewards(task: Any, name: str) -> bool:
     claimed, refused = press_lit(task, TACTICAL, CLAIMS, name)
     if claimed:
         task.tally("Rewards", "Claimed", "claimed the rewards")
+    elif refused:
+        task.tally("Rewards", AP_FULL)
     if refused:
-        if not claimed:
-            task.tally("Rewards", AP_FULL)
         task.retry_after_ap(TacticalRewardsPart(), AP_FULL)
     return claimed
 
@@ -154,11 +171,7 @@ class TacticalRewardsPart(CampaignPart):
         Returns:
             DONE when a reward was claimed, else SKIPPED, as when the AP is still full.
         """
-        task.go(CAMPAIGN)
-        if self.nothing_on_tile(task):
-            return Result.SKIPPED
-        task.click_through(TC_TILE, CAMPAIGN, {TACTICAL})
-        return Result.DONE if claim_rewards(task, self.name) else Result.SKIPPED
+        return Result.DONE if open_tactical(task, self) and claim_rewards(task, self.name) else Result.SKIPPED
 
 
 class TacticalPart(CampaignPart):
@@ -187,10 +200,8 @@ class TacticalPart(CampaignPart):
         Raises:
             RuntimeError: The tickets did not read, or a fight failed.
         """
-        task.go(CAMPAIGN)
-        if self.nothing_on_tile(task):
+        if not open_tactical(task, self):
             return Result.SKIPPED
-        task.click_through(TC_TILE, CAMPAIGN, {TACTICAL})
         claimed = claim_rewards(task, self.name)
         tickets = owned(task, TICKETS_BOX)
         task.step(f"{self.name}: read {tickets} ticket(s)")
