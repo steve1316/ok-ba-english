@@ -31,6 +31,8 @@ TC_BADGE = (0.7275, 0.8435)
 TIME_CLAIM = (0.276, 0.537)
 DAILY_CLAIM = (0.276, 0.647)
 CLAIMS = (TIME_CLAIM, DAILY_CLAIM)
+# What the Info tab says of rewards the game refused. Its Notice blames the inventory, but it shows with the AP at its limit.
+AP_FULL = "Not claimed, AP is full"
 # "Tickets Owned 5/5", read as one box or two.
 TICKETS_BOX = (0.04, 0.65, 0.22, 0.70)
 # "Standby Time 00:23" while the cooldown after a fight runs, about 30 s. When it ends no mm:ss reads there.
@@ -117,6 +119,48 @@ def fight_bottom(task: Any):
     task.click_through(confirm, TC_RESULT, {TACTICAL})
 
 
+def claim_rewards(task: Any, name: str) -> bool:
+    """Claim the lit rewards. A reward refused for full AP is left to `TacticalRewardsPart`, once a later part has spent some.
+
+    Args:
+        task: The running `BaseBATask`, on the Tactical Challenge page.
+        name: The calling part's name, for its log lines.
+
+    Returns:
+        True when a reward was claimed.
+    """
+    claimed, refused = press_lit(task, TACTICAL, CLAIMS, name)
+    if claimed:
+        task.tally("Rewards", "Claimed", "claimed the rewards")
+    if refused:
+        if not claimed:
+            task.tally("Rewards", AP_FULL)
+        task.retry_after_ap(TacticalRewardsPart(), AP_FULL)
+    return claimed
+
+
+class TacticalRewardsPart(CampaignPart):
+    """Claim the rewards that were refused earlier in the run. Daily Run adds it itself, so it is not in `PARTS`."""
+
+    name = "Tactical Challenge Rewards"
+    badge = TC_BADGE
+
+    def run(self, task) -> Result:
+        """Open Tactical Challenge and claim what is lit, without fighting. Ends on its page.
+
+        Args:
+            task: The running `DailyRunTask`.
+
+        Returns:
+            DONE when a reward was claimed, else SKIPPED, as when the AP is still full.
+        """
+        task.go(CAMPAIGN)
+        if self.nothing_on_tile(task):
+            return Result.SKIPPED
+        task.click_through(TC_TILE, CAMPAIGN, {TACTICAL})
+        return Result.DONE if claim_rewards(task, self.name) else Result.SKIPPED
+
+
 class TacticalPart(CampaignPart):
     """Claim the Tactical Challenge rewards, then fight the weakest opponent with the tickets the player set."""
 
@@ -127,7 +171,8 @@ class TacticalPart(CampaignPart):
     info = "Each fight skips the battle. A fight also counts for the daily task."
     settings = (
         Setting("Tactical Challenge Tickets", 5, "How many tickets to spend on the weakest opponent. 0 will only claim the rewards.",
-                "Runs after the AP spenders, since a claim is refused at the AP limit. A loss still counts for the daily task.", {"min": 0, "max": 5}),
+                "At the AP limit the rewards are refused, so Daily Run claims them after a later part spends AP. A loss still counts for the daily task.",
+                {"min": 0, "max": 5}),
     )
 
     def run(self, task) -> Result:
@@ -146,9 +191,7 @@ class TacticalPart(CampaignPart):
         if self.nothing_on_tile(task):
             return Result.SKIPPED
         task.click_through(TC_TILE, CAMPAIGN, {TACTICAL})
-        claimed = press_lit(task, TACTICAL, CLAIMS, self.name)
-        if claimed:
-            task.tally("Rewards", "Claimed", "claimed the rewards")
+        claimed = claim_rewards(task, self.name)
         tickets = owned(task, TICKETS_BOX)
         task.step(f"{self.name}: read {tickets} ticket(s)")
         if tickets is None:
