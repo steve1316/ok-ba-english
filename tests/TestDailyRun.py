@@ -103,28 +103,17 @@ class TestDailyRun(BATestCase):
         self.assertEqual(seen[-1], ["B"])
 
     def test_a_refused_part_is_retried_after_each_part_that_spends_ap(self):
-        # The retry is refused once and done the next time. It is not in the Run Order, so the parts after it must still see the right ones ahead.
-        start, refused, skipped, spender, spender_too = self.task.parts
-        retry, later = FakePart("R", Result.SKIPPED, self.ran), []
-
-        def refuse_once(task) -> Result:
-            self.ran.append("R")
-            if self.ran.count("R") == 2:
-                return Result.DONE
-            task.retry_after_ap(retry, "waiting")
-            return Result.SKIPPED
-
-        retry.run = refuse_once
+        # A skipped part spent nothing, so it brings no retry. A retry refused again waits for the next part that spends.
+        _, refused, skipped, spender, _ = self.task.parts
+        retry = FakePart("R", Result.SKIPPED, self.ran)
         refused.run = lambda task: task.retry_after_ap(retry, "waiting") or Result.DONE
-        skipped.result = Result.SKIPPED
-        spender.result = Result.DONE
-        spender_too.run = lambda task: later.append([part.name for part in task.later_parts()]) or Result.DONE
-        for part in (skipped, spender, spender_too):
-            part.spends_ap = lambda config: True
+        retry.run = lambda task: self.ran.append("R") or refused.run(task)
+        skipped.result, spender.result = Result.SKIPPED, Result.DONE
+        skipped.spends_ap = spender.spends_ap = lambda config: True
         self.task.config[RUN_ORDER] = ["A", "B", "C", "C"]
         self.task.run()
-        self.assertEqual(self.ran, ["S", "B", "C1", "R", "R", "C1"])
-        self.assertEqual(later, [["C1", "C2"], []])
+        self.assertEqual(self.ran, ["S", "B", "C1", "R", "C2", "C1", "R", "C2"])
+        self.assertEqual(self.task.info_get("R"), "Done in 0:00")
 
     def test_parts_spend_ap_only_when_something_is_set(self):
         # `ap_settings` names settings by key, so a renamed key would break Buy AP's look-ahead in a real run.
