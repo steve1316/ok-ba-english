@@ -101,6 +101,13 @@ class TestEvent(BATestCase):
                 self.assertTrue(open_quest_event(self.task))
                 self.assert_clicks(sent, clicks)
 
+    def test_a_new_event_skips_its_intro_story(self):
+        # The first visit plays a story in place of the Event page, starting on a black screen.
+        sent = self.record_inputs()
+        self.show_per_input(sent, f"{E}/01_campaign", f"{E}/intro/01_black_menu_shut", f"{E}/intro/05_menu_open", f"{S}/s42_post_skip_dialog", f"{E}/02_event")
+        self.assertTrue(open_quest_event(self.task))
+        self.assert_clicks(sent, [BANNER, MENU, MENU_SKIP, SKIP_CONFIRM])
+
     def test_an_uncleared_quest_is_not_stepped_past(self):
         # Quest 1 uncleared, so 2 is locked and Mission Info has no arrows.
         sent = self.record_inputs()

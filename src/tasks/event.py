@@ -103,7 +103,7 @@ UNLOCK_WAIT = 5
 # Episode Info's Enter Episode and close X.
 ENTER_EPISODE = (0.50, 0.72)
 EPISODE_CLOSE = (0.715, 0.225)
-# Enter Episode to the story player, past a loading card and the episode's title card.
+# Enter Episode, or a new event's banner, to the story player, past a loading card and the episode's title card.
 EPISODE_TIMEOUT = 30
 # Rows played on one event before giving up, so a list that never runs out cannot loop forever.
 MOST_ROWS = 40
@@ -205,7 +205,9 @@ def visit_events(task: Any, visit: Callable[[Any], bool]) -> bool | None:
     opened = []
     for _ in range(MOST_EVENTS):
         opened.append(banner_patch(task))
-        task.click_through(BANNER, CAMPAIGN, {EVENT})
+        # The first visit to an event plays its intro story before the Event page.
+        if task.click_through(BANNER, CAMPAIGN, {EVENT, STORY}, EPISODE_TIMEOUT) == STORY:
+            skip_story(task, {EVENT})
         line = schedule(task)
         # An unread schedule never matches, so a misread costs a try but cannot end the search early.
         repeat = line is not None and line in seen

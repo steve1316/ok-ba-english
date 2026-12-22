@@ -43,6 +43,7 @@ from src.tasks.pages import Probe
 from src.tasks.pages import RANK_UP
 from src.tasks.pages import REWARD
 from src.tasks.pages import SOCIAL
+from src.tasks.pages import STORY
 from src.tasks.pages import TITLE
 
 # Frame height that probe OCR reads at. Smaller frames are upscaled to it, since 720p titles misread ("Maillbox"). 2x splits long titles.
@@ -850,24 +851,29 @@ class BaseBATask(BaseTask):
     def go_lobby(self):
         """Return to the lobby: Home from a sub-page, Esc from a screen no probe knows, then Home if that lands on a sub-page.
 
+        A story playing is skipped first, since its Menu button sits where Home does.
+
         Raises:
-            TimeoutError: The lobby did not show within the default wait.
+            RuntimeError: A story was playing and its menu did not open.
+            TimeoutError: The lobby did not show within the default wait, or a story did not skip.
             DangerousPopup: A popup from `DANGEROUS` is up. Nothing is clicked.
         """
         page = self.current_page([*DANGEROUS, *self.popups(), *PAGES])
         if page == LOBBY:
             self.lobby_seen = True
-        elif page in PAGES:
-            self.step("Going to the Lobby")
-            self.click_through(HOME, page, {LOBBY})
-        else:
-            self.step("Going to the Lobby")
+            return
+        self.step("Going to the Lobby")
+        if page not in PAGES:
             if page is None:
                 self.send_key("esc")
             # Closing a popup or an unknown screen can leave the sub-page under it.
-            landed = self.wait_any(set(PAGES))
-            if landed != LOBBY:
-                self.click_through(HOME, landed, {LOBBY})
+            page = self.wait_any(set(PAGES))
+        if page == STORY:
+            # Imported here, since `battle` imports this module by way of `sweep`.
+            from src.tasks.battle import skip_story
+            page = skip_story(self, set(PAGES) - {STORY})
+        if page != LOBBY:
+            self.click_through(HOME, page, {LOBBY})
 
     def go(self, page: str, timeout: float = 10):
         """Open `page` from wherever the game is, by way of the lobby. A page under Campaign reaches Campaign with Back instead.

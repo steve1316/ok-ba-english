@@ -15,6 +15,8 @@ from tests.ba_case import frames
 from src.tasks.BaseBATask import SETTLE
 from src.tasks.BaseBATask import BaseBATask
 from src.tasks.BaseBATask import POPUP_ACTIONS
+from src.tasks.battle import MENU_SKIP
+from src.tasks.battle import SKIP_CONFIRM
 from src.tasks.bounty import BountyPart
 from src.tasks.event import EventPart
 from src.tasks.mission import MissionPart
@@ -68,6 +70,13 @@ class TestNavigation(BATestCase):
         self.show_per_input(sent, "club/pc/w02", "club/pc/w01")
         self.task.go_lobby()
         self.assertEqual(sent, ["esc"])
+
+    def test_go_lobby_skips_a_story_playing(self):
+        # Home's spot is the story's Menu, so pressing it only opens and shuts the menu. A failed part can leave the menu open.
+        sent = self.record_inputs()
+        self.show_per_input(sent, "event/android/intro/05_menu_open", "event/android/story/s42_post_skip_dialog", "event/android/02_event", "lobby")
+        self.task.go_lobby()
+        self.assert_clicks(sent, [MENU_SKIP, SKIP_CONFIRM, HOME])
 
     def test_dropped_click_is_retried_after_hold(self):
         sent = self.record_inputs()
