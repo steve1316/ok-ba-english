@@ -130,8 +130,6 @@ PINCHES = 3
 PINCH_SCRIPT = "/data/local/tmp/ok_ba_pinch.txt"
 # Wheel notches that zoom the Steam client's Cafe out. 14 go from the closest zoom to the widest, and the rest are spare.
 ZOOM_NOTCHES = 18
-# Seconds the camera gets to settle after zooming out.
-ZOOM_REST = 0.5
 # Open floor, where a tap brings the Cafe's hidden buttons back.
 FLOOR = (0.3, 0.75)
 # Most times the "Relationship rank up!" card is tapped after one pat, since a pat can rank up more than once.
@@ -213,7 +211,6 @@ def zoom_out(task):
     zoomed = pinch_out(task) if task.is_adb() else task.turn_wheel(-ZOOM_NOTCHES)
     if not zoomed:
         task.log_warning("Could not zoom the Cafe out")
-    task.sleep(ZOOM_REST)
 
 
 def pinch_out(task) -> bool:
