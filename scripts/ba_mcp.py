@@ -149,7 +149,7 @@ def swipe(from_x: float, from_y: float, to_x: float, to_y: float, duration: floa
 
 @server.tool()
 def scroll(count: int) -> str:
-    """Turn the mouse wheel over the game. In the Cafe, down zooms out (10 notches reaches the limit) and up zooms in.
+    """Turn the mouse wheel over the game. In the Cafe, down zooms out (14 notches cross the whole range) and up zooms in.
 
     Args:
         count: Wheel notches, at most 20 either way. Positive scrolls up, negative scrolls down.
