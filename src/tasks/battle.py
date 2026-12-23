@@ -19,6 +19,7 @@ from src.tasks.pages import REWARD
 from src.tasks.pages import REWARD_SKIP
 from src.tasks.pages import STORY
 from src.tasks.pages import STORY_SKIP
+from src.tasks.pages import VIDEO_SKIP
 from src.tasks.sweep import STAR_YELLOW
 from src.tasks.sweep import press_until
 from src.tasks.sweep import press_until_changed
@@ -78,6 +79,10 @@ MENU_SWATCH = (0.91, 0.055)
 # Times the story skip opens Menu and presses Skip, and the seconds each waits for the skip question.
 SKIP_TRIES = 3
 SKIP_WAIT = 4
+# Seconds a skipped story gets to leave, loading screens not counted, before what follows is taken for a full-screen video.
+VIDEO_AFTER = 10
+# Where a tap brings up a video's "Skip?" Notice.
+VIDEO_TAP = (0.50, 0.50)
 
 
 def button_colour(task: Any, point: tuple[float, float], colour: tuple[tuple[int, int, int], tuple[int, int, int]]) -> bool:
@@ -186,6 +191,31 @@ def menu_open(task: Any) -> bool:
     return not button_colour(task, MENU_SWATCH, WHITE)
 
 
+def skip_video(task: Any, targets: set[str]) -> str:
+    """Skip a full-screen video, which shows no button until it is tapped.
+
+    Args:
+        task: The running `BaseBATask`, on a screen no probe knows.
+        targets: The pages that can show once the video is gone, from `skip_story`.
+
+    Returns:
+        The one of `targets` that showed.
+
+    Raises:
+        TimeoutError: Neither the "Skip?" Notice nor any of `targets` showed in `SKIP_TRIES` taps.
+    """
+    task.step("Skipping a video")
+    for attempt in range(1, SKIP_TRIES + 1):
+        task.click_relative(*VIDEO_TAP)
+        try:
+            shown = task.wait_any(targets | {VIDEO_SKIP}, SKIP_WAIT)
+            break
+        except TimeoutError:
+            if attempt == SKIP_TRIES:
+                raise
+    return task.click_through(SKIP_CONFIRM, VIDEO_SKIP, targets, MOBILIZE_TIMEOUT) if shown == VIDEO_SKIP else shown
+
+
 def skip_story(task: Any, targets: set[str]) -> str:
     """Skip the story playing, through Menu, its Skip and the "Skip this story?" Confirm.
 
@@ -200,7 +230,7 @@ def skip_story(task: Any, targets: set[str]) -> str:
 
     Raises:
         RuntimeError: The menu did not open.
-        TimeoutError: The skip question did not show in `SKIP_TRIES` tries.
+        TimeoutError: The skip question did not show in `SKIP_TRIES` tries, or none of `targets` did after it.
     """
     task.step("Skipping the story")
     for attempt in range(1, SKIP_TRIES + 1):
@@ -212,7 +242,10 @@ def skip_story(task: Any, targets: set[str]) -> str:
         except TimeoutError:
             if attempt == SKIP_TRIES:
                 raise
-    return task.click_through(SKIP_CONFIRM, STORY_SKIP, targets, MOBILIZE_TIMEOUT)
+    try:
+        return task.click_through(SKIP_CONFIRM, STORY_SKIP, targets, VIDEO_AFTER)
+    except TimeoutError:
+        return skip_video(task, targets)
 
 
 def auto_form(task: Any, preset_ok: bool):
