@@ -43,8 +43,10 @@ BANNER = (0.08, 0.235)
 BANNER_HALF = 0.03
 # Mean difference per HSV channel, 0-255, that counts as a new banner. A different event's art moves it far more than this.
 BANNER_DIFF = 25
-# Seconds to wait for the banner to show an event not opened yet. It turns every 3 s or so, and none by then means all were opened.
-BANNER_WAIT = 10
+# Seconds to wait for the banner to turn to an event not opened yet. It turns every 3 s, so this covers a full round of `MOST_EVENTS`.
+BANNER_WAIT = 18
+# Seconds without a turn that mean only one event is on the banner. The first turn after Campaign opens takes up to 4 s.
+BANNER_STILL = 5
 # Events tried before giving up, so a schedule that never reads cannot cycle forever.
 MOST_EVENTS = 5
 # Above the banner, "3 day(s) remaining", shown only while an event runs.
@@ -167,22 +169,51 @@ def banner_patch(task: Any) -> Any:
 
 
 def new_banner(task: Any, opened: list[Any]) -> bool:
-    """Wait on Campaign for its banner to show an event not opened yet.
+    """Wait on Campaign for its banner to turn to an event not opened yet, and add that banner to `opened`.
+
+    A banner already showing may turn before the tap lands, which opens a different event. So only one that has just turned counts.
 
     Args:
         task: The running `BaseBATask`, on Campaign.
-        opened: The banner's patch from before each event was opened, from `banner_patch`.
+        opened: The patch of each banner opened so far, from `banner_patch`. The new one is added.
 
     Returns:
-        True once the banner differs from all of them by `BANNER_DIFF`, False when it did not within `BANNER_WAIT`.
+        True when the banner shows a new event and should be tapped at once. False once it went full circle, or none came up within `BANNER_WAIT`.
     """
-    task.step("Looking for another event")
+
+    def differs(one: Any, other: Any) -> bool:
+        """Say whether two patches show different banners.
+
+        Args:
+            one: A patch from `banner_patch`.
+            other: The patch to compare it with.
+
+        Returns:
+            True when they differ by `BANNER_DIFF`.
+        """
+        return abs(one - other).mean() >= BANNER_DIFF
+
     start = time.time()
+    last = banner_patch(task)
+    # Whether the banner ever turned, and whether it has just turned and not been looked at since.
+    turned = fresh = False
+    # The first opened banner it turned to. Seeing it again means the banner went full circle.
+    first = None
     while time.time() - start < BANNER_WAIT:
-        patch = banner_patch(task)
-        if all(abs(patch - before).mean() >= BANNER_DIFF for before in opened):
-            return True
         task.next_frame()
+        patch = banner_patch(task)
+        if differs(patch, last):
+            # Two alike frames are needed after this, since a frame taken mid-turn matches no banner.
+            turned = fresh = True
+        elif fresh or (not turned and time.time() - start >= BANNER_STILL):
+            if all(differs(patch, before) for before in opened):
+                opened.append(patch)
+                return True
+            if not turned or (first is not None and not differs(patch, first)):
+                return False
+            first = patch if first is None else first
+            fresh = False
+        last = patch
     return False
 
 
@@ -204,7 +235,9 @@ def visit_events(task: Any, visit: Callable[[Any], bool]) -> bool | None:
     seen = set()
     opened = []
     for _ in range(MOST_EVENTS):
-        opened.append(banner_patch(task))
+        task.step("Looking for another event" if opened else "Looking for an event")
+        if not new_banner(task, opened):
+            break
         # The first visit to an event plays its intro story before the Event page.
         if task.click_through(BANNER, CAMPAIGN, {EVENT, STORY}, EPISODE_TIMEOUT) == STORY:
             skip_story(task, {EVENT})
@@ -216,7 +249,7 @@ def visit_events(task: Any, visit: Callable[[Any], bool]) -> bool | None:
             return True
         seen.add(line)
         task.go(CAMPAIGN)
-        if repeat or not new_banner(task, opened):
+        if repeat:
             break
     return False
 
