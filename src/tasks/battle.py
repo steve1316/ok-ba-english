@@ -32,8 +32,11 @@ QUICK_AUTO = (0.485, 0.824)
 QUICK_CONFIRM = (0.913, 0.824)
 # The toast Auto shows: "The unit was automatically formed."
 TOAST_BOX = (0.30, 0.46, 0.70, 0.54)
-# Seconds Quick Formation gets to open. On a preset team it never does.
-QUICK_TIMEOUT = 10
+# The dark ink of Quick Formation's icon, and the share of the button it must fill. A lit button reads 0.25-0.49, one greyed out on a preset team 0.
+QUICK_INK = ((0, 0, 0), (180, 255, 150))
+QUICK_LIT = 0.10
+# Seconds to give the button to show lit, since Formation's title reads while its buttons are still fading in.
+QUICK_FADE = 2
 # Formation's Mobilize, which starts the battle.
 MOBILIZE = (0.92, 0.915)
 # The battle's speed and AUTO buttons, bottom right.
@@ -70,7 +73,7 @@ BONUS_CONFIRM = (0.50, 0.93)
 SKIP = (0.93, 0.068)
 REWARD_CONFIRM = (0.60, 0.915)
 CHAIN = {BATTLE_DONE: DONE_CONFIRM, EVENT_BONUS: BONUS_CONFIRM, REWARD_SKIP: SKIP, MISSION_RESULT: REWARD_CONFIRM, REWARD: REWARD_CONFIRM}
-# The story player's Menu, the Skip at the end of the icon row it opens, and the "Skip this story?" dialog's Confirm.
+# The story player's Menu, the Skip at the end of the icon row it opens, and the "Skip this story?" dialog's Confirm, where a video's "Skip?" has its own too.
 MENU = (0.94, 0.055)
 MENU_SKIP = (0.943, 0.165)
 SKIP_CONFIRM = (0.598, 0.725)
@@ -248,24 +251,40 @@ def skip_story(task: Any, targets: set[str]) -> str:
         return skip_video(task, targets)
 
 
+def quick_lit(task: Any) -> bool:
+    """Say whether Quick Formation can be pressed, giving it `QUICK_FADE` to fade in.
+
+    Args:
+        task: The running `BaseBATask`, on Formation.
+
+    Returns:
+        True once the button's icon is dark, False when it stayed greyed out.
+    """
+    start = time.time()
+    while task.colour_share(*QUICK, int(BUTTON_HALF * task.frame.shape[1]), QUICK_INK) < QUICK_LIT:
+        if time.time() - start > QUICK_FADE:
+            return False
+        task.next_frame()
+    return True
+
+
 def auto_form(task: Any, preset_ok: bool):
     """Fill the team with Quick Formation's Auto, or leave a preset team as it is.
 
     Args:
         task: The running `BaseBATask`, on Formation.
-        preset_ok: True where the game may preset the team, from `fight`. Quick Formation does nothing then.
+        preset_ok: True where the game may preset the team, from `fight`. Quick Formation is greyed out then.
 
     Raises:
-        TimeoutError: Quick Formation did not open and no preset team is allowed, or Formation is no longer showing.
-        RuntimeError: Auto formed no team.
+        TimeoutError: Quick Formation did not open.
+        RuntimeError: Quick Formation is greyed out and no preset team is allowed, or Auto formed no team.
     """
-    try:
-        task.click_through(QUICK, FORMATION, {QUICK_FORMATION}, QUICK_TIMEOUT)
-    except TimeoutError:
-        if not preset_ok or task.current_page({FORMATION}) != FORMATION:
-            raise
+    if not quick_lit(task):
+        if not preset_ok:
+            raise RuntimeError("Quick Formation is greyed out")
         task.log_info("Battle: preset team")
         return
+    task.click_through(QUICK, FORMATION, {QUICK_FORMATION})
     if not press_until(task, QUICK_AUTO, lambda: any("automatically formed" in text for text in task.read_texts(TOAST_BOX)), QUICK_FORMATION):
         raise RuntimeError("Quick Formation's Auto formed no team")
     task.click_through(QUICK_CONFIRM, QUICK_FORMATION, {FORMATION})
