@@ -65,6 +65,8 @@ BADGE_RED = (((0, 150, 150), (8, 255, 255)), ((172, 150, 150), (180, 255, 255)))
 BADGE_YELLOW = ((12, 150, 150), (32, 255, 255))
 # Either colour, for the icons that show both.
 BADGE_ANY = (*BADGE_RED, BADGE_YELLOW)
+# Seconds between wheel notches. Notches sent back to back merge into one.
+WHEEL_GAP = 0.1
 # Seconds a wait may last in all, loading screens included, before it gives up on a game that never finishes loading.
 LOADING_CAP = 300
 # Popup action that clicks the popup's own template where it matched, for an icon the Android client draws elsewhere.
@@ -847,6 +849,32 @@ class BaseBATask(BaseTask):
             raise stopped[0]
         if not done:
             raise RuntimeError("the list drag did not reach the game - see the app log")
+
+    def turn_wheel(self, count: int) -> bool:
+        """Turn the mouse wheel over the Steam client, which may be in the background. The game's lists ignore it, but the Cafe zooms.
+
+        The game drops a wheel message unless it is told it is the active window first, which Genshin's `operate` does.
+
+        Args:
+            count: Wheel notches. Positive scrolls up, negative scrolls down.
+
+        Returns:
+            True once every notch was posted. False when `operate` failed, which it logs.
+        """
+        hands = self.executor.interaction
+
+        def notches() -> bool:
+            """Post each notch with a gap so the game counts them all.
+
+            Returns:
+                True once every notch was posted.
+            """
+            for _ in range(abs(count)):
+                hands.do_post_scroll(-1, -1, 1 if count > 0 else -1)
+                self.sleep(WHEEL_GAP)
+            return True
+
+        return bool(hands.operate(notches))
 
     def go_lobby(self):
         """Return to the lobby: Home from a sub-page, Esc from a screen no probe knows, then Home if that lands on a sub-page.

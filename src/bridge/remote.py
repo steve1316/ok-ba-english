@@ -41,8 +41,6 @@ STALE = 15
 TITLE_CHECK = 2000
 # Most bytes a request's body may have, so a huge Content-Length cannot hold the handler.
 BODY_LIMIT = 1 << 20
-# Seconds between wheel notches. Notches sent back to back merge into one.
-WHEEL_GAP = 0.1
 # Caps on one scroll and one key hold, so a single command always ends inside `ACTION_TIMEOUT`.
 MAX_NOTCHES = 20
 MAX_HOLD = 5
@@ -386,8 +384,6 @@ def swipe(from_x: float, from_y: float, to_x: float, to_y: float, duration: floa
 def scroll(count: int) -> str:
     """Turn the mouse wheel over the game, which may be in the background.
 
-    The game drops a wheel message unless it is told it is the active window first, which Genshin's `operate` does.
-
     Args:
         count: Wheel notches, at most `MAX_NOTCHES` either way. Positive scrolls up, negative scrolls down.
 
@@ -399,10 +395,9 @@ def scroll(count: int) -> str:
     """
     if abs(count) > MAX_NOTCHES:
         raise ValueError(f"count is at most {MAX_NOTCHES} notches either way")
-    step = 1 if count > 0 else -1
 
     def act(task: BaseTask):
-        """Post the notches one at a time inside one activate/deactivate pair.
+        """Turn the wheel, then give the game time to show it.
 
         Args:
             task: The task from `_hands`.
@@ -414,18 +409,7 @@ def scroll(count: int) -> str:
         hands = task.executor.interaction
         if not hasattr(hands, "operate"):
             raise NotImplementedError(f"scroll needs the Genshin interaction, not {type(hands).__name__}")
-        def notches() -> bool:
-            """Post each notch with a gap so the game counts them all.
-
-            Returns:
-                True once every notch was posted.
-            """
-            for _ in range(abs(count)):
-                hands.do_post_scroll(-1, -1, step)
-                task.sleep(WHEEL_GAP)
-            return True
-
-        if not hands.operate(notches):
+        if not task.turn_wheel(count):
             raise RuntimeError("the wheel did not reach the game - see the app log")
         task.sleep(AFTER_INPUT)
 

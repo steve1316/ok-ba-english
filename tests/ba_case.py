@@ -221,16 +221,18 @@ class BATestCase(TaskTestCase):
         self.task.next_frame()
 
     def record_inputs(self) -> list:
-        """Patch the task's click, key and list-scroll calls so they are recorded instead of sent.
+        """Patch the task's click, key, list-scroll and wheel calls so they are recorded instead of sent.
 
         Returns:
-            A list that fills with `(x, y)` for each click, the key name for each key press and "scroll" for each list scroll, in order.
+            A list that fills with `(x, y)` for each click, the key name for each key press, "scroll" for each list scroll and "wheel" for each
+            turn of the wheel, in order.
         """
         sent = []
         clicks = mock.patch.object(self.task, "click_relative", side_effect=lambda x, y, *_, **__: sent.append((x, y)))
         keys = mock.patch.object(self.task, "send_key", side_effect=lambda key, *_, **__: sent.append(key))
         scrolls = mock.patch.object(self.task, "scroll_list", side_effect=lambda *_: sent.append("scroll"))
-        for patcher in (clicks, keys, scrolls):
+        wheel = mock.patch.object(self.task, "turn_wheel", side_effect=lambda _: sent.append("wheel") or True)
+        for patcher in (clicks, keys, scrolls, wheel):
             patcher.start()
             self.addCleanup(patcher.stop)
         return sent
