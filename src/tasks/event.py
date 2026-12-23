@@ -53,9 +53,11 @@ MOST_EVENTS = 5
 REMAINING_BOX = (0.02, 0.13, 0.15, 0.17)
 # The Event page's "Schedule: 11/23/2026 19:00 - 12/07/2026 18:59" line, which tells events apart.
 SCHEDULE_BOX = (0.08, 0.79, 0.47, 0.83)
-# The Event page's Quest tab, and the box its label reads in. An event without Quest stages has no such tab.
+# The Event page's Quest tab, on an event with a Challenge tab after it and on one with wider Story and Quest tabs alone.
 QUEST_TAB = (0.74, 0.152)
-QUEST_LABEL_BOX = (0.68, 0.13, 0.80, 0.18)
+QUEST_TAB_WIDE = (0.84, 0.152)
+# The box the tab's label reads in, wherever it sits. An event without Quest stages has no such tab.
+QUEST_LABEL_BOX = (0.68, 0.13, 0.945, 0.18)
 # "Event Period concluded." where an ended event's stages were. Its banner still counts down the days left to spend its rewards.
 CONCLUDED_BOX = (0.60, 0.53, 0.88, 0.61)
 # Every event has this many Quest stages.
@@ -132,28 +134,17 @@ def schedule(task: Any) -> str | None:
     return next((text for text in task.read_texts(SCHEDULE_BOX) if "Schedule" in text), None)
 
 
-def has_quest(task: Any) -> bool:
-    """Say whether the open event has a Quest tab.
+def quest_tab(task: Any) -> tuple[float, float] | None:
+    """Find the open event's Quest tab.
 
     Args:
         task: The running `BaseBATask`, on the Event page.
 
     Returns:
-        True when "Quest" reads where the tab's label goes.
+        `QUEST_TAB` or `QUEST_TAB_WIDE`, whichever is nearest where "Quest" reads. None when the event has no Quest tab.
     """
-    return any("Quest" in text for text in task.read_texts(QUEST_LABEL_BOX))
-
-
-def quest_tab_open(task: Any) -> bool:
-    """Say whether the Quest tab is the open one, from the dark blue fill the open tab has, as Mission's tabs do.
-
-    Args:
-        task: The running `BaseBATask`, on the Event page.
-
-    Returns:
-        True when `tab_filled` says so at `QUEST_TAB`.
-    """
-    return tab_filled(task, *QUEST_TAB)
+    label = next((task.box_centre(box)[0] for box in task.read_boxes(QUEST_LABEL_BOX) if "Quest" in box.name), None)
+    return None if label is None else min(QUEST_TAB, QUEST_TAB_WIDE, key=lambda tab: abs(tab[0] - label))
 
 
 def banner_patch(task: Any) -> Any:
@@ -266,9 +257,10 @@ def open_quest_tab(task: Any) -> bool:
     Raises:
         RuntimeError: The Quest tab did not open.
     """
-    if not has_quest(task):
+    tab = quest_tab(task)
+    if tab is None:
         return False
-    if not quest_tab_open(task) and not press_until(task, QUEST_TAB, lambda: quest_tab_open(task), EVENT):
+    if not tab_filled(task, *tab) and not press_until(task, tab, lambda: tab_filled(task, *tab), EVENT):
         raise RuntimeError("the Quest tab did not open")
     return True
 
@@ -424,7 +416,7 @@ def story_tab(task: Any):
         RuntimeError: The Story tab did not open.
     """
     filled = lambda: tab_filled(task, *STORY_TAB)
-    if has_quest(task) and not filled() and not press_until(task, STORY_TAB, filled, EVENT):
+    if quest_tab(task) and not filled() and not press_until(task, STORY_TAB, filled, EVENT):
         raise RuntimeError("the Story tab did not open")
 
 
