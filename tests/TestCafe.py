@@ -117,11 +117,11 @@ class TestCafe(BATestCase):
         self.assertEqual(sent, first)
 
     def test_a_student_out_of_the_first_view_is_patted_after_the_pans(self):
-        # Nobody shows until the last pan, the bottom left corner. Each key and tap moves the game on one frame.
+        # Nobody shows until the last pan, the bottom left corner. The zoom out, then each key and tap, moves the game on one frame.
         sent = self.record_inputs()
-        self.show_per_input(sent, *[CAFE + "13_cafe2_zoomed_out"] * 4, CAFE + "17_cafe2_zoomed_mark", CAFE + "c2/pat_04")
+        self.show_per_input(sent, *[CAFE + "13_cafe2_zoomed_out"] * 5, CAFE + "17_cafe2_zoomed_mark", CAFE + "c2/pat_04")
         self.assertEqual(CafeHeadpatPart().pat_in(self.task, CAFE_2), 1)
-        self.assertEqual(sent, [*(key for holds in PANS for key, _ in holds), *find_marks(load_frame(CAFE + "17_cafe2_zoomed_mark"))])
+        self.assertEqual(sent, ["wheel", *(key for holds in PANS for key, _ in holds), *find_marks(load_frame(CAFE + "17_cafe2_zoomed_mark"))])
 
     def test_a_rank_up_card_raised_by_a_pat_is_tapped_away_before_the_next_mark(self):
         sent = self.record_inputs()
@@ -140,15 +140,16 @@ class TestCafe(BATestCase):
         pat_in.assert_called_once_with(self.task, CAFE_1)
         self.assertEqual(sent, [MOVE, MOVE])
 
-    def test_the_emulator_pans_two_drags_each_way_instead_of_holding_keys(self):
-        # Left and down, then right, then left, with no key held.
-        drags = []
+    def test_the_emulator_zooms_out_then_pans_two_drags_each_way(self):
+        # One pinch command, then left and down, then right, then left, with no key held.
+        sent = []
         self.show(CAFE + "c2/pat_04")
         with mock.patch.object(self.task, "is_adb", return_value=True), mock.patch.object(self.task, "send_key") as keys, \
-                mock.patch.object(self.task, "swipe_relative", side_effect=lambda *args, **_: drags.append(args)):
+                mock.patch.object(self.task, "adb_shell", side_effect=lambda command: sent.append("pinch" if "PinchZoom" in command else command)), \
+                mock.patch.object(self.task, "swipe_relative", side_effect=lambda *args, **_: sent.append(args)):
             CafeHeadpatPart().pat_in(self.task, CAFE_2)
         keys.assert_not_called()
-        self.assertEqual(drags, [DRAGS[key] for key in "aassddaa"])
+        self.assertEqual(sent, ["pinch", *(DRAGS[key] for key in "aassddaa")])
 
     def test_the_sort_arrow_reads_either_way_where_ocr_reads_nothing(self):
         # Live on MuMu, OCR read nothing off an up arrow for seven frames running, so a list sorted the right way failed.
