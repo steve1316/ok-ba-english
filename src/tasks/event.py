@@ -10,6 +10,7 @@ from typing import Any
 from typing import Callable
 from typing import NamedTuple
 
+from src.tasks.BaseBATask import SETTLE
 from src.tasks.BaseBATask import capitalized
 from src.tasks.battle import fight
 from src.tasks.battle import skip_story
@@ -43,12 +44,16 @@ BANNER = (0.08, 0.235)
 BANNER_HALF = 0.03
 # Mean difference per HSV channel, 0-255, that counts as a new banner. A different event's art moves it far more than this.
 BANNER_DIFF = 25
-# Seconds to wait for the banner to turn to an event not opened yet. It turns every 3 s, so this covers a full round of `MOST_EVENTS`.
-BANNER_WAIT = 18
-# Seconds without a turn that mean only one event is on the banner. The first turn after Campaign opens takes up to 4 s.
-BANNER_STILL = 5
-# Events tried before giving up, so a schedule that never reads cannot cycle forever.
-MOST_EVENTS = 5
+# Seconds each event stays on the banner. It starts over on the first event whenever Campaign opens.
+BANNER_TURN = 3
+# Seconds on Campaign before the second try's tap, early in the second event's turn, since the first one stays up to 4 s and a tap lands late.
+SECOND_TURN = 4.5
+# Seconds the days left may take to read, since Campaign is looked at while still fading in.
+REMAINING_WAIT = 2
+# Banner taps before giving up, so a schedule that never reads cannot cycle forever.
+MOST_EVENTS = 6
+# Taps that open an event already seen before the search ends.
+MOST_REPEATS = 3
 # Above the banner, "3 day(s) remaining", shown only while an event runs.
 REMAINING_BOX = (0.02, 0.13, 0.15, 0.17)
 # The Event page's "Schedule: 11/23/2026 19:00 - 12/07/2026 18:59" line, which tells events apart.
@@ -159,59 +164,37 @@ def banner_patch(task: Any) -> Any:
     return task.hsv_patch(*BANNER, int(BANNER_HALF * task.frame.shape[1])).astype(int)
 
 
-def new_banner(task: Any, opened: list[Any]) -> bool:
-    """Wait on Campaign for its banner to turn to an event not opened yet, and add that banner to `opened`.
-
-    A banner already showing may turn before the tap lands, which opens a different event. So only one that has just turned counts.
+def banner_turns(task: Any, seconds: float) -> bool:
+    """Wait on Campaign so the next tap lands on a later event, and say whether the banner turned meanwhile.
 
     Args:
         task: The running `BaseBATask`, on Campaign.
-        opened: The patch of each banner opened so far, from `banner_patch`. The new one is added.
+        seconds: How long to wait, from `visit_events`. At least `SECOND_TURN`, so a banner with more than one event has turned by then.
 
     Returns:
-        True when the banner shows a new event and should be tapped at once. False once it went full circle, or none came up within `BANNER_WAIT`.
+        True when the banner turned. False when it held still, so only one event is on it.
     """
-
-    def differs(one: Any, other: Any) -> bool:
-        """Say whether two patches show different banners.
-
-        Args:
-            one: A patch from `banner_patch`.
-            other: The patch to compare it with.
-
-        Returns:
-            True when they differ by `BANNER_DIFF`.
-        """
-        return abs(one - other).mean() >= BANNER_DIFF
-
-    start = time.time()
-    last = banner_patch(task)
-    # Whether the banner ever turned, and whether it has just turned and not been looked at since.
-    turned = fresh = False
-    # The first opened banner it turned to. Seeing it again means the banner went full circle.
-    first = None
-    while time.time() - start < BANNER_WAIT:
+    start = now = time.time()
+    first = banner_patch(task)
+    turned = False
+    # How long the last frame took. Seconds on a slow computer, so the wait ends on the frame nearest `seconds`, not the one after it.
+    took = 0.0
+    while now - start + took / 2 < seconds:
         task.next_frame()
         patch = banner_patch(task)
-        if differs(patch, last):
-            # Two alike frames are needed after this, since a frame taken mid-turn matches no banner.
-            turned = fresh = True
-        elif fresh or (not turned and time.time() - start >= BANNER_STILL):
-            if all(differs(patch, before) for before in opened):
-                opened.append(patch)
-                return True
-            if not turned or (first is not None and not differs(patch, first)):
-                return False
-            first = patch if first is None else first
-            fresh = False
-        last = patch
-    return False
+        took, now = time.time() - now, time.time()
+        if now - start < SETTLE:
+            # Campaign may still be fading in, which would pass for a turn.
+            first = patch
+        turned = turned or abs(patch - first).mean() >= BANNER_DIFF
+    return turned
 
 
 def visit_events(task: Any, visit: Callable[[Any], bool]) -> bool | None:
     """Open each running event the banner cycles through and hand its page to `visit`, until one is kept or the events run out.
 
-    An event whose period has concluded is never handed over.
+    The banner can turn before a tap lands, more so on a slow computer, so the page that opens says which event it is. The first tap goes out
+    at once, and each later one waits a turn longer, so the taps move through every event. A concluded event is never handed over.
 
     Args:
         task: The running `BaseBATask`, on Campaign.
@@ -220,14 +203,17 @@ def visit_events(task: Any, visit: Callable[[Any], bool]) -> bool | None:
     Returns:
         True on the page `visit` kept. False on Campaign when every event was passed back, None there when no event runs.
     """
-    if not any("remaining" in text for text in task.read_texts(REMAINING_BOX)):
-        task.log_info("Event: no event")
-        return None
+    start = time.time()
+    while not any("remaining" in text for text in task.read_texts(REMAINING_BOX)):
+        if time.time() - start > REMAINING_WAIT:
+            task.log_info("Event: no event")
+            return None
+        task.next_frame()
     seen = set()
-    opened = []
-    for _ in range(MOST_EVENTS):
-        task.step("Looking for another event" if opened else "Looking for an event")
-        if not new_banner(task, opened):
+    repeats = 0
+    for tries in range(MOST_EVENTS):
+        task.step("Looking for another event" if tries else "Looking for an event")
+        if tries and not banner_turns(task, SECOND_TURN + (tries - 1) * BANNER_TURN):
             break
         # The first visit to an event plays its intro story before the Event page.
         if task.click_through(BANNER, CAMPAIGN, {EVENT, STORY}, EPISODE_TIMEOUT) == STORY:
@@ -239,8 +225,10 @@ def visit_events(task: Any, visit: Callable[[Any], bool]) -> bool | None:
         if not repeat and not concluded and visit(task):
             return True
         seen.add(line)
-        task.go(CAMPAIGN)
-        if repeat:
+        task.go(CAMPAIGN, hold=0)
+        # A repeat can be a late tap, so it takes `MOST_REPEATS` to say the banner went full circle.
+        repeats += repeat
+        if repeats == MOST_REPEATS:
             break
     return False
 
@@ -588,7 +576,8 @@ class EventPart(CampaignPart):
         if not config["Event Story"] and config["Event Quest Stage"] == OFF:
             task.log_info("Event: nothing set")
             return Result.SKIPPED
-        task.go(CAMPAIGN)
+        # No hold, so the first tap lands before the banner turns.
+        task.go(CAMPAIGN, hold=0)
         stage, runs, clearing = config["Event Quest Stage"], config["Event Quest Runs"], config["Event Quest Clearing"]
         played, quest = 0, None
         if config["Event Story"]:

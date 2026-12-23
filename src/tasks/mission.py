@@ -492,7 +492,7 @@ class MissionPart(CampaignPart):
         if multi_sweep == OFF and not entries:
             task.log_info("Mission: nothing set")
             return Result.SKIPPED
-        task.go(CAMPAIGN)
+        task.go(CAMPAIGN, hold=0)
         task.click_through(MISSION_TILE, CAMPAIGN, {MISSION_AREA})
         swept = sweep_list(task, int(multi_sweep), config["Mission Multi-Sweep Runs"]) if multi_sweep != OFF else 0
         for entry in entries:

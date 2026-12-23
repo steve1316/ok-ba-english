@@ -6,6 +6,7 @@ The fade test plays frames on a clock, since telling a dropped click from a slow
 import unittest
 from unittest import mock
 
+import numpy as np
 from ok import TaskDisabledException
 
 from tests.ba_case import ANDROID_FRAMES
@@ -18,12 +19,16 @@ from src.tasks.BaseBATask import POPUP_ACTIONS
 from src.tasks.battle import MENU_SKIP
 from src.tasks.battle import SKIP_CONFIRM
 from src.tasks.bounty import BountyPart
+from src.tasks.event import CONCLUDED_BOX
 from src.tasks.event import EventPart
+from src.tasks.event import REMAINING_BOX
+from src.tasks.event import visit_events
 from src.tasks.mission import MissionPart
 from src.tasks.pages import BACK
 from src.tasks.pages import CAMPAIGN
 from src.tasks.tactical import TacticalPart
 from src.tasks.pages import ENTRY
+from src.tasks.pages import EVENT
 from src.tasks.pages import FAQ
 from src.tasks.pages import HOME
 
@@ -137,6 +142,44 @@ class TestNavigation(BATestCase):
         self.show_per_input(sent, "event/android/02_event", "event/pc/lobby_after_event_back", "event/android/01_campaign")
         self.task.go(CAMPAIGN)
         self.assert_clicks(sent, [BACK, ENTRY[CAMPAIGN]])
+
+    def test_the_event_banner_is_tapped_before_it_turns_and_a_closed_event_is_passed_over(self):
+        # The banner starts over whenever Campaign opens: the first event for 4 s, then the next every 3 s. A tap opens the one showing.
+        for live, opens in [(0, [0]), (1, [0, 1])]:
+            clock, arrived, opened = [100.0], [100.0], []
+
+            def showing() -> int:
+                """Say which of the two events the banner is on.
+
+                Returns:
+                    0 or 1.
+                """
+                since = clock[0] - arrived[0]
+                return 0 if since < 4 else (1 + int((since - 4) // 3)) % 2
+
+            def read(box: tuple[float, float, float, float]) -> list[str]:
+                """Read the days left on Campaign, and on an event its schedule or that it has concluded.
+
+                Args:
+                    box: The region `visit_events` reads.
+
+                Returns:
+                    The text there.
+                """
+                if box == REMAINING_BOX:
+                    return ["3 day(s) remaining"]
+                if box == CONCLUDED_BOX:
+                    return [] if opened[-1] == live else ["Event Period concluded."]
+                return [f"Schedule: {opened[-1]}"]
+
+            with self.subTest(live=live), mock.patch("src.tasks.event.time.time", lambda: clock[0]), \
+                    mock.patch("src.tasks.event.banner_patch", lambda task: np.full((2, 2, 3), 100 * showing())), \
+                    mock.patch.object(self.task, "read_texts", read), \
+                    mock.patch.object(self.task, "next_frame", lambda: clock.__setitem__(0, clock[0] + 0.5)), \
+                    mock.patch.object(self.task, "click_through", lambda *args: opened.append(showing()) or EVENT), \
+                    mock.patch.object(self.task, "go", lambda *args, **kwargs: arrived.__setitem__(0, clock[0])):
+                self.assertTrue(visit_events(self.task, lambda task: True))
+                self.assertEqual(opened, opens)
 
 
 if __name__ == "__main__":

@@ -875,12 +875,13 @@ class BaseBATask(BaseTask):
         if page != LOBBY:
             self.click_through(HOME, page, {LOBBY})
 
-    def go(self, page: str, timeout: float = 10):
+    def go(self, page: str, timeout: float = 10, hold: float | None = None):
         """Open `page` from wherever the game is, by way of the lobby. A page under Campaign reaches Campaign with Back instead.
 
         Args:
             page: A page name with an `ENTRY` click, such as `tasks`.
             timeout: Seconds to wait for the page after its click.
+            hold: Seconds the page must hold, as `wait_any` takes it. 0 returns on its first frame, for a tap that cannot wait.
 
         Raises:
             TimeoutError: The page did not show within `timeout`.
@@ -893,8 +894,9 @@ class BaseBATask(BaseTask):
             if here in CAMPAIGN_PAGES:
                 # After a battle the game's Back goes straight to the Lobby.
                 while here not in (CAMPAIGN, LOBBY):
-                    here = self.click_through(BACK, here, CAMPAIGN_PAGES - {here} | {LOBBY}, timeout)
-                if here == CAMPAIGN:
+                    # No hold, since a dropped Back is sent again. The page it ends on gets its own hold below.
+                    here = self.click_through(BACK, here, CAMPAIGN_PAGES - {here} | {LOBBY}, timeout, hold=0)
+                if self.wait_any({CAMPAIGN, LOBBY}, timeout, hold=hold if here == CAMPAIGN else None) == CAMPAIGN:
                     return
         self.go_lobby()
-        self.click_through(ENTRY[page], LOBBY, {page}, timeout)
+        self.click_through(ENTRY[page], LOBBY, {page}, timeout, hold)
