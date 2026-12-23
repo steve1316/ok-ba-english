@@ -21,8 +21,7 @@ function Complete-Module([string]$module, $run) {
     return $run.ExitCode -eq 0
 }
 
-# TestPages is by far the slowest, so it starts first rather than running on alone at the end.
-$modules = @(Get-ChildItem -LiteralPath tests -Filter "Test*.py" | Sort-Object { $_.BaseName -ne 'TestPages' }, Name | ForEach-Object { "tests.$($_.BaseName)" })
+$modules = @(Get-ChildItem -LiteralPath tests -Filter "Test*.py" | Sort-Object Name | ForEach-Object { "tests.$($_.BaseName)" })
 Write-Host "Running $($modules.Count) modules, $Jobs at a time"
 $queue = [System.Collections.Generic.Queue[string]]::new([string[]]$modules)
 $running = @{}

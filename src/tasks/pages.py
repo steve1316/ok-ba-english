@@ -79,6 +79,7 @@ EVENT = "event"
 EPISODE_INFO = "episode_info"
 STORY = "story"
 STORY_SKIP = "story_skip"
+VIDEO_SKIP = "video_skip"
 TACTICAL = "tactical"
 TC_FORMATION = "tc_formation"
 TC_OPPONENT = "tc_opponent"
@@ -226,6 +227,8 @@ DIALOGS = {probe.name: probe for probe in [
     # An Event Story episode's dialog, over the Event page, and the story player's skip question, over the player.
     Probe(EPISODE_INFO, title=re.compile(r"^Episode Info$"), box=(0.40, 0.19, 0.60, 0.26)),
     Probe(STORY_SKIP, title=re.compile(r"Skip this story"), box=(0.35, 0.59, 0.65, 0.65)),
+    # The "Skip?" Notice a tap brings up over a full-screen video, such as an event's song. Read in the quit popup's box, so it costs no OCR of its own.
+    Probe(VIDEO_SKIP, title=re.compile(r"^Skip\?$"), box=(0.4, 0.43, 0.6, 0.5)),
     # The Mission area page's Multi-Sweep dialog, and the list it asks to confirm. Their Confirm and Cancel would match the invite probe.
     Probe(MULTI_SWEEP, title=re.compile(r"^Multi-Sweep$"), box=(0.40, 0.10, 0.60, 0.18)),
     Probe(SWEEP_CONTENT, title=re.compile(r"^Sweep Content$"), box=(0.40, 0.10, 0.60, 0.18)),
