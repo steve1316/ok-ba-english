@@ -5,6 +5,7 @@ setting. The after-battle screens are pressed by what each one shows, so a battl
 played before or after the fight is skipped.
 """
 
+import time
 from typing import Any
 
 from src.tasks.pages import BATTLE
@@ -44,8 +45,14 @@ BUTTON_SHARE = 0.5
 # x1 is white (median saturation 1-4, value 210), x2 blue (hue 93), x3 yellow. AUTO is the same white when off and yellow when on.
 WHITE = ((0, 0, 180), (180, 40, 255))
 BLUE = ((85, 80, 150), (110, 255, 255))
+# The speed button's white at x1, value 210-224. The flash after a tap is 255.
+SPEED_WHITE = ((0, 0, 180), (180, 40, 240))
 # Each speed level by its button colour, fastest first.
-SPEED_COLOURS = [(3, STAR_YELLOW), (2, BLUE), (1, WHITE)]
+SPEED_COLOURS = [(3, STAR_YELLOW), (2, BLUE), (1, SPEED_WHITE)]
+# Seconds a speed must hold before it counts. A tap flashes the button white or pale blue for about a second, whatever the new speed is.
+SPEED_HOLD = 0.6
+# Seconds to wait for the speed to hold, such as through an EX cutscene.
+SPEED_TIMEOUT = 5
 # The fastest speed.
 TOP_SPEED = 3
 # Speed presses before giving up. One more than a full cycle, so a dropped read cannot stop it short.
@@ -102,6 +109,27 @@ def speed_level(task: Any) -> int | None:
     return None
 
 
+def settled_speed(task: Any) -> int | None:
+    """Read the battle speed once it has held for `SPEED_HOLD`, past the flash a tap leaves on the button.
+
+    Args:
+        task: The running `BaseBATask`, in a battle.
+
+    Returns:
+        The speed, as `speed_level` gives it. None when none held within `SPEED_TIMEOUT`.
+    """
+    start = held_since = time.time()
+    level = speed_level(task)
+    while time.time() - start < SPEED_TIMEOUT:
+        task.next_frame()
+        latest = speed_level(task)
+        if latest != level:
+            level, held_since = latest, time.time()
+        elif level is not None and time.time() - held_since >= SPEED_HOLD:
+            return level
+    return None
+
+
 def auto_on(task: Any) -> bool:
     """Say whether AUTO is on.
 
@@ -123,15 +151,27 @@ def set_battle(task: Any):
     Raises:
         RuntimeError: The speed did not reach `TOP_SPEED`, or AUTO did not turn on.
     """
-    level = speed_level(task)
+    level = settled_speed(task)
     for _ in range(SPEED_PRESSES):
         if level == TOP_SPEED:
             break
-        level = press_until_changed(task, SPEED, lambda: speed_level(task), BATTLE)
+        level = press_until_changed(task, SPEED, lambda: settled_speed(task), BATTLE)
     if level != TOP_SPEED:
         raise RuntimeError("battle speed stuck")
     if not auto_on(task) and not press_until(task, AUTO, lambda: auto_on(task), BATTLE):
         raise RuntimeError("AUTO did not turn on")
+
+
+def keep_speed(task: Any):
+    """Tap the speed button when the battle has dropped below `TOP_SPEED`. `fight` calls it on each frame of the battle.
+
+    Args:
+        task: The running `BaseBATask`, in a battle.
+    """
+    if speed_level(task) in (None, TOP_SPEED) or task.current_page({BATTLE}) != BATTLE:
+        return
+    if settled_speed(task) not in (None, TOP_SPEED):
+        task.click_relative(*SPEED)
 
 
 def menu_open(task: Any) -> bool:
@@ -217,7 +257,7 @@ def fight(task: Any, back_to: str, preset_ok: bool = False):
     set_battle(task)
     task.step("Battle: fighting")
     try:
-        shown = task.wait_any({BATTLE_DONE}, BATTLE_TIMEOUT)
+        shown = task.wait_any({BATTLE_DONE}, BATTLE_TIMEOUT, on_miss=lambda: keep_speed(task))
     except TimeoutError as err:
         raise RuntimeError("battle did not finish") from err
     task.step("Battle: finished")
