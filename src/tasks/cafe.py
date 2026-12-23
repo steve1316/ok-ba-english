@@ -120,6 +120,16 @@ DRAG_PANS = ((("a", 2), ("s", 2)), (("d", 2),), (("a", 2),))
 DRAG_TIME = 0.6
 # Seconds the finger rests at a drag's end before it lifts, so the camera does not coast on.
 DRAG_REST = 0.2
+# The pinch that zooms the emulator's Cafe out: two fingers `(x, y, to_x, to_y)` closing in over the room, clear of `UI_BOXES`.
+PINCH = ((0.2, 0.5, 0.45, 0.5), (0.8, 0.5, 0.55, 0.5))
+# Moves in each pinch. They are sent with no pause between, so more of them make a slower pinch. 400 take about 0.1 s on MuMu.
+PINCH_STEPS = 400
+# Pinches made at once. One goes from the closest zoom to the widest on MuMu, and the rest are for an emulator that drops some of the moves.
+PINCHES = 3
+# Where the pinch script is written on the emulator, a folder adb can always write to.
+PINCH_SCRIPT = "/data/local/tmp/ok_ba_pinch.txt"
+# Seconds the camera gets to settle after the pinches.
+PINCH_REST = 0.5
 # Open floor, where a tap brings the Cafe's hidden buttons back.
 FLOOR = (0.3, 0.75)
 # Most times the "Relationship rank up!" card is tapped after one pat, since a pat can rank up more than once.
@@ -188,6 +198,24 @@ def pan(task, key: str, amount: int):
         return
     for _ in range(amount):
         task.swipe_relative(*DRAGS[key], duration=DRAG_TIME, settle_time=DRAG_REST)
+
+
+def zoom_out(task):
+    """Zoom the emulator's Cafe all the way out, since the pans only cross the room from there.
+
+    Android's `input` command has one finger, so the pinch goes through `monkey`, which every Android ships with. If it fails, the pans go on
+    at the zoom the Cafe is at.
+
+    Args:
+        task: The running `DailyRunTask`, showing a Cafe on an emulator.
+    """
+    points = [round(value * size) for finger in PINCH for value, size in zip(finger, (task.width, task.height) * 2)]
+    pinch = f"PinchZoom({','.join(map(str, points))},{PINCH_STEPS})\\n"
+    script = f"type= raw events\\ncount= 1\\nspeed= 1.0\\nstart data >>\\n{pinch * PINCHES}"
+    output = task.adb_shell(f"printf '{script}' > {PINCH_SCRIPT} && monkey -f {PINCH_SCRIPT} 1 2>&1") or ""
+    if "Events injected" not in output:
+        task.log_warning(f"Could not zoom the Cafe out: {output[-200:]}")
+    task.sleep(PINCH_REST)
 
 
 def clear_rank_up(task):
@@ -630,7 +658,7 @@ class CafeHeadpatPart(CafePart):
         return patted
 
     def pat_in(self, task, cafe: str) -> int:
-        """Pan as `PANS` says, patting after each pan, then bring back any hidden buttons.
+        """Zoom out on the emulator, pan as `PANS` says, patting after each pan, then bring back any hidden buttons.
 
         Args:
             task: The running `DailyRunTask`, showing `cafe`.
@@ -640,6 +668,8 @@ class CafeHeadpatPart(CafePart):
             How many students were patted.
         """
         task.wait_any({cafe}, hold=RETRY_AFTER)
+        if task.is_adb():
+            zoom_out(task)
         patted = 0
         for holds in DRAG_PANS if task.is_adb() else PANS:
             for key, amount in holds:
