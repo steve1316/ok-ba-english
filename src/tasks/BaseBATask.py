@@ -894,8 +894,9 @@ class BaseBATask(BaseTask):
             if here in CAMPAIGN_PAGES:
                 # After a battle the game's Back goes straight to the Lobby.
                 while here not in (CAMPAIGN, LOBBY):
-                    here = self.click_through(BACK, here, CAMPAIGN_PAGES - {here} | {LOBBY}, timeout, hold)
-                if here == CAMPAIGN:
+                    # No hold, since a dropped Back is sent again. The page it ends on gets its own hold below.
+                    here = self.click_through(BACK, here, CAMPAIGN_PAGES - {here} | {LOBBY}, timeout, hold=0)
+                if self.wait_any({CAMPAIGN, LOBBY}, timeout, hold=hold if here == CAMPAIGN else None) == CAMPAIGN:
                     return
         self.go_lobby()
         self.click_through(ENTRY[page], LOBBY, {page}, timeout, hold)
