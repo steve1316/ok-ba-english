@@ -11,8 +11,8 @@ from pathlib import Path
 TASKS = Path(__file__).resolve().parent.parent / "src" / "tasks"
 # A `sleep(` call, or an `after_sleep=` with any value other than 0.
 SLEEP = re.compile(r"\bsleep\(|after_sleep\s*=\s*(?!0\b)[\d.]")
-# The only sleeps allowed: the gap between pats, and between and after a batch of sweep count presses.
-PACING = re.compile(r"task\.sleep\((PAT_GAP|STEP_GAP|STEP_SETTLE)\)")
+# The only sleeps allowed: the gap between pats, between wheel notches, and between and after a batch of sweep count presses.
+PACING = re.compile(r"(task|self)\.sleep\((PAT_GAP|STEP_GAP|STEP_SETTLE|WHEEL_GAP)\)")
 
 
 class TestNoSleeps(unittest.TestCase):
