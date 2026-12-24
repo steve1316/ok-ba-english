@@ -263,6 +263,8 @@ class BaseBATask(BaseTask):
         self.part_tallies: dict[str, Tally] = {}
         # The page or popup last logged, so a screen is named once for as long as it stays.
         self.logged_page: str | None = None
+        # When a wait last saw a loading screen, which means the game took the click before it.
+        self.loading_at = 0.0
 
     def log_info(self, message: str, *args: Any, **kwargs: Any):
         """Log as the framework does, and keep the running part's own lines for its Info row.
@@ -761,6 +763,7 @@ class BaseBATask(BaseTask):
                 shown = last = cover
             if last not in targets:
                 if last in LOADING:
+                    self.loading_at = now
                     deadline += now - checked
                 elif last in popups:
                     if last != handled or now - handled_at > RETRY_AFTER:
@@ -774,6 +777,8 @@ class BaseBATask(BaseTask):
 
     def click_through(self, point: tuple[float, float], source: str, targets: Iterable[str], timeout: float = PAGE_TIMEOUT, hold: float | None = None, retry_after: float = RETRY_AFTER) -> str:
         """Click, then wait for one of `targets`, clicking again only if `source` held the whole `retry_after` without moving.
+
+        A loading screen starts the `retry_after` over, since a second click could land on the page that is opening.
 
         Args:
             point: Where to click, in frame fractions.
@@ -798,7 +803,7 @@ class BaseBATask(BaseTask):
             if self.current_page({source}) != source:
                 held_since = None
                 return
-            held_since = held_since or time.time()
+            held_since = max(held_since or time.time(), self.loading_at)
             if time.time() - held_since > retry_after:
                 self.click_relative(*point)
                 held_since = time.time()
