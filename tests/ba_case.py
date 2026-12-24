@@ -125,7 +125,10 @@ class BATestCase(TaskTestCase):
     @classmethod
     def setUpClass(cls):
         """Start ok-script on the image capture method, with task config in a temp folder and OCR answers cached by crop, and wait for OCR to load."""
-        cls.config["config_folder"] = tempfile.mkdtemp(prefix="ok-ba-tests-")
+        # Removed after `tearDownClass`, once ok-script has shut down. A file still held open must not fail the tests.
+        folder = tempfile.TemporaryDirectory(prefix="ok-ba-tests-", ignore_cleanup_errors=True)
+        cls.addClassCleanup(folder.cleanup)
+        cls.config["config_folder"] = folder.name
         ocr = mock.patch.object(ONNXPaddleOcr, "ocr", cached_ocr)
         ocr.start()
         cls.addClassCleanup(ocr.stop)
