@@ -262,7 +262,7 @@ class LessonsPart(Part):
         Args:
             task: The running `DailyRunTask`, on a location's map.
         """
-        task.click_through(ALL_LOCATIONS_BUTTON, LOCATION, {ALL_LOCATIONS}, timeout=15, retry_after=PANEL_RETRY)
+        task.click_through(ALL_LOCATIONS_BUTTON, LOCATION, {ALL_LOCATIONS}, retry_after=PANEL_RETRY)
 
     def close_panel(self, task):
         """Close the All Locations panel, back to the map.
