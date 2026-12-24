@@ -69,6 +69,8 @@ BADGE_ANY = (*BADGE_RED, BADGE_YELLOW)
 WHEEL_GAP = 0.1
 # Seconds a wait may last in all, loading screens included, before it gives up on a game that never finishes loading.
 LOADING_CAP = 300
+# Seconds a page or dialog gets to open, loading screens not counted. A slow night on MuMu took up to 21s where 4s is usual.
+PAGE_TIMEOUT = 30
 # Popup action that clicks the popup's own template where it matched, for an icon the Android client draws elsewhere.
 ICON = "icon"
 # What clears each popup: a click point in frame fractions, a key name, or `ICON`.
@@ -708,7 +710,7 @@ class BaseBATask(BaseTask):
         if (width, height) != ANDROID_SIZE or dpi != ANDROID_DPI:
             raise RuntimeError(f"Set the emulator to {ANDROID_SIZE[0]}x{ANDROID_SIZE[1]} at {ANDROID_DPI} DPI. It is at {width}x{height}, {dpi} DPI.")
 
-    def wait_any(self, names: Iterable[str], timeout: float = 10, on_miss: Callable[[], None] | None = None, hold: float | None = None, keep: str | None = None) -> str:
+    def wait_any(self, names: Iterable[str], timeout: float = PAGE_TIMEOUT, on_miss: Callable[[], None] | None = None, hold: float | None = None, keep: str | None = None) -> str:
         """Wait for one of `names` to show and hold, checking every frame, and clear known popups on the way.
 
         Once a popup in `names` has shown, `on_miss` is not called again, so a misread frame cannot make it click the popup away.
@@ -770,7 +772,7 @@ class BaseBATask(BaseTask):
             checked = now
             self.next_frame()
 
-    def click_through(self, point: tuple[float, float], source: str, targets: Iterable[str], timeout: float = 10, hold: float | None = None, retry_after: float = RETRY_AFTER) -> str:
+    def click_through(self, point: tuple[float, float], source: str, targets: Iterable[str], timeout: float = PAGE_TIMEOUT, hold: float | None = None, retry_after: float = RETRY_AFTER) -> str:
         """Click, then wait for one of `targets`, clicking again only if `source` held the whole `retry_after` without moving.
 
         Args:
@@ -903,7 +905,7 @@ class BaseBATask(BaseTask):
         if page != LOBBY:
             self.click_through(HOME, page, {LOBBY})
 
-    def go(self, page: str, timeout: float = 10, hold: float | None = None):
+    def go(self, page: str, timeout: float = PAGE_TIMEOUT, hold: float | None = None):
         """Open `page` from wherever the game is, by way of the lobby. A page under Campaign reaches Campaign with Back instead.
 
         Args:

@@ -18,6 +18,8 @@ TASKS_CLAIM_ALL = (0.898, 0.926)
 TASKS_COMPLETE = (0.760, 0.928)
 # Most passes over the buttons. A claim can finish another task and leave Claim All lit, which took 2 passes live.
 MAX_PASSES = 5
+# Seconds a claim gets to show its popup. Shorter than a page's, since running out only checks the button and presses again.
+CLAIM_TIMEOUT = 10
 
 
 class Claims(NamedTuple):
@@ -59,7 +61,7 @@ def press_lit(task, page: str, buttons: tuple[tuple[float, float], ...], name: s
             task.step(f"{name}: claiming")
             task.click_relative(*button)
             try:
-                shown = task.wait_any({REWARD, FULL})
+                shown = task.wait_any({REWARD, FULL}, CLAIM_TIMEOUT)
             except TimeoutError:
                 if task.current_page({page}) != page:
                     raise
