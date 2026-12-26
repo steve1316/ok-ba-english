@@ -17,6 +17,9 @@ LOCATIONS = {
     "Overpass": (0.74, 0.30),
     "Desert Railroad": (0.74, 0.47),
     "Classroom": (0.74, 0.64),
+    "Ruined Road": (0.74, 0.81),
+    # Only its top edge shows until the list is scrolled, which is enough to open it.
+    "Historic Mansion": (0.74, 0.93),
 }
 
 
@@ -28,8 +31,8 @@ class BountyPart(TicketSweepPart):
     info = "Only a 3-starred stage can be swept. Each location drops Tech Notes and Artifacts for different academies."
     settings = (
         Setting("Bounty Location", "Overpass", "Which Bounty location to sweep. Off sweeps nothing.",
-                "Overpass: Gehenna, Shanhaijing, Valkyrie, Highlander.\nDesert Railroad: Trinity, Hyakkiyako, Arius.\n"
-                "Classroom: Millennium, Abydos, Red Winter, Wildhunt.",
+                "Overpass: Gehenna, Highlander.\nDesert Railroad: Trinity, Valkyrie.\nClassroom: Millennium, Arius.\n"
+                "Ruined Road: Hyakkiyako, Shanhaijing, Wildhunt.\nHistoric Mansion: Abydos, Red Winter, Odyssey.",
                 {"type": "drop_down", "options": [OFF, *LOCATIONS]}),
     )
     tile = BOUNTY_TILE

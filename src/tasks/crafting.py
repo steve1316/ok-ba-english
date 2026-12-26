@@ -486,7 +486,7 @@ class CraftingPart(Part):
     description = "Claims finished crafts, then starts new ones with Keystones or Keystone Pieces."
     info = "Never uses any other material, Quick Craft or Acceleration Tickets. Sub-nodes are picked by a fixed priority list."
     settings = (
-        Setting("Crafting Slots", "3", "How many crafts to keep running. Off only claims finished crafts.",
+        Setting("Crafting Slots", "1", "How many crafts to keep running. Off only claims finished crafts.",
                 "Crafts already running count toward this.", {"type": "drop_down", "options": COUNT_OPTIONS}),
         Setting("Crafting Nodes", "1", "How many nodes each craft goes to.\n\nNode 1 costs a Keystone or 10 Pieces.\nNode 2 costs 20 Pieces.\nNode 3 costs 50 Pieces.",
                 "A craft short of Pieces stops at the deepest node it can pay for.", {"type": "drop_down", "options": COUNT_OPTIONS[1:]}, needs="Crafting Slots"),

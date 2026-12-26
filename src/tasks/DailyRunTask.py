@@ -56,12 +56,12 @@ RUN_ORDER_OFF = "_run_order_off"
 # The Info row of a part that is disabled in the Run Order. `src.fixes.info_table` colours its name by it.
 DISABLED = "Disabled"
 # The entries listed until the player changes the Run Order, the rest being there to add. Tasks follows the parts that count toward it,
-# and Mail goes last to collect what was sent to the mailbox.
-DEFAULT_ORDER = ["Cafe", "Lessons", "MomoTalk", "Club", "Crafting", "Free Daily Pack", "Bounty", "Scrimmage", "Tactical Challenge", "Tasks", "Mail"]
+# and Mail collects what was sent to the mailbox. Event and Tasks then run again after Mail.
+DEFAULT_ORDER = ["Cafe", "Lessons", "MomoTalk", "Club", "Crafting", "Free Daily Pack", "Bounty", "Scrimmage", "Tactical Challenge", "Tasks", "Event", "Mail", "Event", "Tasks"]
 # The Run Order row's description, the text on its info icon, the help at the top of its Edit List dialog, one line per action, and the
 # dialog's options title, options caption and list title.
 RUN_ORDER_DESCRIPTION = "The parts that run after Start Game, in order. A part can be listed more than once."
-RUN_ORDER_INFO = ("By default Tasks runs after everything that counts toward it, and Mail runs last to collect what the others sent. "
+RUN_ORDER_INFO = ("By default Tasks runs after everything that counts toward it, and again at the end. Event runs both before and after Mail. "
                   "Listing a part twice runs it again at that point, such as Mail at the end as well.")
 RUN_ORDER_HELP = ("Click a part to add it to the end. The same part can be added more than once.\n"
                   "Drag a part, or use Move Up and Move Down, to change when it runs.\n"

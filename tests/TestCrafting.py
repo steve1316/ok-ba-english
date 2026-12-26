@@ -149,7 +149,8 @@ class TestCrafting(BATestCase):
         for outcomes, calls, result in cases:
             with self.subTest(outcomes=outcomes), mock.patch("src.tasks.crafting.open_list", return_value=False), \
                     mock.patch("src.tasks.crafting.claim_finished", return_value=False), mock.patch("src.tasks.crafting.empty_slots", return_value=list(SLOTS)), \
-                    mock.patch("src.tasks.crafting.craft_slot", side_effect=outcomes) as craft, mock.patch.object(self.task, "log_info") as log,                     mock.patch.object(self.task, "step") as step:
+                    mock.patch("src.tasks.crafting.craft_slot", side_effect=outcomes) as craft, mock.patch.object(self.task, "log_info") as log, \
+                    mock.patch.object(self.task, "step") as step, mock.patch.object(self.task, "part_config", return_value={"Crafting Slots": "3", "Crafting Nodes": "1"}):
                 self.assertEqual(CraftingPart().run(self.task), result)
                 self.assertEqual(craft.call_count, calls)
                 self.assertEqual({call.args[2] for call in craft.call_args_list}, {1})
