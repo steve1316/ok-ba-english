@@ -71,7 +71,7 @@ part ended.
 | Event | Plays the event story and runs a Quest stage |
 | Commissions | Sweeps the latest stage |
 
-Shop, Buy AP, Mission, Event and Commissions are off until you add them to the Run Order.
+Shop, Buy AP, Mission and Commissions are off until you add them to the Run Order.
 
 Total Assault, Joint Firing Drill, Grand Assault and Final Restriction Release are not covered.
 
