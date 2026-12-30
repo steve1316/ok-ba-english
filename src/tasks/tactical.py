@@ -15,6 +15,7 @@ from src.tasks.pages import CAMPAIGN
 from src.tasks.pages import TACTICAL
 from src.tasks.pages import TC_FORMATION
 from src.tasks.pages import TC_OPPONENT
+from src.tasks.pages import TC_RANK_CHANGED
 from src.tasks.pages import TC_RESULT
 from src.tasks.pages import Probe
 from src.tasks.parts import CampaignPart
@@ -52,6 +53,10 @@ TICK_BLUE = ((88, 140, 235), (98, 255, 255))
 TICK_HALF = 0.006
 # The share of the patch that must be tick blue.
 TICK_SHARE = 0.15
+# The Confirm of the Notice that the opponent's rank has changed.
+RANK_CHANGED_CONFIRM = (0.50, 0.70)
+# Opponents picked for one fight before giving up, since each may move rank before Mobilize.
+PICK_TRIES = 3
 # Battle Result's Confirm sits at y 0.735 on a WIN and 0.645 on a LOSE, so it is found by OCR. `^` lets the Steam client's key hint follow.
 RESULT_CONFIRM = Probe(TC_RESULT, title=re.compile(r"^Confirm"), box=(0.40, 0.60, 0.60, 0.78))
 
@@ -103,16 +108,22 @@ def fight_bottom(task: Any):
         task: The running `BaseBATask`, on the Tactical Challenge page.
 
     Raises:
-        RuntimeError: Skip Battle would not tick, or the Battle Result's Confirm did not read.
+        RuntimeError: Skip Battle would not tick, the opponent's rank changed `PICK_TRIES` times, or the Battle Result's Confirm did not read.
         TimeoutError: Standby did not end, or a click did not open its next screen.
     """
-    wait_standby(task)
-    task.click_through(BOTTOM_ROW, TACTICAL, {TC_OPPONENT})
-    task.click_through(ATTACK, TC_OPPONENT, {TC_FORMATION})
-    # The tick takes a moment to draw. It is a toggle, so it is never pressed a second time.
-    if not skip_ticked(task) and not press_until(task, SKIP_BATTLE, lambda: skip_ticked(task), TC_FORMATION, retry_if=lambda: False):
-        raise RuntimeError("could not tick Skip Battle")
-    task.click_through(MOBILIZE, TC_FORMATION, {TC_RESULT}, MOBILIZE_TIMEOUT)
+    for _ in range(PICK_TRIES):
+        wait_standby(task)
+        task.click_through(BOTTOM_ROW, TACTICAL, {TC_OPPONENT})
+        task.click_through(ATTACK, TC_OPPONENT, {TC_FORMATION})
+        # The tick takes a moment to draw. It is a toggle, so it is never pressed a second time.
+        if not skip_ticked(task) and not press_until(task, SKIP_BATTLE, lambda: skip_ticked(task), TC_FORMATION, retry_if=lambda: False):
+            raise RuntimeError("could not tick Skip Battle")
+        if task.click_through(MOBILIZE, TC_FORMATION, {TC_RESULT, TC_RANK_CHANGED}, MOBILIZE_TIMEOUT) == TC_RESULT:
+            break
+        task.step("Tactical Challenge: the opponent's rank changed, picking again")
+        task.click_through(RANK_CHANGED_CONFIRM, TC_RANK_CHANGED, {TACTICAL})
+    else:
+        raise RuntimeError("the opponent's rank kept changing")
     confirm = task.find_probe(RESULT_CONFIRM)
     if confirm is None:
         raise RuntimeError("Battle Result's Confirm did not read")
