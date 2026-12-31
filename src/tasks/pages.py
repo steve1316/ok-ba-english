@@ -84,6 +84,7 @@ TACTICAL = "tactical"
 TC_FORMATION = "tc_formation"
 TC_OPPONENT = "tc_opponent"
 TC_RESULT = "tc_result"
+TC_RANK_CHANGED = "tc_rank_changed"
 CRAFT_LIST = "craft_list"
 CRAFT_MATERIALS = "craft_materials"
 CRAFT_MAP = "craft_map"
@@ -218,6 +219,8 @@ DIALOGS = {probe.name: probe for probe in [
     # The result's title reads at y 0.20 on a WIN. A LOSE's dialog is shorter, so its box reaches lower.
     Probe(TC_RESULT, title=re.compile(r"^Battle Result$"), box=(0.40, 0.15, 0.60, 0.35)),
     Probe(TC_OPPONENT, title=re.compile(r"^Battle Opponent$"), box=(0.40, 0.10, 0.60, 0.17)),
+    # The Notice Mobilize gets when the picked opponent has moved rank, over Attack Formation. Known by its body, above the invite dialogs.
+    Probe(TC_RANK_CHANGED, title=re.compile(r"rank has changed"), box=(0.30, 0.39, 0.70, 0.45)),
     # A sweep's dialogs, the same for Bounty, Scrimmage and Commissions, each over the one after it. Above the invite dialogs, whose
     # Confirm probe their buttons match. The Notice is titled like the login web view, so it is known by its body.
     Probe(SWEEP_NOTICE, title=re.compile(r"to Sweep"), box=(0.30, 0.41, 0.70, 0.51)),
