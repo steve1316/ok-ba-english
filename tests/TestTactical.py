@@ -23,6 +23,7 @@ from src.tasks.tactical import ATTACK
 from src.tasks.tactical import BOTTOM_ROW
 from src.tasks.tactical import CLAIMS
 from src.tasks.tactical import DAILY_CLAIM
+from src.tasks.tactical import RANK_CHANGED_CONFIRM
 from src.tasks.tactical import SKIP_BATTLE
 from src.tasks.tactical import TICKETS_BOX
 from src.tasks.tactical import TIME_CLAIM
@@ -98,6 +99,13 @@ class TestTactical(BATestCase):
         self.show_per_input(sent, *FIGHT, f"{FRAMES}/t13_standby_done")
         fight_bottom(self.task)
         self.assert_clicks(sent, [BOTTOM_ROW, ATTACK, MOBILIZE, (0.501, 0.733)])
+
+    def test_a_changed_rank_picks_another_opponent(self):
+        # A live run clicked Mobilize under this Notice until it timed out, and the Notice then blocked Home.
+        sent = self.record_inputs()
+        self.show_per_input(sent, *FIGHT[:3], "tactical_challenge/pc/rank_changed", *FIGHT, f"{FRAMES}/t13_standby_done")
+        fight_bottom(self.task)
+        self.assert_clicks(sent, [BOTTOM_ROW, ATTACK, MOBILIZE, RANK_CHANGED_CONFIRM, BOTTOM_ROW, ATTACK, MOBILIZE, (0.501, 0.733)])
 
     def test_an_unticked_skip_battle_stops_before_mobilize(self):
         sent = self.record_inputs()
