@@ -19,9 +19,13 @@ from src.tasks.cafe import CLAIM
 from src.tasks.cafe import DRAGS
 from src.tasks.cafe import DOWN
 from src.tasks.cafe import EARNINGS
+from src.tasks.cafe import FIRST_ROW
+from src.tasks.cafe import INVITATION
+from src.tasks.cafe import INVITE_X
 from src.tasks.cafe import MOVE
 from src.tasks.cafe import PANEL_X
 from src.tasks.cafe import PANS
+from src.tasks.cafe import ROW_GAP
 from src.tasks.cafe import UP
 from src.tasks.cafe import CafeEarningsPart
 from src.tasks.cafe import CafeHeadpatPart
@@ -171,6 +175,20 @@ class TestCafe(BATestCase):
         # Ako (Dress), third on the pinned list, carries a "No. 2" tag: she is in Cafe No. 2 already.
         self.show(INVITE + "01_list_pinned")
         self.assertEqual([index for index, _ in free_rows(self.task)], [0, 1, 3, 4])
+
+    def test_a_list_that_moved_is_read_again_before_an_invite_is_confirmed(self):
+        # Live on Steam, Ibuki (Swimsuit) moved up a row before the tap, which opened Fuyu's dialog and failed the part.
+        sent = self.record_inputs()
+        confirm = (0.598, 0.698)
+        dialogs = [[f"Notice {name} will be invited to the cafe. Cancel Confirm"] for name in ("Fuyu", "Ibuki (Swimsuit)")]
+        part = CafeInvitePart(CAFE_2)
+        with mock.patch("src.tasks.cafe.invitation_ready", side_effect=[True, False]), mock.patch.object(part, "sort_list"), \
+                mock.patch("src.tasks.cafe.free_rows", side_effect=[[(1, "Ibuki (Swimsuit)")], [(0, "Ibuki (Swimsuit)")]]), \
+                mock.patch("src.tasks.cafe.close_list"), mock.patch.object(self.task, "read_texts", side_effect=dialogs), \
+                mock.patch.object(self.task, "click_through", side_effect=lambda point, *_: sent.append(point)), \
+                mock.patch.object(self.task, "wait_any"), mock.patch.object(self.task, "find_probe", return_value=confirm):
+            self.assertTrue(part.invite_in(self.task, CAFE_2))
+        self.assertEqual(sent, [INVITATION, (INVITE_X, FIRST_ROW + ROW_GAP), "esc", (INVITE_X, FIRST_ROW), confirm])
 
     def test_only_a_plain_invite_of_that_student_is_confirmed(self):
         for body, name, allowed in [
