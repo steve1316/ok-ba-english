@@ -76,6 +76,8 @@ DIALOG_BOX = (0.2, 0.15, 0.8, 0.88)
 REFUSE = ("pyroxene", "purchase", "already")
 # A row's "No. 2" tag, on a student who is in that Cafe now. The digit may read as a piece of its own.
 TAG = re.compile(r"^No\.? ?\d?$")
+# Students picked for one invite before giving up, since the list can still reorder just after it opens.
+INVITE_TRIES = 3
 # The invite flow's dialogs, closed with Esc on the way out.
 LIST_DIALOGS = {SORT, INVITE, MOMOTALK}
 # The "Cafe Earnings N %" button, bottom right, and the box its fill reads in. One panel claims both Cafes.
@@ -553,22 +555,29 @@ class CafeInvitePart(CafePart):
             True when a student was invited. False when the Invitation is on cooldown.
 
         Raises:
-            RuntimeError: The list would not sort, every visible student is in a Cafe, the dialog was not a plain invite, or the
-                invite did not take. The list is closed first.
+            RuntimeError: The list would not sort, every visible student is in a Cafe, no dialog in `INVITE_TRIES` was a plain invite of
+                the student picked, or the invite did not take. The list is closed first.
         """
         if not invitation_ready(task):
             return False
         task.click_through(INVITATION, cafe, {MOMOTALK})
         try:
             self.sort_list(task)
-            rows = free_rows(task)
-            if not rows:
-                raise RuntimeError(f"{self.name}: every listed student is in a Cafe already")
-            row, student = rows[0]
-            task.step(f"{self.name}: inviting {student}")
-            task.click_through((INVITE_X, FIRST_ROW + row * ROW_GAP), MOMOTALK, {INVITE})
-            body = " ".join(task.read_texts(DIALOG_BOX))
-            if not invite_allowed(body, student):
+            for _ in range(INVITE_TRIES):
+                rows = free_rows(task)
+                if not rows:
+                    raise RuntimeError(f"{self.name}: every listed student is in a Cafe already")
+                row, student = rows[0]
+                task.step(f"{self.name}: inviting {student}")
+                task.click_through((INVITE_X, FIRST_ROW + row * ROW_GAP), MOMOTALK, {INVITE})
+                body = " ".join(task.read_texts(DIALOG_BOX))
+                if invite_allowed(body, student):
+                    break
+                # The rows can move up between the read and the tap, which then lands on the next student. The list is read again.
+                task.step(f"{self.name}: the dialog was not for {student}, it read {body!r}")
+                task.send_key("esc")
+                task.wait_any({MOMOTALK})
+            else:
                 raise RuntimeError(f"{self.name}: left unconfirmed, the dialog read {body!r}")
             # Space confirms on the Steam client only, so Confirm is clicked where it reads.
             confirm = task.find_probe(DIALOGS[INVITE])
