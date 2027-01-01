@@ -574,7 +574,7 @@ class CafeInvitePart(CafePart):
                 if invite_allowed(body, student):
                     break
                 # The rows can move up between the read and the tap, which then lands on the next student. The list is read again.
-                task.step(f"{self.name}: the dialog was not for {student}, picking again. It read {body!r}")
+                task.step(f"{self.name}: the dialog was not for {student}, it read {body!r}")
                 task.send_key("esc")
                 task.wait_any({MOMOTALK})
             else:
